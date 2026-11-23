@@ -27,10 +27,10 @@ def test_the_sprite_is_held_and_let_go(tmp_path, monkeypatch):
     monkeypatch.setattr(awake, "SOCKET", str(tmp_path / "s"))
     with socketserver.ThreadingUnixStreamServer(awake.SOCKET, Tasks) as server:
         threading.Thread(target=server.serve_forever, daemon=True).start()
-        with awake.awake("run-1"):
+        with awake.awake("20261123T2036-Run-1"):
             assert held.wait(5)
         server.shutdown()
-    assert calls == [("PUT", "/v1/tasks/run-1", b'{"expire": "5m"}'), ("DELETE", "/v1/tasks/run-1", b"")]
+    assert calls == [("PUT", "/v1/tasks/20261123t2036-run-1", b'{"expire": "5m"}'), ("DELETE", "/v1/tasks/20261123t2036-run-1", b"")]
 
 
 def test_elsewhere_it_does_nothing(tmp_path, monkeypatch):

@@ -24,7 +24,7 @@ def _call(method, name, body=None):
         connection.request(method, f"/v1/tasks/{name}", body and json.dumps(body), {"Content-Type": "application/json"})
         response = connection.getresponse()
         if response.status >= 400 and response.status != 404:
-            raise OSError(f"the Tasks API answered {response.status}")
+            raise OSError(f"the Tasks API answered {response.status}: {response.read(200)!r}")
     finally:
         connection.close()
 
@@ -48,6 +48,7 @@ def awake(name):
             if done.wait(pause):
                 return
 
+    name = name.lower()  # the only letters the Tasks API takes
     thread = threading.Thread(target=beat, daemon=True)
     thread.start()
     try:
