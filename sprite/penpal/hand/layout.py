@@ -6,7 +6,7 @@ from typing import NamedTuple
 import numpy as np
 import reportlab
 from anyascii import anyascii
-from PIL import Image, ImageDraw, ImageFont, ImageOps
+from PIL import Image, ImageDraw, ImageOps
 from reportlab.lib.units import mm
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
@@ -29,13 +29,11 @@ INK = {"plain": (24, 34, 92), "paper": (0, 0, 0)}
 # An organisation whose default country is France has its own layout for letters to France; that is not done here.
 WINDOW = (22, 60, 85.5, 25.5)  # the address area
 POSTAGE = (20, 40, 89.5, 47.5)  # holds nothing but the address
-EDGE = 5  # blank along every edge
-CORNER = (0, 282, 15, 15)  # blank on every page
+# Also blank, on every page: 5 mm along each edge and 15 mm in the bottom left corner. The margins see to it.
 ADDRESS_INSET = 2
 PAPER_TOP = POSTAGE[1] + POSTAGE[3] + 3
 
-FONT_PATH = Path(reportlab.__file__).parent / "fonts" / "Vera.ttf"
-FONT = TTFont("Vera", FONT_PATH)
+FONT = TTFont("Vera", Path(reportlab.__file__).parent / "fonts" / "Vera.ttf")
 pdfmetrics.registerFont(FONT)
 
 
@@ -125,8 +123,9 @@ def lay_out_address(recipient):
     glyphs = FONT.face.charToGlyph
     lines = [" ".join(line.split()) for line in recipient]
     lines = ["".join(c if ord(c) in glyphs else anyascii(c) for c in line) for line in lines if line]
-    if not lines:
-        raise ValueError("the address is empty")
+    lines = ["".join(c for c in line if c.isprintable()).strip() for line in lines]
+    if not lines or not all(lines):
+        raise ValueError("the address is empty, or has a line that cannot be printed")
     x, y, width, height = WINDOW
     for size in (12, 11, 10):
         leading = size * 1.2 / mm
@@ -138,7 +137,7 @@ def lay_out_address(recipient):
     raise ValueError(f"the address does not fit its window ({width} x {height} mm) at 10 pt: {len(lines)} lines")
 
 
-def draw_png(path, strokes, address, ink):
+def draw_png(path, strokes, ink):
     zoom = 2
     px = DPI / 25.4 * zoom
     mask = Image.new("L", (2480 * zoom, 3508 * zoom), 255)
@@ -150,11 +149,6 @@ def draw_png(path, strokes, address, ink):
             draw.line(points, fill=0, width=round(pen), joint="curve")
         for x, y in (points[0], points[-1]):
             draw.ellipse((x - pen / 2, y - pen / 2, x + pen / 2, y + pen / 2), fill=0)
-    if address:
-        size, lines = address
-        font = ImageFont.truetype(str(FONT_PATH), size / 72 * DPI * zoom)
-        for text, x, y in lines:
-            draw.text((x * px, y * px), text, fill=0, font=font, anchor="ls")
     page = ImageOps.colorize(mask.reduce(zoom), ink, "white").quantize(16)
     page.save(path, dpi=(DPI, DPI), optimize=True)
 

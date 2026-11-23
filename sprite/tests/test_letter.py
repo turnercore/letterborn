@@ -1,5 +1,7 @@
 import base64
+import pickle
 import re
+import subprocess
 import zlib
 from pathlib import Path
 
@@ -8,12 +10,14 @@ import pytest
 from PIL import Image
 
 from penpal import hand
-from penpal.hand import LetterTooLong, layout, render_letter
+from penpal.hand import LetterTooLong, LineUnfinished, layout, model, render_letter
 from penpal.hand.weights import WEIGHTS
 
 SAMPLE = (Path(__file__).parent / "sample-letter.txt").read_text("utf-8")
 ADDRESS = ["Erika Mustermann", "c/o Łukasz", "Große Straße 12a", "10245 Berlin", "Germany"]
 MM = 300 / 25.4
+# Pingen's numbers, written out again so that a slip in layout.py shows.
+WINDOW, POSTAGE, EDGE, CORNER = (22, 60, 85.5, 25.5), (20, 40, 89.5, 47.5), 5, (0, 282, 15, 15)
 needs_weights = pytest.mark.skipif(not WEIGHTS.exists(), reason="handwriting weights not built")
 
 
@@ -44,6 +48,19 @@ def no_hand(monkeypatch):
     monkeypatch.setattr(hand, "draw_lines", draw)
 
 
+def test_a_line_never_finished_is_an_error(monkeypatch, tmp_path):
+    def run(args, input, **_):
+        lines = pickle.loads(input)[0]
+        output = pickle.dumps([(np.ones((9, 3)), np.inf)] * len(lines))
+        return subprocess.CompletedProcess(args, 0, output, b"")
+
+    monkeypatch.setattr(subprocess, "run", run)
+    monkeypatch.setattr(model, "WEIGHTS", Path(__file__))
+    with pytest.raises(LineUnfinished):
+        render_letter("Hello.", tmp_path, style=0, bias=0.8)
+    assert not any(tmp_path.iterdir())
+
+
 def ink(path):
     image = Image.open(path)
     assert image.size == (2480, 3508)
@@ -58,21 +75,18 @@ def box(x, y, width, height):
 def check_paper(letter):
     for path in letter.pages:
         dark = ink(path)
-        edge = round(layout.EDGE * MM)
+        edge = round(EDGE * MM)
         inner = dark[edge:-edge, edge:-edge]
         assert inner.any() and inner.sum() == dark.sum(), "ink within 5 mm of an edge"
-        assert not dark[box(*layout.CORNER)].any(), "ink in the bottom left corner"
+        assert not dark[box(*CORNER)].any(), "ink in the bottom left corner"
     first = ink(letter.pages[0])
-    assert first[box(*layout.WINDOW)].any(), "no address in the window"
-    first[box(*layout.WINDOW)] = False
-    assert not first[box(*layout.POSTAGE)].any(), "ink in the postage zone"
-    assert not first[: round(sum(layout.POSTAGE[1::2]) * MM)].any()
+    assert not first[: round(sum(POSTAGE[1::2]) * MM)].any(), "the address is for the PDF only"
     assert first.any(), "no handwriting on page 1"
 
     content = pdf_pages(letter.pdf)
     assert len(content) == len(letter.pages)
-    x, y, width, height = (v * 72 / 25.4 for v in layout.WINDOW)
-    zone_x, zone_y, zone_w, zone_h = (v * 72 / 25.4 for v in layout.POSTAGE)
+    x, y, width, height = (v * 72 / 25.4 for v in WINDOW)
+    zone_x, zone_y, zone_w, zone_h = (v * 72 / 25.4 for v in POSTAGE)
     page_h = layout.PAGE_H * 72 / 25.4
     texts = re.findall(r"1 0 0 1 (\S+) (\S+) Tm .*?/F\S+ (\S+) Tf", content[0])
     assert len(texts) == len(ADDRESS)
@@ -84,10 +98,10 @@ def check_paper(letter):
     for number, page in enumerate(content):
         points = np.array(re.findall(r"(\S+) (\S+) [ml]\b", page), float)
         points[:, 1] = page_h - points[:, 1]
-        edge = layout.EDGE * 72 / 25.4
+        edge = EDGE * 72 / 25.4
         assert len(points) and points.min() > edge
         assert points[:, 0].max() < 210 * 72 / 25.4 - edge and points[:, 1].max() < page_h - edge
-        _, corner_y, corner_w, _ = (v * 72 / 25.4 for v in layout.CORNER)
+        _, corner_y, corner_w, _ = (v * 72 / 25.4 for v in CORNER)
         assert not ((points[:, 0] < corner_w) & (points[:, 1] > corner_y)).any()
         if number == 0:
             px, py = points.T
@@ -141,6 +155,10 @@ def test_too_many_words(no_hand, tmp_path):
     assert not any(tmp_path.iterdir())
 
 
+def test_a_split_word_counts_once(fake_hand, tmp_path):
+    render_letter("Hi " * 449 + "a" * 46, tmp_path, style=0, bias=0.8)
+
+
 def test_too_many_pages(no_hand, tmp_path):
     with pytest.raises(LetterTooLong, match="4 pages; the limit is 3"):
         render_letter("hello\n" * 75, tmp_path, style=0, bias=0.8, variant="paper", recipient=ADDRESS)
@@ -152,7 +170,7 @@ def test_too_many_pages(no_hand, tmp_path):
     [
         {"style": 13}, {"bias": 0.5}, {"bias": float("nan")}, {"variant": "fax"}, {"variant": "paper"}, {"text": " 😀 "},
         {"recipient": ADDRESS}, {"variant": "paper", "recipient": "Erika, Berlin"},
-        {"variant": "paper", "recipient": ["  "]},
+        {"variant": "paper", "recipient": ["  "]}, {"variant": "paper", "recipient": ["Erika", "\u0378"]},
         {"variant": "paper", "recipient": ["line"] * 7}, {"variant": "paper", "recipient": ["W" * 60]},
     ],
 )

@@ -13,9 +13,13 @@ LINE_CHARS = 45
 SIGNATURE_CHARS = 25
 
 CURRENCIES = {"$": "dollars", "€": "euros", "£": "pounds", "¥": "yen"}
+# Rewritten first, because compatibility normalisation would turn them into plain digits.
+FRACTIONS_AND_POWERS = {
+    "½": " half", "¼": " quarter", "¾": " three quarters", "²": " squared", "³": " cubed", "´": "'",
+}
 WORDS = {
     "&": " and ", "%": " percent", "+": " plus ", "=": " is ", "@": " at ", "°": " degrees",
-    "½": " half", "¼": " quarter", "¾": " three quarters", "—": " - ", "×": "x",
+    "⁄": " over ", "—": " - ", "×": "x",
     "•": "-", "~": "about ", "<": "(", ">": ")", "[": "(", "]": ")", "{": "(", "}": ")",
     "/": "-", "\\": "-", "|": "-", "_": " ", "`": "'", "*": "", "^": "",
 }
@@ -30,8 +34,12 @@ def _calm(match):
 
 def normalise(text):
     """Rewrite text in the model's alphabet. Newlines are kept; every other character is in ALPHABET."""
-    text = text.replace("\r\n", "\n").replace("\r", "\n").expandtabs(1)
-    text = unicodedata.normalize("NFC", text)
+    text = re.sub("\r\n?|[\x85\u2028\u2029]", "\n", text)
+    text = re.sub("[^\\S\n]|\u200b", " ", text)
+    text = re.sub("(?<=\\d) ?(?=[½¼¾⅐-⅞])", " and ", text)
+    for char, word in FRACTIONS_AND_POWERS.items():
+        text = text.replace(char, word)
+    text = unicodedata.normalize("NFKC", text)
     text = re.sub(r"([$€£¥]) ?(\d[\d.,]*\d|\d)", lambda m: f"{m[2]} {CURRENCIES[m[1]]}", text)
     for char, word in (CURRENCIES | WORDS).items():
         text = text.replace(char, word)

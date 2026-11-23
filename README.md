@@ -22,7 +22,7 @@ Render a sample letter to `out/page-1.png`, `page-2.png`, `page-3.png` and `lett
 sprite/.venv/bin/python -m penpal.hand render sprite/tests/sample-letter.txt out --style 7
 ```
 
-Add `--to "Erika Mustermann" "Beispielstr. 1" "10115 Berlin" "GERMANY"` for the paper variant, which follows [Pingen's layout for an address on the left](https://help.pingen.com/en/templates-and-postal-requirements/layout-requirements). Write the country in capitals on the last line when the letter goes abroad. `--help` lists the rest.
+Add `--to "Erika Mustermann" "Beispielstr. 1" "10115 Berlin" "GERMANY"` for the paper variant, which follows [Pingen's layout for an address on the left](https://help.pingen.com/en/templates-and-postal-requirements/layout-requirements). The address is typed on the PDF only, never on the page images. Write the country in capitals on the last line when the letter goes abroad. `--help` lists the rest.
 
 From Python:
 
@@ -37,7 +37,7 @@ letter = render_letter(text, "out", style=7, bias=0.8, variant="paper", recipien
 - **Text.** A newline is a new line, a blank line a new paragraph. The last short line before any P.S. is the signature. The model has no accents, no capital Q, X or Z and little punctuation, so text is rewritten to fit: `Zoë paid €5` becomes `zoe paid 5 euros`, and emoji are dropped.
 - **Pages.** A4 at 300 dpi (2480 x 3508), 16-colour PNG, 65 to 240 KB each; the PDF is about 1.2 MB. Three pages and the PDF stay well under AgentMail's 6 MB.
 - **Styles.** 0 to 12; style 2 is joined-up and often garbled, so choose from `RELIABLE_STYLES`. Bias runs from 0.6 (loose) to 0.95 (tidy).
-- **Garbled lines.** Each line is drawn once. If the model loses its place in the text the line is drawn again, up to 3 more times, and the best is kept.
+- **Garbled lines.** Each line is drawn once. If the model loses its place in the text the line is drawn again, up to 3 more times, and the best is kept. A line that never reaches its end raises `LineUnfinished`.
 
 The model and styles are from [sjvasquez/handwriting-synthesis](https://github.com/sjvasquez/handwriting-synthesis), an implementation of Alex Graves' [Generating Sequences with Recurrent Neural Networks](https://arxiv.org/abs/1308.0850). The inference code here is our own. **That repo has no licence and its training data is for research only**, so the weights are fetched from it at setup, live in the git-ignored `sprite/penpal/hand/weights/`, and must never be committed or redistributed.
 

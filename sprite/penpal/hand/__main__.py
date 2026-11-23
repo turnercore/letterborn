@@ -4,7 +4,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from . import LetterTooLong, WeightsMissing, render_letter
+from . import LetterTooLong, LineUnfinished, WeightsMissing, render_letter
 from .weights import build
 
 
@@ -30,7 +30,7 @@ def main():
             text, args.out, style=args.style, bias=args.bias,
             variant="paper" if args.to else "plain", recipient=args.to, seed=args.seed,
         )
-    except (LetterTooLong, WeightsMissing, ValueError) as error:
+    except (LetterTooLong, LineUnfinished, WeightsMissing, ValueError) as error:
         sys.exit(str(error))
     print(*letter.pages, letter.pdf, sep="\n")
 
