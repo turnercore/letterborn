@@ -58,9 +58,10 @@ def box(x, y, width, height):
 def check_paper(letter):
     for path in letter.pages:
         dark = ink(path)
-        edge = round(5 * MM)
+        edge = round(layout.EDGE * MM)
         inner = dark[edge:-edge, edge:-edge]
         assert inner.any() and inner.sum() == dark.sum(), "ink within 5 mm of an edge"
+        assert not dark[box(*layout.CORNER)].any(), "ink in the bottom left corner"
     first = ink(letter.pages[0])
     assert first[box(*layout.WINDOW)].any(), "no address in the window"
     first[box(*layout.WINDOW)] = False
@@ -83,8 +84,11 @@ def check_paper(letter):
     for number, page in enumerate(content):
         points = np.array(re.findall(r"(\S+) (\S+) [ml]\b", page), float)
         points[:, 1] = page_h - points[:, 1]
-        assert len(points) and points.min() > 5 * 72 / 25.4
-        assert points[:, 0].max() < (210 - 5) * 72 / 25.4 and points[:, 1].max() < page_h - 5 * 72 / 25.4
+        edge = layout.EDGE * 72 / 25.4
+        assert len(points) and points.min() > edge
+        assert points[:, 0].max() < 210 * 72 / 25.4 - edge and points[:, 1].max() < page_h - edge
+        _, corner_y, corner_w, _ = (v * 72 / 25.4 for v in layout.CORNER)
+        assert not ((points[:, 0] < corner_w) & (points[:, 1] > corner_y)).any()
         if number == 0:
             px, py = points.T
             assert not ((px < zone_x + zone_w) & (py > zone_y) & (py < zone_y + zone_h)).any()
@@ -113,6 +117,16 @@ def test_plain_variant_starts_at_the_top(fake_hand, tmp_path):
     assert ink(letter.pages[0])[: round(60 * MM)].any()
     assert not any("Tj" in page for page in pdf_pages(letter.pdf))
     assert b"Helvetica" not in letter.pdf.read_bytes()
+
+
+def check_email(letter):
+    """Three pages and the PDF, base64-encoded, leave a third of AgentMail's 6 MB free."""
+    assert len(letter.pages) == 3
+    assert sum(path.stat().st_size for path in [*letter.pages, letter.pdf]) * 4 / 3 < 4_000_000
+
+
+def test_full_letter_fits_in_an_email(fake_hand, tmp_path):
+    check_email(render_letter(SAMPLE, tmp_path, style=0, bias=0.8, seed=1))
 
 
 def test_rerender_removes_stale_pages(fake_hand, tmp_path):
@@ -164,3 +178,9 @@ def test_real_letter(tmp_path):
     assert one.pages[0].read_bytes() == two.pages[0].read_bytes()
     assert one.pdf.read_bytes() == two.pdf.read_bytes()
     assert one.pages[0].read_bytes() != three.pages[0].read_bytes()
+
+
+@needs_weights
+@pytest.mark.parametrize("style", [7, 8])
+def test_real_full_letter_fits_in_an_email(tmp_path, style):
+    check_email(render_letter(SAMPLE, tmp_path, style=style, bias=0.6, seed=1))

@@ -24,9 +24,13 @@ MAX_PAGES = 3
 PEN_WIDTH = 0.45
 INK = {"plain": (24, 34, 92), "paper": (0, 0, 0)}
 
-# Pingen's rules (SPEC.md): x, y, width, height.
-WINDOW = (22, 60, 85.5, 25.5)
-POSTAGE = (20, 40, 89.5, 47.5)
+# Pingen's rules for a letter with the address on the left, as x, y, width, height:
+# https://help.pingen.com/en/templates-and-postal-requirements/layout-requirements
+# An organisation whose default country is France has its own layout for letters to France; that is not done here.
+WINDOW = (22, 60, 85.5, 25.5)  # the address area
+POSTAGE = (20, 40, 89.5, 47.5)  # holds nothing but the address
+EDGE = 5  # blank along every edge
+CORNER = (0, 282, 15, 15)  # blank on every page
 ADDRESS_INSET = 2
 PAPER_TOP = POSTAGE[1] + POSTAGE[3] + 3
 
