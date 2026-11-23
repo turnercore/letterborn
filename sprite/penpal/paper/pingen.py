@@ -57,13 +57,21 @@ class _Account:
         # The index behind the filter is a second or two late, which is why `send` also gives Pingen the key.
         name = _name(key)
         found = self.get(f"{self.letters}?{urlencode({'filter': json.dumps({'file_original_name': name})})}")
-        return next((x["id"] for x in found if x["attributes"]["file_original_name"] == name), None)
+        if not isinstance(found, list):  # anything but a real "none" must not read as "not sent"
+            raise ValueError("Pingen did not answer with a list of letters")
+        return next((_id(x) for x in found if x["attributes"]["file_original_name"] == name), None)
 
 
 def _name(key):
     if not re.fullmatch(r"[A-Za-z0-9_-]{1,60}", key):  # Pingen takes an Idempotency-Key of up to 64 characters
         raise ValueError("a letter's key is 1 to 60 letters, digits, dashes and underscores")
     return f"{key}.pdf"
+
+
+def _id(letter):
+    if not isinstance(letter["id"], str) or not letter["id"]:
+        raise ValueError("Pingen answered with a letter that has no id")
+    return letter["id"]
 
 
 def send(client_id, client_secret, pdf, key, auto_send=True):
@@ -105,13 +113,14 @@ def send(client_id, client_secret, pdf, key, auto_send=True):
         if 400 <= e.code < 500 and e.code not in (408, 409):  # a timeout, or the same key still in progress
             raise NotSent(_why(e)) from e
         raise
-    return json.loads(answer)["data"]["id"]
+    return _id(json.loads(answer)["data"])
 
 
 def find(client_id, client_secret, key):
     """The id of the letter sent with `key`, or None if there certainly is none. Raises when Pingen cannot say.
 
-    Ask at least a few seconds after `send` failed. A letter the owner deleted at Pingen is gone here too.
+    Ask a few seconds or more after `send` failed. A letter the owner deleted at Pingen is gone here too, so do not send
+    again when it is still unknown a day after the first try: by then Pingen has forgotten the key as well.
     """
     return _Account(client_id, client_secret).find(key)
 
@@ -129,11 +138,13 @@ def status(client_id, client_secret, letter_id):
     state = next((s for s, names in STATES.items() if now in names.split()), "unknown")
     reason = ""
     if state in ("rejected", "unknown") or now in ("awaiting_credits", "cancelling"):
-        events = [e["attributes"] for e in account.get(f"{account.letters}/{letter_id}/events")]
-        if events:
-            last = max(events, key=lambda e: e["emitted_at"])
-            reason = ": ".join([last["name"], ", ".join(last["data"] or [])]).removesuffix(": ")
-        reason = reason or now
+        try:
+            [last] = account.get(f"{account.letters}/{letter_id}/events?sort=-emitted_at&page[limit]=1")
+            event = last["attributes"]
+            codes = [d for d in event["data"] or [] if re.fullmatch(r"[a-z_]+", d)]  # not the address, say
+            reason = f"{event['name']}: {', '.join(codes)}".removesuffix(": ")
+        except (OSError, ValueError, LookupError, TypeError):
+            reason = now
     price = letter.get("price_value")
     return Status(state, reason, now, f"{price} {letter['price_currency']}" if price else "")
 
@@ -143,7 +154,7 @@ def _why(error):
     if not isinstance(error, urllib.error.HTTPError):
         return str(error) if isinstance(error, (OSError, ValueError)) else f"Pingen's answer had no {error}"
     try:
-        said = "; ".join(e.get("detail") or e["title"] for e in json.loads(error.read())["errors"])
+        said = "; ".join(e.get("code") or e["title"] for e in json.loads(error.read())["errors"])
     except (OSError, ValueError, LookupError, TypeError, AttributeError):
         said = error.reason
     return f"Pingen answered {error.code}: {said}"

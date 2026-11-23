@@ -38,10 +38,10 @@ class Scanbox(Service):
         super().__init__(monkeypatch)
         self.mailings, self.pdfs, self.refusal = [], {}, None
 
-    def add(self, pdf=b"%PDF-1.7 made up", scanned=NOW, **fields):
+    def add(self, pdf=b"%PDF-1.7 made up %%EOF", scanned=NOW, **fields):
         id = str(uuid.uuid4())
         status = "scanned" if scanned else "received"
-        mailing = {"uuid": id, "status": status, "scanned_at": scanned and scanned.isoformat()}
+        mailing = {"uuid": id, "status": status, "scanned_at": scanned and scanned.isoformat(), "scanbox_id": 7}
         self.mailings.insert(0, mailing | fields)
         self.pdfs[id] = pdf
         return id
@@ -72,7 +72,7 @@ def test_a_mailing_is_handled_once(box, tmp_path):
     first = box.add()
     [mailing] = dropscan.fetch(GATEWAY, tmp_path, set())
     assert mailing == (first, "ready", tmp_path / f"{first}.pdf", "")
-    assert mailing.pdf.read_bytes() == b"%PDF-1.7 made up"
+    assert mailing.pdf.read_bytes() == b"%PDF-1.7 made up %%EOF"
     asked = len(box.requests)
     assert dropscan.fetch(GATEWAY, tmp_path, {first}) == []
     assert len(box.requests) == asked + 1  # the list, and no second download
@@ -88,7 +88,7 @@ def test_a_scan_that_is_not_ready_is_looked_at_again(box, tmp_path):
     box.mailings[0].update(status="scanned", scanned_at=NOW.isoformat())
     box.pdfs[id] = 404  # scanned a moment ago, PDF still being made
     assert dropscan.fetch(GATEWAY, tmp_path, set())[0].status == "not-scanned"
-    box.pdfs[id] = b"%PDF-1.7"
+    box.pdfs[id] = b"%PDF-1.7 %%EOF"
     assert dropscan.fetch(GATEWAY, tmp_path, set())[0].status == "ready"
 
 
@@ -106,10 +106,10 @@ def test_no_scan_will_come(box, tmp_path):
 
 
 def test_one_bad_download_does_not_hold_up_the_rest(box, tmp_path):
-    for pdf in (500, TimeoutError("timed out"), b"<html>"):
+    for pdf in (500, TimeoutError("timed out"), b"<html>", b"%PDF-1.7 half of"):
         box.add(pdf=pdf)
     box.add()
-    assert [m.status for m in dropscan.fetch(GATEWAY, tmp_path, set())] == ["failed"] * 3 + ["ready"]
+    assert [m.status for m in dropscan.fetch(GATEWAY, tmp_path, set())] == ["failed"] * 4 + ["ready"]
     assert len(list(tmp_path.iterdir())) == 1
 
 
@@ -117,9 +117,9 @@ def test_a_full_scanbox_is_read_to_the_end(box, tmp_path):
     oldest = box.add(scanned=None)
     for _ in range(200):
         box.add(scanned=None)
-    found = dropscan.fetch(GATEWAY, tmp_path, set(), scanbox="000")
+    found = dropscan.fetch(GATEWAY, tmp_path, set(), scanbox="7")
     assert len(found) == 201 and found[0].id == oldest
-    assert len(box.requests) == 3 and "scanbox_id=000" in box.requests[2].full_url
+    assert len(box.requests) == 3 and "scanbox_id=7" in box.requests[2].full_url
 
 
 def test_a_connector_that_drops_the_query_is_noticed(box, monkeypatch):
@@ -128,6 +128,19 @@ def test_a_connector_that_drops_the_query_is_noticed(box, monkeypatch):
     monkeypatch.setattr(box, "answer", lambda request: box.mailings)
     with pytest.raises(ValueError, match="twice"):
         dropscan.list_mailings(GATEWAY)
+
+
+def test_mail_from_another_scanbox_is_not_downloaded(box, tmp_path):
+    box.add()
+    with pytest.raises(ValueError, match="another scanbox"):
+        dropscan.fetch(GATEWAY, tmp_path, set(), scanbox="8")
+    assert len(box.requests) == 1
+
+
+def test_a_sealed_enclosure_is_mentioned_and_the_letter_still_comes(box, tmp_path):
+    box.add(fully_scanned=False)
+    [mailing] = dropscan.fetch(GATEWAY, tmp_path, set())
+    assert mailing.status == "ready" and "not scanned yet" in mailing.detail
 
 
 def test_an_id_that_would_escape_the_folder_is_refused(box, tmp_path):
@@ -160,6 +173,7 @@ class Pingen(Service):
     def __init__(self, monkeypatch):
         super().__init__(monkeypatch)
         self.letters, self.events, self.fail, self.organisations = {}, [], {}, [{"id": "org"}]
+        self.nonsense = {}  # what the letters endpoint says instead
 
     def answer(self, request):
         path, method = urllib.parse.urlsplit(request.full_url).path, request.get_method()
@@ -169,7 +183,7 @@ class Pingen(Service):
         result = self.act(request, path, method)
         if after:
             raise after
-        return result
+        return self.nonsense.get(method, result) if path.endswith("/letters") else result
 
     def act(self, request, path, method):
         if path == "/auth/access-tokens":
@@ -194,7 +208,8 @@ class Pingen(Service):
             names = [(x["attributes"]["file_original_name"], x) for x in self.letters.values()]
             return {"data": [x for name, x in names if name.startswith(start)]}
         if path.endswith("/events"):
-            return {"data": [{"attributes": e} for e in self.events]}
+            assert "sort=-emitted_at&page[limit]=1" in request.full_url
+            return {"data": [{"attributes": e} for e in self.events[:1]]}
         for letter in self.letters.values():
             if path.endswith(f"/letters/{letter['id']}"):
                 return {"data": letter}
@@ -301,15 +316,35 @@ def test_what_is_refused_before_anything_is_created(post, pdf, tmp_path):
 def test_a_rejected_letter_is_reported_and_nothing_else_happens(post, pdf):
     id = pingen.send(*ME, pdf, "letter-key")
     post.letters["letter-key"]["attributes"]["status"] = "action_required"
-    post.events = [
-        {"name": "Content failed inspection", "data": ["address_zip_missing"], "emitted_at": "2026-11-24T09:00:02"},
-        {"name": "Created", "data": [], "emitted_at": "2026-11-24T09:00:00"},
-    ]
+    post.events = [{"name": "Content failed inspection", "data": ["address_zip_missing", "1 Made Up Street"]}]
     post.requests.clear()
     found = pingen.status(*ME, id)
     assert found == ("rejected", "Content failed inspection: address_zip_missing", "action_required", "")
     assert [r.get_method() for r in post.requests] == ["POST", "GET", "GET", "GET"]  # the POST is the token
     assert pingen.send(*ME, pdf, "letter-key") == id and not post.creates()
+
+
+def test_a_rejection_is_reported_even_when_the_reason_cannot_be_read(post, pdf):
+    id = pingen.send(*ME, pdf, "letter-key")
+    post.letters["letter-key"]["attributes"]["status"] = "unprintable"
+    post.fail["GET", "events"] = refuse(503), None
+    assert pingen.status(*ME, id)[:2] == ("rejected", "unprintable")
+
+
+@pytest.mark.parametrize("answer", [{}, {"data": {}}, {"data": None}, {"data": [{"id": None, "attributes": {}}]}])
+def test_an_answer_that_makes_no_sense_is_never_a_no(post, answer):
+    post.nonsense["GET"] = answer
+    with pytest.raises((ValueError, LookupError)):
+        pingen.find(*ME, "letter-key")
+
+
+@pytest.mark.parametrize("answer", [{}, {"data": {}}, {"data": {"id": None}}])
+def test_a_create_that_answers_nonsense_is_unknown(post, pdf, answer):
+    post.nonsense["POST"] = answer
+    with pytest.raises((ValueError, LookupError)):
+        pingen.send(*ME, pdf, "letter-key")
+    post.nonsense.clear()
+    assert pingen.find(*ME, "letter-key") == "letter-0"
 
 
 @pytest.mark.parametrize(

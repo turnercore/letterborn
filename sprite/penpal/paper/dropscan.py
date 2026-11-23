@@ -20,7 +20,7 @@ class Mailing(NamedTuple):
     id: str
     status: str  # ready | not-scanned (look again next run) | failed (look again next run) | no-scan (none will come)
     pdf: Path | None  # the scan, when ready
-    detail: str = ""  # for the owner, when not ready
+    detail: str = ""  # for the owner, when there is something to say
 
 
 def _get(base, path, token):
@@ -38,7 +38,9 @@ def list_mailings(base, scanbox=None, token=None):
         for mailing in page:
             if str(uuid.UUID(mailing["uuid"])) != mailing["uuid"]:  # it becomes a file name and a URL
                 raise ValueError("Dropscan sent a mailing id that is not a uuid")
-        if page and page[-1] in found:
+            if scanbox and str(mailing["scanbox_id"]) != str(scanbox):
+                raise ValueError("Dropscan sent mail from another scanbox")
+        if page and page[-1]["uuid"] in {m["uuid"] for m in found}:
             raise ValueError("Dropscan sent the same page twice")
         found += page
         if len(page) < 100:  # 100 is a full page
@@ -74,10 +76,12 @@ def _fetch(base, folder, mailing, token):
         return Mailing(id, "no-scan", None, "Dropscan has no PDF of it. It may not be a letter; look in Dropscan.")
     except OSError as e:
         return Mailing(id, "failed", None, f"Its scan could not be downloaded: {e}")
-    if not pdf.startswith(b"%PDF-"):
-        return Mailing(id, "failed", None, "Dropscan sent something that is not a PDF.")
+    if not pdf.startswith(b"%PDF-") or b"%%EOF" not in pdf[-1024:]:
+        return Mailing(id, "failed", None, "Dropscan sent something that is not a whole PDF.")
     folder.mkdir(parents=True, exist_ok=True)
     part, path = folder / f".{id}.part", folder / f"{id}.pdf"
     part.write_bytes(pdf)
     part.replace(path)
-    return Mailing(id, "ready", path)
+    # Dropscan leaves a sealed enclosure unopened until it is asked, and half of its own sample letters say so.
+    whole = mailing.get("fully_scanned", True)
+    return Mailing(id, "ready", path, "" if whole else "Part of it is not scanned yet; Dropscan scans that on request.")
