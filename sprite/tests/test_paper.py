@@ -1,5 +1,6 @@
 """Dropscan and Pingen with made-up answers: no keys, no network."""
 
+import http.client
 import io
 import json
 import urllib.error
@@ -8,6 +9,7 @@ import uuid
 from datetime import datetime, timedelta, timezone
 
 import pytest
+from reportlab.pdfgen.canvas import Canvas
 
 from penpal import paper
 from penpal.paper import dropscan, pingen
@@ -224,11 +226,17 @@ def post(monkeypatch):
     return Pingen(monkeypatch)
 
 
+def make_pdf(path, pages):
+    canvas = Canvas(str(path))
+    for _ in range(pages):
+        canvas.showPage()
+    canvas.save()
+    return path
+
+
 @pytest.fixture
 def pdf(tmp_path):
-    path = tmp_path / "letter.pdf"
-    path.write_bytes(b"%PDF-1.4 made up")
-    return path
+    return make_pdf(tmp_path / "letter.pdf", 4)
 
 
 ME = ("id", "secret")
@@ -239,6 +247,7 @@ def test_send(post, pdf):
     attributes = post.body["data"]["attributes"]
     assert attributes["auto_send"] is True and attributes["delivery_product"] == "cheap"
     assert attributes["address_position"] == "left" and attributes["print_spectrum"] == "grayscale"
+    assert attributes["print_mode"] == "duplex"
     assert post.creates()[0].get_header("Idempotency-key") == "letter-key-1"
     assert pingen.find(*ME, "letter-key-1") == "letter-0"
     pingen.send(*ME, pdf, "letter-key-2", auto_send=False)
@@ -300,17 +309,32 @@ def test_certainly_not_sent(post, pdf, where, what):
 def test_what_is_refused_before_anything_is_created(post, pdf, tmp_path):
     with pytest.raises(pingen.NotSent):
         pingen.send(*ME, tmp_path / "missing.pdf", "letter-key")
-    pdf.write_bytes(b"not a pdf")
+    with pytest.raises(pingen.NotSent, match="5 pages"):
+        pingen.send(*ME, make_pdf(tmp_path / "long.pdf", 5), "letter-key")
+    (tmp_path / "broken.pdf").write_bytes(b"%PDF- half of")
     with pytest.raises(pingen.NotSent):
-        pingen.send(*ME, pdf, "letter-key")
+        pingen.send(*ME, tmp_path / "broken.pdf", "letter-key")
     with pytest.raises(ValueError):
         pingen.send(*ME, pdf, "a/b")
-    assert not post.requests
-    pdf.write_bytes(b"%PDF-")
+    assert not post.creates()
     post.organisations = [{"id": "a"}, {"id": "b"}]  # the letter would be looked for in the wrong one
     with pytest.raises(pingen.NotSent, match="2 organisations"):
         pingen.send(*ME, pdf, "letter-key")
     assert not post.creates()
+
+
+def test_a_refusal_whose_reason_breaks_off_is_still_a_refusal(post, pdf, monkeypatch):
+    error = refuse(422)
+    monkeypatch.setattr(error, "read", lambda: (_ for _ in ()).throw(http.client.IncompleteRead(b"")))
+    post.fail["POST", "letters"] = error, None
+    with pytest.raises(pingen.NotSent, match="422"):
+        pingen.send(*ME, pdf, "letter-key")
+
+
+def test_a_letter_already_taken_is_found_whatever_became_of_its_pdf(post, pdf, tmp_path):
+    id = pingen.send(*ME, pdf, "letter-key")
+    assert pingen.send(*ME, make_pdf(tmp_path / "long.pdf", 5), "letter-key") == id
+    assert pingen.send(*ME, tmp_path / "missing.pdf", "letter-key") == id
 
 
 def test_a_rejected_letter_is_reported_and_nothing_else_happens(post, pdf):
