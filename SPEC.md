@@ -325,6 +325,7 @@ Each of these changes the build if it fails.
 
 - Turner films: writing the letter, posting it, the reply arriving in real life, and a couple of talking-head scenes. Turner records the voiceover.
 - An owner captures the screen footage (install command, wizard, Randomise landing on a real town, one or two rerolls and a pick, a pen pal being born, the intro letter, the diary page, the control panel) and assembles the edit. Turner approves the cut.
+- Guanglu was born before the wizard's pick screen existed, so the paper letter could be posted on 24 Nov. The rolls and rerolls are filmed live; the last one, where Guanglu is picked, is re-enacted with the saved Guanglu and carries a "recreated" caption. The product gets no code for this.
 - Shape: the letter going into a postbox; setup; the pen pal's life on their diary page; the scan arriving, the run, the handwritten answer by email and on paper; "They live on a Sprite. Host your own at penpal.elephanthand.com."
 
 **Where it goes.**
@@ -375,3 +376,4 @@ All decided by Turner on 23 Nov 2026 unless marked.
 | 31 | All pen pals share one AgentMail inbox: the subject line carries the pen pal's name and each signs their own letters. Replaces one inbox each (Turner) |
 | 32 | Jev sorts the post: it gets the letter's text and the pen pals' personas, and picks who each letter is for (Turner) |
 | 33 | The wizard shows one generated person at a time, with Reroll and Pick, before the pen pal is born (Turner) |
+| 34 | Guanglu is the pen pal throughout the video. The filmed pick is re-enacted, with a "recreated" caption (Turner) |
