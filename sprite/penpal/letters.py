@@ -320,7 +320,7 @@ def send(pal, number, entry):
             return save("held", "paper post is switched off")
         if _paper_this_month() >= store.setting("paper.monthly_cap"):
             return save("held", "this month's paper replies are used up")
-    reply["sending_at"] = store.stamp()
+    reply.setdefault("sending_at", store.stamp())  # the first try: a provider may forget the key after a while
     save("sending")
     try:
         provider_id = post.send(payload, pal.dir)
