@@ -229,6 +229,8 @@ Germany
 - API access is by request and may not come with every plan. Turner's token works (checked 23 Nov). For an owner without it, the panel takes an uploaded scan PDF.
 - A scanbox knows who a letter is for, not who sent it, so anyone with the address could set off a paid reply. Paper replies have a monthly cap (default 8); past it they are held and shown in the panel.
 - Paper replies give the same block as the return address.
+- Setup marks every mailing already in the scanbox as handled, so old post and Dropscan's own sample documents are never answered.
+- The wizard asks for a Dropscan token limited to `scans:read`. A connector can limit paths but not methods, so a wider token would let the Sprite forward or destroy post.
 - Post is taken Monday to Friday. Prices are Dropscan's own and change; the wizard links to their price list instead of quoting it.
 
 ### In and out by email: AgentMail
@@ -243,7 +245,9 @@ Germany
 - Fetch a token per run, upload the PDF, create the letter with the address on the left, auto-send, black and white, standard post.
 - The letter goes to the owner's stored postal address. The return address is the Dropscan block.
 - The page is laid out from Pingen's official layout guide and the template for the destination country, not from numbers copied here: the owner's address is typed in the template's address zone, the other reserved zones stay blank, and the handwriting starts below them.
-- The print cutoff depends on the destination. No weekend printing.
+- The print cutoff and the delivery time depend on the destination country: the wizard links to Pingen's table. No weekend printing.
+- Pingen never learns that a letter arrived. Its last state means the postal company has it, so the panel says "handed to the post".
+- Pingen is prepaid. With no credit a letter waits, and the panel says so. A new account's first letter can also be held for checks.
 - We have live Pingen credentials only (checked 23 Nov); staging is a separate account we don't have. So development creates letters with auto-send off, which prints nothing, and deletes them. A real send needs a go from the boss. Exact endpoints come from their API docs.
 
 ## 12. Diary pages
@@ -329,7 +333,7 @@ Each of these changes the build if it fails.
 - Reddit, from Turner's account, tagging Fly. This is the contest's required social post. No X.
 - Bluesky is not part of this week. A company account may later post automatically from company news.
 
-**Paper timing for filming.** We plan on Pingen printing the same business day only for letters sent before 12:00 CET (the real cutoff depends on the destination), with no printing at weekends, and delivery takes 1 to 2 business days. So a paper reply filmed by Sunday must reach Pingen by **Fri 27 Nov, 12:00 CET**, and even then may arrive Monday. The test letter posted Tuesday reaches Berlin Thursday or Friday. To take the risk out of this, the intro letter can also go out on paper: once handwriting and Pingen work, a new pen pal's first letter is posted to the owner, days before any reply could be. If no paper letter has arrived by Sunday, the video shows the PDF Pingen accepted and its status.
+**Paper timing for filming.** For the owner's country Pingen's table gives 3 to 6 business days and a 10:00 CET cutoff, with no printing at weekends (paper-post owner, 23 Nov). So no reply to a letter can arrive on paper this week. The one paper letter that can be filmed is sent on **Tue 24 Nov before 10:00 CET**: a handwritten test letter from the engine, posted to the owner, arriving Friday at the earliest. The reply to the Dropscan letter is still posted for real later in the week; for it the video shows the PDF Pingen accepted, its status, and the email version.
 
 ## 19. Decision log
 
@@ -366,3 +370,4 @@ All decided by Turner on 23 Nov 2026 unless marked.
 | 27 | Paper replies have a monthly cap, default 8. Archiving a pen pal deletes their inbox (boss) |
 | 28 | Waitlist addresses: held by Elephant Hand, deleted after 12 months or at launch, or on request (boss default) |
 | 29 | From Neon's read of the spec: the wizard asks for the owner's email (step 5); post is handled in batches; paper post is "bring your own accounts"; the tech stack is open (Turner) |
+| 30 | One real test letter goes through Pingen on Tue 24 Nov, before any reply exists, to prove the account prints and to have a paper letter to film (Turner) |
