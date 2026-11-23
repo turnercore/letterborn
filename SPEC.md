@@ -86,7 +86,7 @@ Wizard, in order:
 4. **Connectors.** Paste keys for AgentMail and Exa, each with a link to where the key comes from. The wizard creates each connector, grants it to the Sprite and runs a test call from inside the Sprite. An "extras" section offers Jev, Pinecone and Box the same way; each can be skipped and added later from the panel.
 5. **Paper post, optional.** Dropscan scanbox number and token; Pingen credentials and your postal address. Sends a test letter to Pingen's staging and shows the address block to write on envelopes.
 6. **A pen pal is born.** A map: click anywhere, search a town, or Randomise (a real town of 5,000 to 300,000 people from GeoNames, weighted away from capitals). Shows the town, local time and tonight's weather, then progress while the Sprite generates the pen pal.
-7. **Their first letter.** The intro letter, in their hand, is shown and emailed to you. It carries a code; entering it confirms your address as the only one they answer.
+7. **Their first letter.** The intro letter, in their hand, is shown and emailed to you. If paper post is set up, a checkbox also posts it to you on paper. It carries a code; entering it confirms your address as the only one they answer.
 
 Control panel, after setup:
 
@@ -261,7 +261,7 @@ A static site on superzima behind Caddy, in its own repo.
 
 ## Scope control
 
-**Must ship:** the daily run with email both ways, paper in through Dropscan and live paper replies through Pingen; handwriting; the control app with wizard, panel and ping; Claude, Codex and OpenRouter; the AgentMail, Exa, Jev and Pinecone connectors; diary pages; one pen pal; the install command; the "Host your own" page; README; public AGPL repos.
+**Must ship:** the daily run with email both ways, paper in through Dropscan and live paper replies through Pingen; handwriting; the control app with wizard, panel and ping; Claude, Codex and OpenRouter; the AgentMail, Exa, Jev and Pinecone connectors; diary pages; one pen pal; the install command; the "Host your own" page; README; public AGPL repos; the edited demo video and the company news post.
 
 **Cut first if the week runs short**, in this order: Antigravity sign-in; pen pals two and three (the files stay multi-pen-pal, the panel allows one); the waitlist form (the teaser becomes a mailto link).
 
@@ -294,13 +294,25 @@ Each of these changes the build if it fails.
 - Set Dropscan's workflow to "open, scan, destroy".
 - **Post a handwritten test letter to the scanbox on Tue 24 Nov**, opening "Dear friend". It lands in the unsorted pile and is assigned once a pen pal exists.
 - Sign in to Claude, ChatGPT and Google when the wizard is ready to test.
-- Record the demo, post it tagging @flydotio, and submit the form before midnight PST on Sun 29 Nov.
+- Film the real-life scenes and talking heads, record the voiceover, and approve the cut.
+- Post the video on YouTube and Reddit (tagging Fly), and submit the form before midnight PST on Sun 29 Nov.
 
-## Demo
+## Demo and launch
 
-A 2-minute video: a handwritten letter going into a postbox; the install command and the wizard, Randomise landing on a real town, a pen pal being born and their intro letter; their diary page with real gossip and sources; the scan arriving, the run, and the handwritten answer arriving by email or on paper; "They live on a Sprite. Host your own at penpal.elephanthand.com."
+**The video.** An edited video of about 2 to 3 minutes, required for submission in practice and reused everywhere.
 
-If the paper reply hasn't arrived by Sunday, show the PDF Pingen accepted and its status.
+- Turner films: writing the letter, posting it, the reply arriving in real life, and a couple of talking-head scenes. Turner records the voiceover.
+- An owner captures the screen footage (install command, wizard, Randomise landing on a real town, a pen pal being born, the intro letter, the diary page, the control panel) and assembles the edit. Turner approves the cut.
+- Shape: the letter going into a postbox; setup; the pen pal's life on their diary page; the scan arriving, the run, the handwritten answer by email and on paper; "They live on a Sprite. Host your own at penpal.elephanthand.com."
+
+**Where it goes.**
+
+- YouTube, embedded on penpal.elephanthand.com.
+- A news post on the Elephant Hand company site.
+- Reddit, from Turner's account, tagging Fly. This is the contest's required social post. No X.
+- Bluesky is not part of this week. A company account may later post automatically from company news.
+
+**Paper timing for filming.** Pingen prints the same business day only for letters sent before 12:00 CET, does not print at weekends, and delivery takes 1 to 2 business days. So a paper reply filmed by Sunday must reach Pingen by **Fri 27 Nov, 12:00 CET**, and even then may arrive Monday. The test letter posted Tuesday reaches Berlin Thursday or Friday. To take the risk out of this, the intro letter can also go out on paper: once handwriting and Pingen work, a new pen pal's first letter is posted to the owner, days before any reply could be. If no paper letter has arrived by Sunday, the video shows the PDF Pingen accepted and its status.
 
 ## Decision log
 
@@ -328,4 +340,6 @@ All decided by Turner on 23 Nov 2026 unless marked.
 | 18 | Public diary: feelings and facts. It may quote the owner's letters; only sensitive things (secrets, passwords, account numbers, addresses, phone numbers) are kept out |
 | 19 | Judges' connectors: Pinecone memory is must-ship, the Box shoebox is a stretch goal, Ollama Cloud is not built |
 | 20 | A model, AgentMail and Exa are required; Jev, Pinecone and Box are optional extras with fallbacks |
-| 21 | Cut from the original spec: Pushover, the settings copy on a volume, US mail options, the hosted-service design, best-of-3 draws as core (boss) |
+| 21 | Launch: an edited demo video on YouTube, the site, company news and Reddit (the required social post). No X; Bluesky later |
+| 22 | The intro letter can also be posted on paper, as an opt-in checkbox (boss) |
+| 23 | Cut from the original spec: Pushover, the settings copy on a volume, US mail options, the hosted-service design, best-of-3 draws as core (boss) |
