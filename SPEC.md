@@ -87,7 +87,7 @@ Wizard, in order:
 3. **A mind.** Pick a model provider and sign in (see "Model providers"). A test call confirms it.
 4. **Connectors.** Paste keys for AgentMail and Exa, each with a link to where the key comes from. The AgentMail key is made inside the one inbox the owner created, and the wizard reads the inbox address from the key. The wizard creates each connector, grants it to the Sprite and runs a test call from inside the Sprite. An "extras" section offers Jev, Pinecone and Box the same way; each can be skipped and added later from the panel.
 5. **Your address, and paper post if you want it.** Your email address is required: the intro letter and the code go there. Paper post is optional and needs two accounts of your own: one that receives and scans your post, and one that prints and posts a PDF. This version supports Dropscan (scanbox number and token) and Pingen (credentials, and your postal address). The wizard checks both sets of credentials and shows the address block to write on envelopes.
-6. **A pen pal is born.** A map: click anywhere, search a town, or Randomise (a real town of 5,000 to 300,000 people from GeoNames, weighted away from capitals). Shows the town, local time and tonight's weather, then one person who could live there: name, age, what they do, a sentence about them, their signature in their own hand, and nothing of their soul. **Reroll** makes someone else in the same town; **Pick** brings that person to life, with progress while the Sprite generates the rest. A reroll is one model call; nothing is sent, published or kept until someone is picked. Before the pen pal is born it says plainly that their diary is public and may quote your letters.
+6. **A pen pal is born.** A map: click anywhere, search a town, or Randomise (a real town of 5,000 to 300,000 people from GeoNames, weighted away from capitals). Shows the town, local time and tonight's weather, then one person who could live there: name, age, what they do, a sentence about them, their portrait (if the provider can paint one) with their signature in its bottom corner, and nothing of their soul. **Reroll** makes someone else in the same town; **Pick** brings that person to life, with progress while the Sprite generates the rest. Each person, the first and every reroll, takes a model call and an image, so a themed loading screen plays meanwhile: a spinner with changing lines such as "Finding a place to live…", "Living a life…", "Getting divorced…", "Picking a wardrobe…". The lines are jokes from a fixed list, not facts about the person. Nothing is sent, published or kept until someone is picked. Before the pen pal is born it says plainly that their diary is public and may quote your letters.
 7. **Their first letter.** The intro letter, in their hand, is shown and emailed to you. If paper post is set up, a checkbox also posts it to you on paper. The email carries a code, outside the letter itself; entering it in the wizard confirms your address as the only one they answer. The code is never in the letter, because the letter is shown on the public diary page.
 
 Control panel, after setup:
@@ -107,7 +107,7 @@ Born at creation:
 - `SOUL.md` from the place, its real character and the seeds. Never shown to anyone.
 - A hand: one of 13 styles, and neatness from temperament.
 - A first diary entry using tonight's real weather, and a first gossip list.
-- A portrait, if the chosen provider can make images. Otherwise their signature in their own hand is the avatar.
+- A portrait, if the chosen provider can make images, painted from everything setup knows (name, age, work, town, soul), with their signature in the bottom corner. On the diary page the signature runs off the picture onto the page. Without a portrait, the signature is the avatar.
 - An intro letter: why they want a pen pal, made by the same pipeline as a normal reply, so setup tests the whole renderer.
 
 They write in plain English whatever their town, because the handwriting model has no accents and no capital Q, X or Z. Names are generated to fit.
@@ -301,7 +301,7 @@ Each of these changes the build if it fails.
 1. The control app can create a Sprite, upload files, start a service and make the URL public with a Sprites token.
 2. The ping Machine receives the app's secrets, runs daily from its first start, and is updated by the installer's update step (`fly deploy` leaves it alone).
 3. Claude Code (signed in on the console) and Codex (device code) run headless on the Sprite and read page images.
-4. Codex and OpenRouter can generate a portrait.
+4. OpenRouter can generate a portrait (Codex can, headless, checked 23 Nov on a desktop machine; not yet on a Sprite).
 5. The AgentMail connector, limited to the one inbox, can handle attachments both ways, report sender checks on incoming mail, and take a 3-page letter under 6 MB.
 6. Exa's connector is available to the org ("availability varies during rollout"). Fallback: another search connector.
 7. Dropscan's API works as a Custom API connector (the token itself works, checked 23 Nov). Whether a `c/o` line is delivered.
@@ -377,3 +377,4 @@ All decided by Turner on 23 Nov 2026 unless marked.
 | 32 | Jev sorts the post: it gets the letter's text and the pen pals' personas, and picks who each letter is for (Turner) |
 | 33 | The wizard shows one generated person at a time, with Reroll and Pick, before the pen pal is born (Turner) |
 | 34 | The video films more than one pen pal being made, live; Guanglu is the one Turner mails a letter to. Pen pals two and three are off the cut list (Turner) |
+| 35 | Faces are shown while rerolling, behind a funny themed loading screen. Portraits carry the signature in the corner, running off the picture on the diary page (Turner) |
