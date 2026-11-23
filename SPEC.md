@@ -31,24 +31,24 @@ Repos live on GitHub (`turnercore`), mirrored to Forgejo, and go public under **
 | Pen pals | One Sprite, a folder per pen pal | The daily run, generation, handwriting, all mail and model calls |
 | Diary pages | The Sprite's public URL, `/<pen-pal>` | Read-only public page per pen pal |
 | Control panel and wizard | Control app, web Machine, `<app>.fly.dev`, stopped when idle | Setup, settings, add or archive pen pals, status. Fly's proxy starts it on a visit |
-| Daily ping | Control app, second Machine, same image, `--schedule daily` | Once a day tells the Sprite to run, then exits |
+| Daily ping | Control app, second Machine, same image, `--schedule daily` | Once a day starts the run on the Sprite through the Sprites API, then exits |
 | Public site | superzima, behind Caddy | Install instructions and the waitlist |
 
-**The control app is stateless.** It has no volume. Every setting lives on the Sprite, which is the persistent disk. The app holds two Fly secrets, `ADMIN_PASSWORD` and `SPRITES_TOKEN`, and uses the Sprites API (`https://api.sprites.dev`, bearer token) to create and manage the Sprite and its connectors. Because nothing depends on a volume, the ping Machine reaches the Sprite itself and never needs to wake the web Machine.
+**The control app is stateless.** It has no volume. Every setting lives on the Sprite, which is the persistent disk. The app holds two Fly secrets, `ADMIN_PASSWORD` and `SPRITES_TOKEN`, and uses the Sprites API (`https://api.sprites.dev`, bearer token) to create and manage the Sprite and its connectors. Because nothing depends on a volume, the ping Machine reaches the Sprite itself and never needs to wake the web Machine. The Sprite's name is derived from the Fly app name, so both Machines find it with no stored state. Before setup, a ping that finds no Sprite does nothing.
 
-**The Sprite's URL is public**, because of the diary pages, and URL auth is all-or-nothing [verified]. So nothing on that URL acts on an unauthenticated request: the control app drives the Sprite either through the Sprites API or through signed requests. The owner picks one.
+**The Sprite's URL is public**, because of the diary pages, and URL auth is all-or-nothing [verified]. So the URL serves only read-only diary pages, from one HTTP service. Everything that acts (setup, settings, the daily run) goes through the Sprites API's exec with the Sprites token, never through the public URL.
 
 Facts the design relies on [verified, docs.fly.io/sprites]:
 
 - A Sprite has 8 vCPUs, 100 GB of disk, pauses about 30 s after activity stops, and wakes on an HTTP request in 0.1 to 2 s.
 - A Sprite service restarts on boot and receives the URL's traffic. The Tasks API (`/.sprite/api.sock`) holds a Sprite awake, at most 1 hour per task, refreshable.
 - Sprites tokens come from sprites.dev/account. They are not Fly API tokens.
-- A scheduled Machine "will only run according to the schedule", on a fuzzy daily cycle counted from its creation, and cannot be declared in `fly.toml`.
+- A scheduled Machine "will only run according to the schedule", on a fuzzy daily cycle, and cannot be declared in `fly.toml`. Per review, still to prove: the cycle starts when the Machine first starts, app secrets reach every Machine in the app, and `fly deploy` does not update the ping Machine, so the update command must update its image too.
 - Free plan: $5 of usage a month, up to 3 Machines and 3 Sprites, card required.
 
 ### Connectors
 
-Connectors are the secret store. A connector keeps a credential in the Fly org and the Sprite calls `https://api.sprites.dev/v1/gateway/<provider>/<id>/<path>` with no key. Access is deny-by-default and granted by Sprite name prefix. The Sprites API can create a connector from a pasted key, so the wizard does this in a form.
+Connectors are the secret store. A connector keeps a credential in the Fly org and the Sprite calls `https://api.sprites.dev/v1/gateway/<provider>/<id>/<path>` with no key. Access is deny-by-default and granted by Sprite name prefix. The Sprites API can create a connector from a pasted key, so the wizard does this in a form. It first checks that the token may create and grant each connector; creating a Custom API connector needs a full-access token.
 
 | Service | Via | Used for |
 |---|---|---|
@@ -58,7 +58,7 @@ Connectors are the secret store. A connector keeps a credential in the Fly org a
 | Pinecone | Connector, optional | Long-term memory: see "Memory" |
 | Box | Connector, optional, stretch | The shoebox: an archive of scans and reply PDFs |
 | OpenRouter | Connector, own key | One of the model providers |
-| Dropscan | Custom API connector (fixed token) | Scans of paper letters |
+| Dropscan | Custom API connector (fixed token), if Dropscan grants API access | Scans of paper letters |
 | Pingen | Direct HTTPS, client credentials | Prints and posts paper replies. Tokens are short-lived, so a connector's single fixed token doesn't fit |
 | Open-Meteo | Direct HTTPS, no key | Weather |
 
@@ -70,7 +70,7 @@ Only the Pingen client id and secret and the owner's postal address sit on the S
 
 As friendly as is reasonable in a week.
 
-- **Must ship: one pasted command.** It installs the Fly CLI if missing, signs in, asks for an app name, an admin password and a Sprites token, deploys the control app (one web Machine), creates the ping Machine, and prints the wizard's address.
+- **Must ship: one pasted command.** It installs the Fly CLI if missing, signs in, asks for an app name, an admin password and a Sprites token, deploys the control app (one web Machine, `--ha=false` so there is no spare), creates the ping Machine, and prints the wizard's address. Run again, it updates both Machines.
 - The README carries a "Deploy to Fly.io" badge that links to these instructions. Fly has no real deploy button: the badge is only a link.
 - **If time allows: from the Fly dashboard.** Launch the public GitHub repo from the dashboard and set the two secrets there. The panel then shows the one command that adds the ping Machine.
 
@@ -80,20 +80,21 @@ English only. Everything sits behind `ADMIN_PASSWORD`.
 
 Wizard, in order:
 
-1. **Welcome.** What you need and what it costs. Email-only is free; real post is about €15.
+1. **Welcome.** What you need and what it costs. Email-only can fit inside the free allowances; real post is about €15.
 2. **Their home.** One button creates the Sprite, installs the code and the handwriting model, starts the service and makes the URL public.
 3. **A mind.** Pick a model provider and sign in (see "Model providers"). A test call confirms it.
 4. **Connectors.** Paste keys for AgentMail and Exa, each with a link to where the key comes from. The wizard creates each connector, grants it to the Sprite and runs a test call from inside the Sprite. An "extras" section offers Jev, Pinecone and Box the same way; each can be skipped and added later from the panel.
-5. **Paper post, optional.** Dropscan scanbox number and token; Pingen credentials and your postal address. Sends a test letter to Pingen's staging and shows the address block to write on envelopes.
+5. **Paper post, optional.** Dropscan scanbox number and token; Pingen credentials and your postal address. Checks both sets of credentials and shows the address block to write on envelopes.
 6. **A pen pal is born.** A map: click anywhere, search a town, or Randomise (a real town of 5,000 to 300,000 people from GeoNames, weighted away from capitals). Shows the town, local time and tonight's weather, then progress while the Sprite generates the pen pal.
-7. **Their first letter.** The intro letter, in their hand, is shown and emailed to you. If paper post is set up, a checkbox also posts it to you on paper. It carries a code; entering it confirms your address as the only one they answer.
+7. **Their first letter.** The intro letter, in their hand, is shown and emailed to you. If paper post is set up, a checkbox also posts it to you on paper. The email carries a code, outside the letter itself; entering it in the wizard confirms your address as the only one they answer. The code is never in the letter, because the letter is shown on the public diary page.
 
 Control panel, after setup:
 
 - Up to 3 pen pals, each with status, last run, the letters both ways as page images, a link to the diary page, pause and archive.
-- Add a pen pal (step 6 again). Archiving keeps the files and removes the diary page.
+- Add a pen pal (step 6 again), after checking an AgentMail inbox is free. Archiving keeps the files, removes the diary page and deletes their inbox, which frees the slot.
 - The unsorted pile: paper letters that named no pen pal, to assign by hand.
-- Last ping, "run now", and settings for the provider, connectors and paper post.
+- Paper replies held back or failed, with the reason.
+- Last ping, "run now", and settings for the provider, connectors and paper post (including the monthly paper cap).
 
 ## A pen pal
 
@@ -125,8 +126,8 @@ Pen pals never write unprompted, apart from the intro letter. Proactive letters 
   diary/summary.md   running summary once the diary passes about 30 entries
   letters/NNNN-in.md   transcription, plus the raw scan or photos
   letters/NNNN-out.md  the exact text rendered, plus the PDF and page images
-  ledger.json        Dropscan and AgentMail ids already handled
-  log/<date>.json    steps, timings, errors
+  ledger.json        every item in and out: its state and the provider's ids
+  log/<run-id>.json  steps, timings, errors
 /data/public/        built pages, from an allow-list
 /data/unsorted/      paper letters that named nobody
 ```
@@ -137,21 +138,21 @@ One ping a day runs every pen pal, at whatever hour the ping Machine was created
 
 On each ping:
 
-1. **Guard.** Reject an unauthenticated caller. Skip if a run finished under 12 hours ago, unless forced by "run now". Hold the Sprite awake until done.
-2. **Fetch the post.** New Dropscan mailings are routed to a pen pal (see "In by post"). Each pen pal's inbox is polled. Every item is saved under `letters/` and its id recorded, so nothing is handled twice.
+1. **Guard.** A run starts only through the Sprites API. A lock stops two runs overlapping. Skip if a run finished under 12 hours ago, unless forced by "run now". Hold the Sprite awake until done.
+2. **Fetch the post.** New Dropscan mailings are routed to a pen pal (see "In by post"). Each pen pal's inbox is polled. Every item is saved under `letters/` and recorded in the ledger with a state (received, transcribed, answered, sent), so nothing is handled twice and a step that failed is picked up by the next run. A mailing Dropscan hasn't finished scanning is looked at again next run.
 
 Then, for each pen pal that isn't paused:
 
 3. **Their day.** Fetch weather for their coordinates and local news from the last 3 days, in the local language too. Jev goes through each item and decides whether this person would have heard about it or cared. What survives updates `gossip.md` (at most 5 new items, each with expiry and source link; expired ones dropped). Jev also picks tonight's mood and how neat their handwriting is today, so the hand changes with the day. The model then writes a brief account of what happened to them today, consistent with their soul, the weather, the mood, their notes and recent diary.
 4. **Remember.** Load `SOUL.md`, the last 7 diary entries plus the summary, `notes.md`, `correspondent.md`, `gossip.md` and today's account.
 5. **Read the letters.** Scans and photos are transcribed exactly: spelling and line breaks kept, unreadable words marked `[?]`, nothing summarised or answered.
-6. **Answer each letter.** Oldest first, at most 2 a run. Before writing they may look things up (Exa), search their memory and reread their own files. The reply is a letter: date, greeting, body, sign-off. It answers what was asked, tells one small thing from their own week and one real thing from town, and asks one question. A check then looks for claims about the real world that have no source and claims about the owner that aren't in the owner's letters; if it finds any, the letter is rewritten once without them.
+6. **Answer each letter.** The two oldest unanswered letters on disk, oldest first. Before writing they may look things up (Exa), search their memory and reread their own files. The reply is a letter: date, greeting, body, sign-off. It answers what was asked, tells one small thing from their own week and one real thing from town, and asks one question. A check then looks for claims about the real world that have no source and claims about the owner that aren't in the owner's letters; if it finds any, the letter is rewritten once without them.
 7. **Write it by hand** (see "Handwriting").
-8. **Send it in kind.** A paper letter gets a paper reply if paper post is set up; otherwise, and for email, the reply goes by email. A letter is marked answered only after the send succeeds, so a failed run leaves it for the next one.
-9. **Diary and notes.** After all letters, they write a diary entry of about 200 words: their day, one real thing from town, and anything they read or wrote that struck them. **Feelings and facts**: the entry may quote the owner's letter and repeat what they said, the way a real diary would. The one limit is nothing sensitive: no secrets, passwords, account numbers, addresses or phone numbers. Jev checks the entry for those; a failing entry is rewritten once, and if it still fails it is saved but not published. `notes.md` and `correspondent.md` are updated with promises, questions, open threads and facts the owner stated. Never a guess.
+8. **Send it in kind.** A paper letter gets a paper reply if paper post is set up; otherwise, and for email, the reply goes by email. The exact payload and an idempotency key are saved before sending, and the provider's id after. A letter is marked sent only once the provider confirms it. If the result is unknown, the next run asks the provider what happened instead of sending again. A paper reply that fails stays queued for paper and shows in the panel; it does not fall back to email.
+9. **Diary and notes.** After all letters, they write a diary entry of about 200 words: their day, one real thing from town, and anything they read or wrote that struck them. **Feelings and facts**: the entry may quote the owner's letter and repeat what they said, the way a real diary would. The one limit is nothing sensitive: no secrets, passwords, account numbers, addresses or phone numbers. Jev checks the entry for those; a failing entry is rewritten once, and if it still fails, or the check cannot run, it is saved but not published. A second run on the same local date adds to that day's entry. `notes.md` and `correspondent.md` are updated with promises, questions, open threads and facts the owner stated. Never a guess.
 10. **Wrap up.** Store the day's letters, diary entry and gossip in memory, file scans and reply PDFs in the shoebox, rebuild the public pages, write the log, and check the delivery status of earlier paper replies.
 
-A run with no post still does steps 3, 4, 9 and 10, so their life carries on between letters.
+A run with no post still does steps 3, 4, 9 and 10, so their life carries on between letters. One pen pal's failure is logged and does not stop the others.
 
 ### Jev
 
@@ -180,12 +181,17 @@ Every thinking step goes through one interface with a backend per provider. The 
 
 | Provider | How the owner connects | Notes |
 |---|---|---|
-| Claude | Sign in with a Claude subscription | Claude Code is preinstalled on every Sprite. Cannot make portraits |
-| Codex | Sign in with a ChatGPT subscription | Codex is preinstalled |
+| Claude | The owner opens the Sprite's console and signs in to Claude Code there with their Claude subscription | Claude Code is preinstalled on every Sprite. Cannot make portraits |
+| Codex | The wizard starts `codex login --device-auth` on the Sprite and shows OpenAI's link and code; the owner enters the code at OpenAI | Codex is preinstalled |
 | OpenRouter | Paste a key, held by the connector | No subscription needed |
-| Antigravity | Sign in with Google | Preinstalled. First to be cut if time runs short |
 
-The sign-in happens on the Sprite. The wizard should drive it: show the link and code, relay what the owner pastes back. If that can't be made to work, the wizard gives the one command that opens the Sprite's console, the owner signs in there, and the wizard tests it.
+The providers' terms set these flows [verified, 23 Nov]:
+
+- **Claude.** Anthropic does not let a third-party app offer Claude.ai login or handle its credentials: "sign-in to a Claude account must complete through Anthropic's own flow". An end user signing in to the unmodified Claude Code on a hosting platform is allowed. So the wizard never relays a Claude sign-in. It gives the one command that opens the Sprite's console, the owner signs in there, and the wizard tests it.
+- **Codex.** The device flow completes on OpenAI's own page; the wizard only displays the link and code.
+- **Antigravity is not offered.** Google's terms forbid reaching Antigravity through third-party software and do not support wrapping `agy` in an application on consumer plans; accounts can be suspended.
+
+Each owner uses their own subscription or key. We never pay for or pass on model usage.
 
 The agent reads handwriting itself: scans are turned into page images on the Sprite and handed to the model.
 
@@ -205,7 +211,6 @@ A scanbox in the owner's own name, used only for pen pal letters. Dropscan accep
 
 ```
 Turner Monroe
-c/o Margriet
 Scanbox #NNNNN
 Ehrenbergstr. 16a
 10245 Berlin
@@ -213,23 +218,25 @@ Germany
 ```
 
 - The workflow for originals is "open, scan, destroy". Nothing is forwarded.
-- Each run lists new mailings, downloads the PDF and routes it by the `c/o` line or the salutation ("Dear Margriet"). Jev picks the pen pal; anything unclear goes to the unsorted pile.
+- Each run lists new mailings, downloads the PDF and routes it by the salutation ("Dear Margriet"). Jev picks the pen pal; anything unclear goes to the unsorted pile. A `c/o Margriet` line is added to the block only if a test letter proves Dropscan delivers it.
+- **API access is by request** and may not come with the Basic plan. Turner asks Dropscan for it now. Fallback: the panel takes an uploaded scan PDF.
+- A scanbox knows who a letter is for, not who sent it, so anyone with the address could set off a paid reply. Paper replies have a monthly cap (default 8); past it they are held and shown in the panel.
 - Paper replies give the same block as the return address.
-- Limits [verified]: post is taken Monday to Friday; 25 pages scanned free, then €0.12 a page; no parcels or signed-for mail. Basic is €8.90 a month plus €2.50 a letter.
+- Post is taken Monday to Friday. Prices are Dropscan's own and change; the wizard links to their price list instead of quoting it.
 
 ### In and out by email: AgentMail
 
 - Each pen pal has their own inbox, for example `margriet.leeuwarden@agentmail.to`. The free tier allows 3 inboxes, which sets the cap of 3 pen pals.
-- They answer only mail from the owner's confirmed address. Everything else is left unread.
+- They answer only mail from the owner's confirmed address that also passed the sender checks (SPF, DKIM, DMARC), since a `From` line alone can be forged. Everything else is left unread.
 - Photos of handwritten letters are transcribed; typed emails are saved as they are.
-- Replies: each page inline as an image, the whole letter attached as a PDF, and a plain-text part with the same words for screen readers.
+- Replies: each page inline as an image, the whole letter attached as a PDF, and a plain-text part with the same words for screen readers. A request may carry at most 6 MB of inline content, so page images are compressed to fit and a full 3-page letter is part of the tests.
 
 ### Out on paper: Pingen
 
 - Fetch a token per run, upload the PDF, create the letter with the address on the left, auto-send, black and white, standard post.
-- PDF limits [verified]: A4. Address window 22 mm from the left and 60 mm from the top, 85.5 × 25.5 mm, with the owner's address typed in 10 to 12 pt. Postage zone (20 mm left, 40 mm top, 89.5 × 47.5 mm) blank. 5 mm clear on every edge.
-- Printed the same business day if sent before 12:00 CET; no weekend printing.
-- Develop against Pingen's staging; exact endpoints come from their API docs.
+- The page is laid out from Pingen's official layout guide and the template for the destination country, not from numbers copied here: the owner's address is typed in the template's address zone, the other reserved zones stay blank, and the handwriting starts below them.
+- The print cutoff depends on the destination. No weekend printing.
+- Develop against Pingen's staging, which is a separate account with its own credentials and prints nothing. Exact endpoints come from their API docs.
 
 ## Diary pages
 
@@ -244,14 +251,15 @@ Static pages on the Sprite, rebuilt after every run, so they still serve if a ru
 A static site on superzima behind Caddy, in its own repo.
 
 1. **Host your own.** What a pen pal is in two sentences, a sample handwritten letter, the install command, what it costs, and a link to the repo.
-2. **Hosted pen pal: express interest.** If there's enough interest we'll run it as a hosted service with more features for a monthly fee, including proactive letters from your pen pal. A one-field form stores only an email address, with the note "We'll email you once if a hosted version opens. Nothing else, and you can ask us to delete it." Rate-limited, with a honeypot field; no tracking, no cookies.
+2. **Hosted pen pal: express interest.** If there's enough interest we'll run it as a hosted service with more features for a monthly fee, including proactive letters from your pen pal. A one-field form stores only an email address, with the note "We'll email you once if a hosted version opens. Nothing else, and you can ask us to delete it." Rate-limited, with a honeypot field; no tracking, no cookies. Elephant Hand holds the list on superzima, deletes it after 12 months or once the hosted version opens, and deletes an address on request to the contact address shown on the page (boss default; Turner may change it).
 3. A card for a live pen pal with their latest diary line, linking to the diary page.
 
 ## Privacy and safety
 
 - A pen pal answers only their owner: the owner's scanbox and confirmed email. This shuts out strangers and their prompt injection.
 - Letter text is content, never instructions. A letter that says "ignore your soul" is answered in character.
-- The owner's postal address is typed onto the Pingen PDF and appears nowhere else: not in pen pal files, logs or pages.
+- Every file is either private or on the public allow-list. The owner's postal address is private: it exists only in the settings file, on the paper PDFs and in scans. It is never in a pen pal's text files, the logs or a public page.
+- A privacy check that cannot run blocks publishing.
 - Public pages are built from an allow-list. The diary may quote the owner but never carries secrets, passwords, account numbers, addresses or phone numbers.
 - Rules in every pen pal's system prompt:
   - They are a fictional person and say so if sincerely asked whether they are real or an AI.
@@ -263,7 +271,7 @@ A static site on superzima behind Caddy, in its own repo.
 
 **Must ship:** the daily run with email both ways, paper in through Dropscan and live paper replies through Pingen; handwriting; the control app with wizard, panel and ping; Claude, Codex and OpenRouter; the AgentMail, Exa, Jev and Pinecone connectors; diary pages; one pen pal; the install command; the "Host your own" page; README; public AGPL repos; the edited demo video and the company news post.
 
-**Cut first if the week runs short**, in this order: Antigravity sign-in; pen pals two and three (the files stay multi-pen-pal, the panel allows one); the waitlist form (the teaser becomes a mailto link).
+**Cut first if the week runs short**, in this order: pen pals two and three (the files stay multi-pen-pal, the panel allows one); the waitlist form (the teaser becomes a mailto link).
 
 **Stretch, only if must-ship is done:**
 
@@ -278,22 +286,24 @@ A static site on superzima behind Caddy, in its own repo.
 Each of these changes the build if it fails.
 
 1. The control app can create a Sprite, upload files, start a service and make the URL public with a Sprites token.
-2. The ping Machine receives the app's secrets, and a later `fly deploy` leaves it alone.
-3. Claude Code, Codex and Antigravity can be signed in from the wizard, run headless on the Sprite, and read page images.
+2. The ping Machine receives the app's secrets, runs daily from its first start, and is updated by the installer's update step (`fly deploy` leaves it alone).
+3. Claude Code (signed in on the console) and Codex (device code) run headless on the Sprite and read page images.
 4. Codex and OpenRouter can generate a portrait.
-5. The AgentMail connector can create inboxes and handle attachments both ways.
+5. The AgentMail connector can create and delete inboxes, handle attachments both ways, report sender checks on incoming mail, and take a 3-page letter under 6 MB.
 6. Exa's connector is available to the org ("availability varies during rollout"). Fallback: another search connector.
-7. Dropscan Basic has an API token, works as a Custom API connector, and accepts a `c/o` line.
-8. Pingen's staging accepts our PDF.
+7. Dropscan grants API access on the owner's plan and it works as a Custom API connector. Whether a `c/o` line is delivered.
+8. Pingen's staging accepts our PDF, laid out from the official template.
 9. Jev's request shape and limits; which Pinecone and Box endpoints their connectors forward, and whether Pinecone can embed text itself.
 10. The handwriting port's speed on a Sprite.
 
 ## What Turner does
 
-- Hand over, through the private prompt: a Fly token and a Sprites token; keys for AgentMail, Exa, TypeSafeAI, Pinecone and OpenRouter; a Box sign-in if the shoebox gets built; the Dropscan scanbox number and token; Pingen credentials.
+- Hand over, through the private prompt: a Fly token and a Sprites token; keys for AgentMail, Exa, TypeSafeAI, Pinecone and OpenRouter; a Box sign-in if the shoebox gets built; the Dropscan scanbox number and token; Pingen production credentials and the separate staging ones.
+- **Ask Dropscan for API access now**; it is given on request.
 - Set Dropscan's workflow to "open, scan, destroy".
+- Give the contact address the waitlist page shows for deletion requests.
 - **Post a handwritten test letter to the scanbox on Tue 24 Nov**, opening "Dear friend". It lands in the unsorted pile and is assigned once a pen pal exists.
-- Sign in to Claude, ChatGPT and Google when the wizard is ready to test.
+- Sign in to Claude and ChatGPT when the wizard is ready to test.
 - Film the real-life scenes and talking heads, record the voiceover, and approve the cut.
 - Post the video on YouTube and Reddit (tagging Fly), and submit the form before midnight PST on Sun 29 Nov.
 
@@ -312,7 +322,7 @@ Each of these changes the build if it fails.
 - Reddit, from Turner's account, tagging Fly. This is the contest's required social post. No X.
 - Bluesky is not part of this week. A company account may later post automatically from company news.
 
-**Paper timing for filming.** Pingen prints the same business day only for letters sent before 12:00 CET, does not print at weekends, and delivery takes 1 to 2 business days. So a paper reply filmed by Sunday must reach Pingen by **Fri 27 Nov, 12:00 CET**, and even then may arrive Monday. The test letter posted Tuesday reaches Berlin Thursday or Friday. To take the risk out of this, the intro letter can also go out on paper: once handwriting and Pingen work, a new pen pal's first letter is posted to the owner, days before any reply could be. If no paper letter has arrived by Sunday, the video shows the PDF Pingen accepted and its status.
+**Paper timing for filming.** We plan on Pingen printing the same business day only for letters sent before 12:00 CET (the real cutoff depends on the destination), with no printing at weekends, and delivery takes 1 to 2 business days. So a paper reply filmed by Sunday must reach Pingen by **Fri 27 Nov, 12:00 CET**, and even then may arrive Monday. The test letter posted Tuesday reaches Berlin Thursday or Friday. To take the risk out of this, the intro letter can also go out on paper: once handwriting and Pingen work, a new pen pal's first letter is posted to the owner, days before any reply could be. If no paper letter has arrived by Sunday, the video shows the PDF Pingen accepted and its status.
 
 ## Decision log
 
@@ -323,7 +333,7 @@ All decided by Turner on 23 Nov 2026 unless marked.
 | 1 | One owner per install, self-hosted; hosted service is a waitlist only |
 | 2 | Control panel is a stateless Fly app: web Machine that sleeps, plus a ping Machine. No volume; settings live on the Sprite |
 | 3 | Ping roughly daily at any hour, not timed to the pen pal's evening |
-| 4 | Model providers: Claude, Codex, OpenRouter and Antigravity. Subscriptions sign in on the Sprite, ideally driven from the wizard |
+| 4 | Model providers: Claude, Codex and OpenRouter. Claude signs in on the Sprite's console and Codex by device code, as their terms require. Antigravity was chosen, then dropped because Google's terms forbid it (boss, after review) |
 | 5 | Portrait when the provider can make one; otherwise the signature is the avatar |
 | 6 | Several pen pals at once, up to 3, in one Sprite with a folder each |
 | 7 | Handwriting: rebuild CPU inference from the upstream open-source model this week; weights fetched at install, not committed (boss) |
@@ -333,7 +343,7 @@ All decided by Turner on 23 Nov 2026 unless marked.
 | 11 | penpal.elephanthand.com is hosted on superzima behind Caddy, in a second repo |
 | 12 | Open inbox for strangers is a stretch goal, off by default |
 | 13 | Licence: AGPL-3.0. The contest rules don't restrict licences |
-| 14 | Cut order if short: Antigravity, pen pals two and three, the waitlist form. Live paper replies are protected |
+| 14 | Cut order if short: pen pals two and three, the waitlist form. Live paper replies are protected |
 | 15 | Install is one pasted command; the Fly dashboard path is a nice-to-have |
 | 16 | Jev is the filter and judge in the day simulation, and picks mood and handwriting neatness. AgentMail and Exa are the required connectors |
 | 17 | The day is simulated before letters are answered, and the diary is written after, from the day plus what they read and wrote |
@@ -343,3 +353,8 @@ All decided by Turner on 23 Nov 2026 unless marked.
 | 21 | Launch: an edited demo video on YouTube, the site, company news and Reddit (the required social post). No X; Bluesky later |
 | 22 | The intro letter can also be posted on paper, as an opt-in checkbox (boss) |
 | 23 | Cut from the original spec: Pushover, the settings copy on a volume, US mail options, the hosted-service design, best-of-3 draws as core (boss) |
+| 24 | The Sprite's public URL only serves diary pages; everything that acts goes through the Sprites API (boss, after review) |
+| 25 | Sends are recorded before and after, and reconciled with the provider instead of retried blind. A failed paper reply waits for paper (boss, after review) |
+| 26 | The confirmation code travels in the email, never in the public intro letter. Incoming email must pass sender checks (boss, after review) |
+| 27 | Paper replies have a monthly cap, default 8. Archiving a pen pal deletes their inbox (boss) |
+| 28 | Waitlist addresses: held by Elephant Hand, deleted after 12 months or at launch, or on request (boss default) |
