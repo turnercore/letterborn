@@ -60,7 +60,7 @@ Connectors are the secret store. A connector keeps a credential in the Fly org a
 | Open-Meteo | Direct HTTPS, no key | Yes | Weather |
 | TypeSafeAI (Jev) | Connector (`/v1/systemone` only) | Optional | Yes/no, choice and score decisions: see "Jev" |
 | Pinecone | Connector | Optional | Long-term memory: see "Memory" |
-| Box | Connector | Optional, stretch | The shoebox: an archive of scans and reply PDFs |
+| Box | Connector | Optional | The shoebox: an archive of scans and sent letters |
 | Dropscan | Custom API connector (fixed token), if Dropscan grants API access | For paper | Scans of paper letters |
 | Pingen | Direct HTTPS, client credentials | For paper | Prints and posts paper replies. Tokens are short-lived, so a connector's single fixed token doesn't fit |
 
@@ -152,7 +152,7 @@ Then, for each pen pal that isn't paused:
 4. **Remember.** Load `SOUL.md`, the last 7 diary entries plus the summary, `notes.md`, `correspondent.md`, `gossip.md` and today's account.
 5. **Read the letters.** Scans and photos are transcribed exactly: spelling and line breaks kept, unreadable words marked `[?]`, nothing summarised or answered.
 6. **Answer each letter.** The two oldest unanswered letters on disk, oldest first. Before writing they may look things up (Exa), search their memory and reread their own files. The reply is a letter: date, greeting, body, sign-off. It answers what was asked, tells one small thing from their own week and one real thing from town, and asks one question. A check then looks for claims about the real world that have no source and claims about the owner that aren't in the owner's letters; if it finds any, the letter is rewritten once without them.
-7. **Write it by hand** (see "Handwriting").
+7. **Write it by hand** (see "Handwriting"), then check the finished letter before anything is sent, by email or paper. An automatic layout check measures the blank space (top, bottom, between paragraphs), margins, reserved zones, overflow and page count. Then a model looks at the rendered pages: do the words, date, names and spacing read right? A failing letter is redrawn a few times with a new seed and, if still failing, held for the owner, who sees the reason and the page.
 8. **Send it in kind.** A paper letter gets a paper reply if paper post is set up; otherwise, and for email, the reply goes by email. The exact payload and an idempotency key are saved before sending, and the provider's id after. A letter is marked sent only once the provider confirms it. If the result is unknown, the next run asks the provider what happened instead of sending again. A paper reply that fails stays queued for paper and shows in the panel; it does not fall back to email.
 9. **Diary and notes.** After all letters, they write a diary entry of about 200 words: their day, one real thing from town, and anything they read or wrote that struck them. **Feelings and facts**: the entry may quote the owner's letter and repeat what they said, the way a real diary would. The one limit is nothing sensitive: no secrets, passwords, account numbers, addresses or phone numbers. Jev checks the entry for those; a failing entry is rewritten once, and if it still fails, or the check cannot run, it is saved but not published. A second run on the same local date adds to that day's entry. `notes.md` and `correspondent.md` are updated with promises, questions, open threads and facts the owner stated. Never a guess.
 10. **Wrap up.** Store the day's letters, diary entry and gossip in memory, file scans and reply PDFs in the shoebox, rebuild the public pages, write the log, and check the delivery status of earlier paper replies.
@@ -178,7 +178,7 @@ With the Pinecone connector, every letter both ways, every diary entry and every
 
 ### The shoebox
 
-With the Box connector, each scan of the owner's letter and each handwritten reply PDF is filed in a Box folder per pen pal. The folder is private; the owner may share it. It is an archive only: nothing is read back from it.
+With the Box connector, each scan of the owner's letter and every letter a pen pal sends, on paper or by email, is filed as a PDF in a Box folder per pen pal. The folder is private; the owner may share it. It is an archive only: nothing is read back from it.
 
 ## 9. Model providers
 
@@ -284,7 +284,7 @@ A static site on superzima behind Caddy, in its own repo.
 
 ## 15. Scope control
 
-**Must ship:** the daily run with email both ways, paper in through Dropscan and live paper replies through Pingen; handwriting; the control app with wizard, panel and ping; Claude, Codex and OpenRouter; the AgentMail, Exa, Jev and Pinecone connectors; diary pages; up to three pen pals; the install command; the "Host your own" page; README; public AGPL repos; the edited demo video and the company news post.
+**Must ship:** the daily run with email both ways, paper in through Dropscan and live paper replies through Pingen; handwriting; the control app with wizard, panel and ping; Claude, Codex and OpenRouter; the AgentMail, Exa, Jev, Pinecone and Box connectors; diary pages; up to three pen pals; the install command; the "Host your own" page; README; public AGPL repos; the edited demo video and the company news post.
 
 **Cut first if the week runs short**: the waitlist form (the teaser becomes a mailto link).
 
@@ -292,7 +292,6 @@ A static site on superzima behind Caddy, in its own repo.
 
 - Open inbox: a per-pen-pal switch that lets anyone email them by name. Email replies only, at most 5 a run, and strangers' letters never touch the diary or notes.
 - Best-of-3 handwriting: draw each line 3 times and keep the one a model reads back most accurately.
-- The Box shoebox.
 - Install from the Fly dashboard.
 - A Sprite checkpoint after each run.
 
@@ -313,7 +312,7 @@ Each of these changes the build if it fails.
 
 ## 17. What Turner does
 
-- Hand over, through the private prompt: a Fly token and a Sprites token; keys for AgentMail, Exa, TypeSafeAI, Pinecone and OpenRouter; a Box sign-in if the shoebox gets built; the Dropscan scanbox number and token; Pingen credentials.
+- Hand over, through the private prompt: a Fly token and a Sprites token; keys for AgentMail, Exa, TypeSafeAI, Pinecone and OpenRouter; a Box sign-in; the Dropscan scanbox number and token; Pingen credentials.
 - Set Dropscan's workflow to "open, scan, destroy".
 - **Post a handwritten test letter to the scanbox on Tue 24 Nov**, opening "Dear friend". It lands in the unsorted pile and is assigned once a pen pal exists.
 - Sign in to Claude and ChatGPT when the wizard is ready to test.
@@ -362,7 +361,7 @@ All decided by Turner on 23 Nov 2026 unless marked.
 | 16 | Jev is the filter and judge in the day simulation, and picks mood and handwriting neatness. AgentMail and Exa are the required connectors |
 | 17 | The day is simulated before letters are answered, and the diary is written after, from the day plus what they read and wrote |
 | 18 | Public diary: feelings and facts. It may quote the owner's letters; only sensitive things (secrets, passwords, account numbers, addresses, phone numbers) are kept out |
-| 19 | Judges' connectors: Pinecone memory is must-ship, the Box shoebox is a stretch goal, Ollama Cloud is not built |
+| 19 | Judges' connectors: Pinecone memory and the Box shoebox are must-ship, Ollama Cloud is not built |
 | 20 | A model, AgentMail and Exa are required; Jev, Pinecone and Box are optional extras with fallbacks |
 | 21 | Launch: an edited demo video on YouTube, the site, company news and Reddit (the required social post). No X; Bluesky later |
 | 22 | The intro letter can also be posted on paper, as an opt-in checkbox (boss) |
@@ -380,3 +379,6 @@ All decided by Turner on 23 Nov 2026 unless marked.
 | 34 | The video films more than one pen pal being made, live; Guanglu is the one Turner mails a letter to. Pen pals two and three are off the cut list (Turner) |
 | 35 | Faces are shown while rerolling, behind a funny themed loading screen. Portraits carry the signature in the corner, running off the picture on the diary page (Turner) |
 | 36 | Loading lines: 5 to 10 fixed, the rest about the person being made. Portraits can be switched off for speed. The control app's baseline is shadcn/ui with our own styling, plus our own components where we want them (Turner) |
+| 37 | Every finished letter passes an automatic layout check and a model's look at the rendered pages before it is sent (Turner) |
+| 38 | Sent letters are filed in Box, so the shoebox is must-ship (Turner) |
+| 39 | Paper replies aim for one page; two only when a double-sided sheet costs the same. Writing starts as high on page 1 as the address zone allows (Turner) |
