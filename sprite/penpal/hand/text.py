@@ -9,7 +9,6 @@ from anyascii import anyascii
 ALPHABET = (
     "\0 !\"#'(),-.0123456789:;?ABCDEFGHIJKLMNOPRSTUVWYabcdefghijklmnopqrstuvwxyz"
 )
-LINE_CHARS = 45
 SIGNATURE_CHARS = 25
 
 CURRENCIES = {"$": "dollars", "€": "euros", "£": "pounds", "¥": "yen"}
@@ -51,14 +50,9 @@ def normalise(text):
     return "\n".join(re.sub(" +", " ", line).strip() for line in text.split("\n")).strip("\n")
 
 
-def wrap(text):
-    """Normalised text to (lines, index of the signature or None); "" marks a paragraph gap."""
+def split(text):
+    """Normalised text to (source lines, index of the signature or None); "" marks a paragraph gap."""
     sources = re.sub("\n{3,}", "\n\n", text).split("\n")
-    starts, lines = [], []
-    for source in sources:
-        starts.append(len(lines))
-        lines += textwrap.wrap(source, LINE_CHARS) or [""]
-
     # The signature is the last line before any P.S., if it is short and not the only line.
     body = [i for i, source in enumerate(sources) if source]
     for n, i in enumerate(body):
@@ -66,4 +60,10 @@ def wrap(text):
             body = body[:n]
             break
     signed = len(body) > 1 and len(sources[body[-1]]) <= SIGNATURE_CHARS
-    return lines, starts[body[-1]] if signed else None
+    return sources, body[-1] if signed else None
+
+
+def take_line(text, chars):
+    """Cut one written line of at most `chars` letters off `text`: (line, the rest)."""
+    line = textwrap.wrap(text[: chars + 1], chars)[0]
+    return line, text[len(line) :].lstrip()

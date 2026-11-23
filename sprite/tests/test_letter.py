@@ -11,10 +11,12 @@ from PIL import Image
 
 from penpal import hand
 from penpal.hand import LetterTooLong, LineUnfinished, layout, model, render_letter
+from penpal.hand.text import normalise, split
 from penpal.hand.weights import WEIGHTS
 
 SAMPLE = (Path(__file__).parent / "sample-letter.txt").read_text("utf-8")
 ADDRESS = ["Erika Mustermann", "c/o Łukasz", "Große Straße 12a", "10245 Berlin", "Germany"]
+LONGEST = "\n\n".join([SAMPLE.strip(), *SAMPLE.strip().split("\n\n")[1:5]])
 MM = 300 / 25.4
 # Pingen's numbers, written out again so that a slip in layout.py shows.
 WINDOW, POSTAGE, EDGE, CORNER = (22, 60, 85.5, 25.5), (20, 40, 89.5, 47.5), 5, (0, 282, 15, 15)
@@ -80,13 +82,13 @@ def check_paper(letter):
         assert inner.any() and inner.sum() == dark.sum(), "ink within 5 mm of an edge"
         assert not dark[box(*CORNER)].any(), "ink in the bottom left corner"
     first = ink(letter.pages[0])
-    assert not first[: round(sum(POSTAGE[1::2]) * MM)].any(), "the address is for the PDF only"
-    assert first.any(), "no handwriting on page 1"
+    assert not first[box(*POSTAGE)].any(), "ink in the postage zone, or the address on a page image"
+    assert first[: round(39 * MM)].any(), "the top strip is empty"
+    assert first[box(111, 40, 92, 47)].any(), "nothing beside the address"
 
     content = pdf_pages(letter.pdf)
     assert len(content) == len(letter.pages)
     x, y, width, height = (v * 72 / 25.4 for v in WINDOW)
-    zone_x, zone_y, zone_w, zone_h = (v * 72 / 25.4 for v in POSTAGE)
     page_h = layout.PAGE_H * 72 / 25.4
     texts = re.findall(r"1 0 0 1 (\S+) (\S+) Tm .*?/F\S+ (\S+) Tf", content[0])
     assert len(texts) == len(ADDRESS)
@@ -104,8 +106,9 @@ def check_paper(letter):
         _, corner_y, corner_w, _ = (v * 72 / 25.4 for v in CORNER)
         assert not ((points[:, 0] < corner_w) & (points[:, 1] > corner_y)).any()
         if number == 0:
-            px, py = points.T
-            assert not ((px < zone_x + zone_w) & (py > zone_y) & (py < zone_y + zone_h)).any()
+            px, py = (points * 25.4 / 72).T
+            pen = layout.PEN_WIDTH / 2
+            assert ((px - pen > 111) | (py + pen < 39) | (py - pen > 88.5)).all()
 
 
 def pdf_pages(path):
@@ -119,9 +122,13 @@ def pdf_pages(path):
 
 
 def test_paper_variant_obeys_pingen(fake_hand, tmp_path):
-    letter = render_letter(SAMPLE, tmp_path, style=0, bias=0.8, variant="paper", recipient=ADDRESS, seed=1)
+    letter = render_letter(
+        SAMPLE, tmp_path, style=0, bias=0.8, variant="paper", recipient=ADDRESS,
+        place="Jiangyou, Sichuan", max_pages=3, seed=1,
+    )
     assert len(letter.pages) == 3
     check_paper(letter)
+    assert ink(letter.pages[0])[round(88.5 * MM) :].any(), "nothing below the address"
 
 
 def test_plain_variant_starts_at_the_top(fake_hand, tmp_path):
@@ -134,42 +141,61 @@ def test_plain_variant_starts_at_the_top(fake_hand, tmp_path):
 
 
 def check_email(letter):
-    """Three pages and the PDF, base64-encoded, leave a third of AgentMail's 6 MB free."""
-    assert len(letter.pages) == 3
-    assert sum(path.stat().st_size for path in [*letter.pages, letter.pdf]) * 4 / 3 < 4_000_000
+    """Four pages and the PDF, base64-encoded, fit in AgentMail's 6 MB with room for the text."""
+    assert len(letter.pages) == 4
+    assert sum(path.stat().st_size for path in [*letter.pages, letter.pdf]) * 4 / 3 < 5_500_000
 
 
 def test_full_letter_fits_in_an_email(fake_hand, tmp_path):
-    check_email(render_letter(SAMPLE, tmp_path, style=0, bias=0.8, seed=1))
+    check_email(render_letter(LONGEST, tmp_path, style=0, bias=0.8, max_pages=4, seed=1))
 
 
 def test_rerender_removes_stale_pages(fake_hand, tmp_path):
-    render_letter(SAMPLE, tmp_path, style=0, bias=0.8)
+    render_letter(SAMPLE, tmp_path, style=0, bias=0.8, max_pages=3)
     render_letter("Hello.", tmp_path, style=0, bias=0.8)
     assert sorted(p.name for p in tmp_path.iterdir()) == ["letter.pdf", "page-1.png"]
 
 
-def test_too_many_words(no_hand, tmp_path):
-    with pytest.raises(LetterTooLong, match="451 words; the limit is 450"):
-        render_letter("hello " * 451, tmp_path, style=0, bias=0.8)
+@pytest.mark.parametrize("max_pages, pages", [(1, 2), (2, 3), (3, 4), (4, 5)])
+def test_too_many_pages(no_hand, tmp_path, max_pages, pages):
+    text = "hello\n" * (27 * max_pages + 5)
+    for how in ({}, {"variant": "paper", "recipient": ADDRESS}):
+        with pytest.raises(LetterTooLong, match=f"{pages} pages; the limit is {max_pages}"):
+            render_letter(text, tmp_path, style=0, bias=0.8, max_pages=max_pages, **how)
     assert not any(tmp_path.iterdir())
 
 
-def test_a_split_word_counts_once(fake_hand, tmp_path):
-    render_letter("Hi " * 449 + "a" * 46, tmp_path, style=0, bias=0.8)
+def prose(words):
+    """A letter of that many words, in ordinary paragraphs."""
+    body = (SAMPLE.split("\n\n", 1)[1].rsplit("\n\n", 2)[0].split() * 3)[: words - 5]
+    paragraphs = [" ".join(body[i : i + 45]) for i in range(0, len(body), 45)]
+    return "\n\n".join(["Dear friend,", *paragraphs, "With love,", "Margriet"])
 
 
-def test_too_many_pages(no_hand, tmp_path):
-    with pytest.raises(LetterTooLong, match="4 pages; the limit is 3"):
-        render_letter("hello\n" * 75, tmp_path, style=0, bias=0.8, variant="paper", recipient=ADDRESS)
-    assert not any(tmp_path.iterdir())
+@pytest.mark.parametrize("variant", hand.WORDS_PER_PAGE)
+@pytest.mark.parametrize("max_pages", [1, 2, 3, 4])
+def test_words_per_page_fit(variant, max_pages):
+    text = normalise(prose(max_pages * hand.WORDS_PER_PAGE[variant]))
+    spots = layout.lay_out(*split(text), variant, "Jiangyou, Sichuan" if variant == "paper" else None)
+    assert layout.count_pages(spots) <= max_pages
+    assert spots[-1].baseline > 0.5 * layout.PAGE_H, "most of the last page is blank"
+    written = " ".join(spot.text for spot in spots[variant == "paper" :]).split()
+    assert written == text.split(), "words lost or reordered"
+
+
+def test_a_short_last_page_is_avoided():
+    """A few words too many are fitted in by spacing, not left alone on a new page."""
+    for words in range(100, 400, 5):
+        spots = layout.lay_out(*split(normalise(prose(words))), "plain")
+        if layout.count_pages(spots) > 1:
+            assert spots[-1].baseline > 60, words
 
 
 @pytest.mark.parametrize(
     "change",
     [
         {"style": 13}, {"bias": 0.5}, {"bias": float("nan")}, {"variant": "fax"}, {"variant": "paper"}, {"text": " 😀 "},
-        {"recipient": ADDRESS}, {"variant": "paper", "recipient": "Erika, Berlin"},
+        {"recipient": ADDRESS}, {"place": "Jiangyou"}, {"max_pages": 0}, {"max_pages": 5}, {"variant": "paper", "recipient": "Erika, Berlin"},
         {"variant": "paper", "recipient": ["  "]}, {"variant": "paper", "recipient": ["Erika", "\u0378"]},
         {"variant": "paper", "recipient": ["line"] * 7}, {"variant": "paper", "recipient": ["W" * 60]},
     ],
@@ -201,4 +227,4 @@ def test_real_letter(tmp_path):
 @needs_weights
 @pytest.mark.parametrize("style", [7, 8])
 def test_real_full_letter_fits_in_an_email(tmp_path, style):
-    check_email(render_letter(SAMPLE, tmp_path, style=style, bias=0.6, seed=1))
+    check_email(render_letter(LONGEST, tmp_path, style=style, bias=0.6, max_pages=4, seed=1))

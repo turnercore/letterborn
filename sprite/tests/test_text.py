@@ -1,6 +1,6 @@
 import pytest
 
-from penpal.hand.text import ALPHABET, LINE_CHARS, normalise, wrap
+from penpal.hand.text import ALPHABET, normalise, split, take_line
 
 
 @pytest.mark.parametrize(
@@ -32,12 +32,17 @@ def test_normalise_only_ever_leaves_the_alphabet():
     assert set(normalise(text)) <= set(ALPHABET) | {"\n"} - {"\0"}
 
 
-def test_wrap():
-    lines, _ = wrap(normalise("word " * 60 + "\n\n\n\n" + "x" * 100 + "\nLove,\nJan"))
-    assert max(map(len, lines)) <= LINE_CHARS
-    assert lines.count("") == 1
-    assert lines[-2:] == ["Love,", "Jan"]
+def test_take_line():
+    rest, lines = normalise("word " * 60 + "x" * 100), []
+    while rest:
+        line, rest = take_line(rest, 45)
+        lines.append(line)
+    assert max(map(len, lines)) <= 45 and len(lines[0]) > 40
     assert "".join(lines).count("x") == 100 and " ".join(lines).split().count("word") == 60
+
+
+def test_split_keeps_one_gap():
+    assert split(normalise("one\n\n\n\ntwo\nthree")) == (["one", "", "two", "three"], 3)
 
 
 @pytest.mark.parametrize(
@@ -51,5 +56,5 @@ def test_wrap():
     ],
 )
 def test_signature(text, signature):
-    lines, at = wrap(text)
+    lines, at = split(text)
     assert (None if at is None else lines[at]) == signature

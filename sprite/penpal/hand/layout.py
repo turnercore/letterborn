@@ -12,15 +12,18 @@ from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen.canvas import Canvas
 
+from .text import take_line
+
 PAGE_W, PAGE_H = 210, 297
 DPI = 300
-LEFT, RIGHT, TOP, BOTTOM = 22, 18, 18, 18
-TEXT_W = PAGE_W - LEFT - RIGHT
+LEFT = 22
+TOP, BOTTOM = {"plain": 18, "paper": 11}, {"plain": 18, "paper": 10}
 PITCH = 10  # from one baseline to the next
 PARAGRAPH = 5
+# Both give or take this much, to leave neither a few words on a last page nor much of it blank.
+TIGHTEST, LOOSEST = 0.95, 1.15
 ASCENT, DESCENT = 0.9 * PITCH, 0.6 * PITCH  # no line reaches further than this from its baseline
 SIGNATURE = 1.8  # times the size of the writing
-MAX_PAGES = 3
 PEN_WIDTH = 0.45
 INK = {"plain": (24, 34, 92), "paper": (0, 0, 0)}
 
@@ -31,35 +34,81 @@ WINDOW = (22, 60, 85.5, 25.5)  # the address area
 POSTAGE = (20, 40, 89.5, 47.5)  # holds nothing but the address
 # Also blank, on every page: 5 mm along each edge and 15 mm in the bottom left corner. The margins see to it.
 ADDRESS_INSET = 2
-PAPER_TOP = POSTAGE[1] + POSTAGE[3] + 3
+
+# Where a line may go, as x, width and most letters. The writing on a paper letter's first page runs
+# across the top, down beside the address, then on below it.
+ACROSS = {"plain": (LEFT, 170, 45), "paper": (LEFT, 171, 49)}
+BESIDE = (112, 90, 24)
+GREETING = (LEFT, 90, 24)  # the first line, when the place is at the top right
+PLACE = (128, 74)
+STRIP_END = POSTAGE[1] - 1.3
+BELOW = POSTAGE[1] + POSTAGE[3] + 1.3
 
 FONT = TTFont("Vera", Path(reportlab.__file__).parent / "fonts" / "Vera.ttf")
 pdfmetrics.registerFont(FONT)
 
 
 class Spot(NamedTuple):
+    text: str
     page: int
+    x: float
     baseline: float
+    width: float
     size: float
 
 
-def place(lines, signature, variant):
-    """A Spot for every line; None for the gaps between paragraphs."""
-    spots, page, y = [], 0, PAPER_TOP if variant == "paper" else TOP
-    for i, line in enumerate(lines):
-        if not line:
-            y += PARAGRAPH
-            spots.append(None)
-            continue
-        size = 1
-        if i == signature:
-            size = SIGNATURE
-            y += PARAGRAPH / 2
-        if y + (ASCENT + DESCENT) * size > PAGE_H - BOTTOM:
-            page, y = page + 1, TOP
-        spots.append(Spot(page, y + ASCENT * size, size))
-        y += PITCH * size
+def flow(sources, signature, variant, place, stretch):
+    """Wrap source lines into the room there is. Returns a Spot for every written line."""
+    top, bottom = TOP[variant], PAGE_H - BOTTOM[variant]
+    pitch, gap = PITCH * stretch, PARAGRAPH * stretch
+    spots, page = [], 0
+    y = least = top  # the top of the next line, and how far up it may be moved
+    if place:
+        spots.append(Spot(place, 0, PLACE[0], top + ASCENT, PLACE[1], 1))
+    for i, rest in enumerate(sources):
+        if not rest:
+            y += gap
+        size = SIGNATURE if i == signature else 1
+        if size > 1:
+            y += gap / 2
+        while rest:
+            height = (ASCENT + DESCENT) * size
+            x, width, chars = ACROSS[variant]
+            if variant == "paper" and page == 0:
+                if least + height <= STRIP_END:
+                    y = min(y, STRIP_END - height)  # a full gap would waste the strip's second line
+                elif y < BELOW:
+                    if y + height > BELOW + 1:
+                        y = BELOW
+                    else:
+                        x, width, chars = BESIDE
+            if y + height > bottom:
+                page, y = page + 1, top
+                x, width, chars = ACROSS[variant]
+            if place and len(spots) == 1:
+                x, width, chars = GREETING
+            if size > 1:
+                line, rest = rest, ""
+            else:
+                line, rest = take_line(rest, chars)
+            spots.append(Spot(line, page, x, y + ASCENT * size, width, size))
+            y += pitch * size
+            least = y
     return spots
+
+
+def count_pages(spots):
+    return max(spot.page for spot in spots) + 1
+
+
+def lay_out(sources, signature, variant, place=None):
+    """The fewest pages the text fits on, spaced out as far as that allows."""
+    fewest = flow(sources, signature, variant, place, TIGHTEST)
+    for stretch in np.arange(LOOSEST, TIGHTEST, -0.01):
+        spots = flow(sources, signature, variant, place, stretch)
+        if count_pages(spots) == count_pages(fewest):
+            return spots
+    return fewest
 
 
 def smooth(stroke):
@@ -101,19 +150,19 @@ def arrange(drawn, spots, rng):
         boxes.append((np.ptp(points[:, 0]), max(-points[:, 1].min(), 1), max(points[:, 1].max(), 1)))
     long = [(box, spot) for box, spot in zip(boxes, spots) if box[0] > 120] or list(zip(boxes, spots))
     tall = np.median([up + down for (_, up, down), _ in long])
-    wide = np.percentile([width for (width, _, _), _ in long], 80)
-    scale = min(TEXT_W / max(wide, 220), 1.05 * PITCH / tall)
+    wide = np.percentile([width / spot.width for (width, _, _), spot in long], 80)
+    scale = min(1 / max(wide, 1.3), 1.05 * PITCH / tall)
 
-    pages = [[] for _ in range(max(spot.page for spot in spots) + 1)]
+    pages = [[] for _ in range(count_pages(spots))]
     for strokes, (width, up, down), spot in zip(traced, boxes, spots):
         indent = rng.uniform(0, 1)
         fit = min(
             scale * spot.size,
-            (TEXT_W - indent) / max(width, 1),
+            (spot.width - indent) / max(width, 1),
             ASCENT * spot.size / up,
             DESCENT * spot.size / down,
         )
-        origin = (LEFT + indent, spot.baseline)
+        origin = (spot.x + indent, spot.baseline)
         pages[spot.page] += [stroke * fit + origin for stroke in strokes]
     return pages
 

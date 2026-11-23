@@ -6,17 +6,18 @@ from typing import NamedTuple
 import numpy as np
 
 from . import layout
-from .layout import MAX_PAGES
 from .model import LineUnfinished, WeightsMissing, draw_lines
-from .text import normalise, wrap
+from .text import normalise, split
 from .weights import N_STYLES
 
 __all__ = [
-    "Letter", "LetterTooLong", "LineUnfinished", "MAX_PAGES", "MAX_WORDS", "RELIABLE_STYLES",
-    "WeightsMissing", "render_letter",
+    "Letter", "LetterTooLong", "LineUnfinished", "RELIABLE_STYLES", "WORDS_PER_PAGE", "WeightsMissing",
+    "render_letter",
 ]
 
-MAX_WORDS = 450
+MOST_PAGES = 4
+# What surely fits, for a letter of ordinary paragraphs.
+WORDS_PER_PAGE = {"plain": 150, "paper": 150}
 # Style 2 is the one joined-up hand, and it garbles far more lines than the others.
 RELIABLE_STYLES = tuple(i for i in range(N_STYLES) if i != 2)
 
@@ -27,10 +28,10 @@ class Letter(NamedTuple):
 
 
 class LetterTooLong(ValueError):
-    """The text is over the word or page limit. Nothing was drawn or written."""
+    """The text needs more than `max_pages`. Nothing was drawn or written."""
 
 
-def render_letter(text, out_dir, *, style, bias, variant="plain", recipient=None, seed=None):
+def render_letter(text, out_dir, *, style, bias, variant="plain", recipient=None, place=None, max_pages=2, seed=None):
     """Write `text` by hand into page-1.png, ... and letter.pdf in `out_dir`.
 
     A newline starts a new line and a blank line a new paragraph. The last short line
@@ -39,10 +40,12 @@ def render_letter(text, out_dir, *, style, bias, variant="plain", recipient=None
     style: 0 to 12. bias: 0.6 (loose) to 0.95 (tidy).
     variant: "plain" for email, or "paper" for Pingen, which needs `recipient`, the postal
     address as a list of lines. The address is typed on the PDF only, never on the page images.
+    place: where it was written, put at the top right of a paper letter.
+    max_pages: 1 to 4. Lines are spaced to fill the pages used, as far as looks natural.
     seed: the same seed, text and hand give the same pages; None is different every time.
 
-    Raises LetterTooLong, before drawing anything, if the text is over MAX_WORDS words or
-    MAX_PAGES pages; it never shortens a letter. Raises LineUnfinished, before writing anything,
+    Raises LetterTooLong, before drawing anything, if the text needs more than max_pages
+    pages; it never shortens a letter. Raises LineUnfinished, before writing anything,
     if the model cannot draw some line to its end.
     """
     if style not in range(N_STYLES):
@@ -51,30 +54,31 @@ def render_letter(text, out_dir, *, style, bias, variant="plain", recipient=None
         raise ValueError(f"bias must be 0.6 to 0.95, not {bias!r}")
     if variant not in layout.INK:
         raise ValueError(f"variant must be 'plain' or 'paper', not {variant!r}")
+    if max_pages not in range(1, MOST_PAGES + 1):
+        raise ValueError(f"max_pages must be 1 to {MOST_PAGES}, not {max_pages!r}")
     if isinstance(recipient, str):
         raise ValueError("recipient must be a list of address lines, not one string")
     if (variant == "paper") != bool(recipient):
         raise ValueError("a paper letter needs a recipient, and a plain one must not have one")
+    if place and variant != "paper":
+        raise ValueError("only a paper letter carries a place")
     address = layout.lay_out_address(recipient) if recipient else None
 
     text = normalise(text)
-    words = len(text.split())
-    if not words:
+    if not text.strip():
         raise ValueError("there is nothing to write")
-    if words > MAX_WORDS:
-        raise LetterTooLong(f"the letter is {words} words; the limit is {MAX_WORDS}")
-    lines, signature = wrap(text)
-    spots = layout.place(lines, signature, variant)
-    n_pages = max(spot.page for spot in spots if spot) + 1
-    if n_pages > MAX_PAGES:
-        raise LetterTooLong(f"the letter would run to {n_pages} pages; the limit is {MAX_PAGES}")
+    place = normalise(place or "").replace("\n", " ")
+    spots = layout.lay_out(*split(text), variant, place)
+    n_pages = layout.count_pages(spots)
+    if n_pages > max_pages:
+        raise LetterTooLong(f"the letter would run to {n_pages} pages; the limit is {max_pages}")
 
-    drawn = draw_lines([line for line in lines if line], style, bias, seed)
-    pages = layout.arrange(drawn, [spot for spot in spots if spot], np.random.default_rng(seed))
+    drawn = draw_lines([spot.text for spot in spots], style, bias, seed)
+    pages = layout.arrange(drawn, spots, np.random.default_rng(seed))
 
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
-    for number in range(1, MAX_PAGES + 1):  # pages of an earlier, longer render
+    for number in range(1, MOST_PAGES + 1):  # pages of an earlier, longer render
         (out_dir / f"page-{number}.png").unlink(missing_ok=True)
     paths = [out_dir / f"page-{i + 1}.png" for i in range(n_pages)]
     for path, strokes in zip(paths, pages):

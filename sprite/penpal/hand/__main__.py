@@ -18,6 +18,8 @@ def main():
     render.add_argument("--style", type=int, default=0, help="0 to 12")
     render.add_argument("--bias", type=float, default=0.8, help="0.6 loose to 0.95 tidy")
     render.add_argument("--to", metavar="LINE", nargs="+", help="postal address lines; makes the paper variant")
+    render.add_argument("--place", help="put at the top right of the paper variant")
+    render.add_argument("--max-pages", type=int, default=2, help="1 to 4")
     render.add_argument("--seed", type=int)
     args = parser.parse_args()
 
@@ -28,7 +30,8 @@ def main():
     try:
         letter = render_letter(
             text, args.out, style=args.style, bias=args.bias,
-            variant="paper" if args.to else "plain", recipient=args.to, seed=args.seed,
+            variant="paper" if args.to else "plain", recipient=args.to, place=args.place,
+            max_pages=args.max_pages, seed=args.seed,
         )
     except (LetterTooLong, LineUnfinished, WeightsMissing, ValueError) as error:
         sys.exit(str(error))
