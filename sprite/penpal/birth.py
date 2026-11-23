@@ -94,7 +94,7 @@ def _slug(name, place):
 def signature(name, setup):
     """Their name in their own hand, as a small transparent PNG."""
     with tempfile.TemporaryDirectory() as folder:
-        letter = hand.render_letter(name, folder, style=setup["hand"]["style"], bias=setup["hand"]["bias"])
+        letter = letters.draw(name, folder, style=setup["hand"]["style"], bias=setup["hand"]["bias"])
         page = ImageOps.invert(Image.open(letter.pages[0]).convert("L"))
     page = page.crop(page.getbbox())
     ink = Image.new("RGBA", page.size, (24, 34, 92, 0))

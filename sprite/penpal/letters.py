@@ -170,6 +170,16 @@ never like a brochure. Do not use the letters Q, X or Z as capitals."""
 LENGTH = "Between 120 and 260 words."
 
 
+def draw(text, folder, **how):
+    """render_letter, tried again when the model loses its way in a line."""
+    for _ in range(2):
+        try:
+            return hand.render_letter(text, folder, **how)
+        except hand.LineUnfinished:
+            pass
+    return hand.render_letter(text, folder, **how)
+
+
 def _claims(text, sources, owner_words):
     """What the check found wrong with a letter."""
     found = []
@@ -203,20 +213,18 @@ def write(pal, number, entry, task, prompt, *, date, sources, owner_words, bias)
     paper = entry["kind"] == "paper" and store.setting("paper.enabled") and store.setting("owner.postal_address")
     recipient = store.setting("owner.postal_address") if paper else None
 
-    def draw(text):
-        return hand.render_letter(
-            text, pal.dir / "letters" / f"{number}-out", style=pal.setup["hand"]["style"], bias=bias,
-            variant="paper" if paper else "plain", recipient=recipient,
-        )
-
+    folder = pal.dir / "letters" / f"{number}-out"
+    how = {
+        "style": pal.setup["hand"]["style"], "bias": bias, "variant": "paper" if paper else "plain", "recipient": recipient,
+    }
     try:
-        letter = draw(text)
+        letter = draw(text, folder, **how)
     except hand.LetterTooLong:
         text = models.think(
             f"{task}-shorter", f"Your letter:\n{text}\n\nIt is too long for the paper. Write it again in under 250 words, "
             f"keeping what matters.\n\n{style}", system=system,
         )
-        letter = draw(text)
+        letter = draw(text, folder, **how)
     text = normalise(text)
     store.write(pal.dir / "letters" / f"{number}-out.md", text + "\n")
     relative = lambda path: str(Path(path).relative_to(pal.dir))

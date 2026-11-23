@@ -33,7 +33,7 @@ def stamp():
 
 
 def new_id():
-    return f"{now():%Y%m%dT%H%M%S}-{os.urandom(2).hex()}"
+    return f"{now():%Y%m%dT%H%M%S%f}-{os.urandom(2).hex()}"
 
 
 def write(path, content, mode=0o644):

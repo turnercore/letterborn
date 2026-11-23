@@ -1,0 +1,82 @@
+# penpal: the code on the Sprite
+
+```
+pip install ./sprite
+python -m penpal setup
+```
+
+Python 3.11 or newer. State lives in `/data` (or `$PENPAL_DATA`); `SPEC.md` section 7 has the layout. The public diary is the static folder `/data/public`: serve it and nothing else, with `index.html` for folders.
+
+## Commands
+
+Everything the control app does goes through `python -m penpal <command>`. Each prints one JSON object. Exit code 0 means it did what was asked; 1 means it did not, and the object is `{"error": "..."}`. Arguments it cannot parse exit 2 with usage text.
+
+| Command | Prints |
+|---|---|
+| `setup` | `{"ok": true, "data": "/data"}`. Fetches the handwriting weights and GeoNames, creates `/data`. Safe to repeat |
+| `run [--force] [--wait]` | `{"started": true, "run": id}` at once; the run goes on by itself and holds the Sprite awake. `{"started": false, "reason": ...}` with exit 0 if one is going or finished under 12 hours ago; `--force` ignores the 12 hours. `--wait` stays and adds `"result"` |
+| `status` | See below |
+| `place --random`, `place --search TEXT`, `place --place ID`, `place --lat N --lon N [--name TEXT]` | A place: `id, name, country, lat, lon, timezone, population, local_time, weather`. `--search` prints `{"places": [...]}` without the time and weather |
+| `pal create` with the same `--random`, `--place` or `--lat --lon --name`, `[--wait]` | `{"birth": id, "place": {...}}` at once; watch `births` in `status`. Takes a minute or two |
+| `pal pause SLUG [--off]` | `{"pal": slug, "paused": true}`. A paused pen pal collects post and does nothing else |
+| `pal archive SLUG` | `{"pal": slug, "kept": folder}`. Removes their page, keeps their files |
+| `unsorted assign ID SLUG` | `{"unsorted": id, "pal": slug}`. The letter is answered on the next run |
+| `settings get` | All settings, `pingen.client_secret` masked as `********` |
+| `settings set` | Reads `{"section": {"key": value}}` on standard input and merges it. `null` removes a key; the mask leaves a secret alone. One bad value and nothing is changed |
+| `provider test` | `{"ok": true, "provider": name}` after a real call that reads a picture |
+
+Write to the panel what `error` and `reason` say: they are plain English.
+
+`status`:
+
+```
+pals        [{pal, name, place, paused, born, days_lived, page, letters: {received, transcribed, answered, sent},
+              problems: [{letter, error}]}]
+running     true while a run is going
+last_run    {run, started, finished (null if going or killed), errors, steps, pals: {slug: "ok" or "2 errors"}} or null
+births      the last 10: {birth, started, finished, place, country, step, name, pal, error}.
+            step is soul, weather, gossip, map, avatar, first day, intro letter, first diary entry, send, public pages, done.
+            Born once finished is set and error is null; pal is then the slug. Absent for a moment after pal create.
+held_paper  [{pal, letter, channel, status, reason}]; status is held, failed, ready or sending (result not known yet)
+unsent_email  the same for email
+unsorted    [{id, received, state, text, files}]; state is received (not read yet) or unsorted
+```
+
+Letters as images: `/data/penpals/<slug>/letters/NNNN-in-*` are the scans and photos, `NNNN-out/page-*.png` the replies. `0000` is the intro letter.
+
+Settings (all optional):
+
+| Key | |
+|---|---|
+| `owner.name`, `owner.email` | The email is the only address a pen pal writes to or answers |
+| `owner.postal_address` | A list of 2 to 6 lines, for paper replies |
+| `provider.name` | `claude` (default), `codex`, `openrouter`, or `fake` (canned answers, for development) |
+| `provider.model` | Left out, the provider's own default |
+| `provider.base_url` | OpenRouter only: the connector's gateway address, to which `/chat/completions` is added |
+| `provider.image_model` | OpenRouter only: the model for portraits |
+| `paper.enabled`, `paper.monthly_cap` | Paper replies on or off (default off), and how many a month (default 8) |
+| `pingen.client_id`, `pingen.client_secret`, `dropscan.scanbox`, `dropscan.connector` | For paper post |
+
+## The seams
+
+Each outside service goes behind one small module. The fallback is what is there now.
+
+| Module | Functions | Fallback |
+|---|---|---|
+| `post.py` | `fetch(slug)`, `fetch()`, `send`, `find`, `delivery` | `/data/inbox` and `/data/outbox` |
+| `search.py` | `news`, `lookup` | No search |
+| `judge.py` | `decide` | The main model |
+| `memory.py` | `search`, `store` | Their own files |
+| `shoebox.py` | `keep` | None |
+
+With the fallback post, drop a text file, a photo, or a folder of photos into `/data/inbox/<slug>/`, and an unaddressed scan PDF into `/data/inbox/`. A PDF counts as paper, anything else as email. Copy a file in under a name starting with a dot, then rename it, so a run never takes half a letter. Replies land in `/data/outbox/<key>/`.
+
+`post.send` gets a payload that was saved first, with an idempotency key. It must raise `SendFailed` only when nothing was sent; after any other error the next run calls `post.find` before anything is sent again.
+
+## Tests
+
+```
+pip install -e "./sprite[test]" && cd sprite && python -m pytest
+```
+
+They need no weights, keys or network.
