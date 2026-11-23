@@ -38,8 +38,8 @@ find_fly() {
 }
 
 machine_id() { # machine_id NAME, or nothing
-  "$fly" machine list -a "$app" --json | tr -d ' \n' | sed 's/{"id":"/\n/g' |
-    sed -n "s/^\([0-9a-f]*\)\",\"name\":\"$1\".*/\1/p"
+  "$fly" machine list -a "$app" --json | tr -d ' \n' | tr '{' '\n' |
+    sed -n "s/^\"id\":\"\([0-9a-f]*\)\",\"name\":\"$1\".*/\1/p"
 }
 
 on_web() { # runs a command on the web Machine, which the visit wakes up
