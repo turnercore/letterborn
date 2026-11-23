@@ -2,8 +2,12 @@
 
 import json
 import os
+import shutil
+import threading
+import time
 from datetime import timedelta
 
+import pypdfium2
 import pytest
 from PIL import Image
 from reportlab.pdfgen.canvas import Canvas
@@ -157,7 +161,7 @@ def test_paper_is_routed_held_at_the_cap_and_assigned_by_hand(data, margriet, an
     scan(data / "inbox/one.pdf")
     live()
     payload = letter(margriet)["reply"]["payload"]
-    assert letter(margriet)["state"] == "sent" and payload["channel"] == "paper" and payload["to"] is None
+    assert letter(margriet)["state"] == "sent" and payload["channel"] == "paper" and "to" not in payload
 
     answers["judge"] = lambda prompt: "none" if "Which of PEOPLE" in prompt else None
     scan(data / "inbox/two.pdf")
@@ -170,9 +174,17 @@ def test_paper_is_routed_held_at_the_cap_and_assigned_by_hand(data, margriet, an
     assert letter(margriet, "0002")["reply"]["status"] == "held"
     live()
     assert letter(margriet, "0002")["reply"]["status"] == "held"
-    store.change_settings({"paper": {"monthly_cap": 2}})
+    new = ["Sam Smit", "Markt 1", "1234 AB Amsterdam"]
+    store.change_settings({"paper": {"monthly_cap": 2}, "owner": {"postal_address": new}})
     live()
     assert letter(margriet, "0002")["state"] == "sent" and len(outbox(data)) == 3
+    key = letter(margriet, "0002")["reply"]["payload"]["key"]
+    document = pypdfium2.PdfDocument(data / "outbox" / key / "letter.pdf")
+    words = document[0].get_textpage().get_text_bounded()
+    document.close()
+    assert "Markt 1" in words and street not in words, "the address it was held with"
+    kept = pals.archive("margriet")
+    assert letters._paper_this_month() == 2 and (kept / "ledger.json").exists(), "archiving gives back no paper"
     for path in data.rglob("*"):
         if path.is_file() and path.suffix != ".pdf" and "config" not in path.parts:
             assert street.encode() not in path.read_bytes(), path
@@ -212,6 +224,46 @@ def test_a_letter_nobody_can_place_stops_costing_after_three_runs(data, margriet
         live()
         (pile,) = letters.unsorted()
         assert store.read_json(pile / "item.json")["tries"] == tries
+
+
+def test_paper_nobody_took_is_not_sent_past_the_cap(data, margriet, answers, monkeypatch):
+    store.change_settings({"owner": {"postal_address": ["Sam", "Markt 1"]}, "paper": {"enabled": True}})
+    scan_to = data / "inbox/margriet"
+    scan_to.mkdir()
+    scan(scan_to / "one.pdf")
+    with monkeypatch.context() as patch:
+        patch.setattr(post, "send", lambda *_: 1 / 0)
+        live()
+    assert letter(margriet)["reply"]["status"] == "sending"
+    store.change_settings({"paper": {"enabled": False}})
+    live()
+    assert letter(margriet)["reply"]["status"] == "held" and len(outbox(data)) == 1
+    assert letters._paper_this_month() == 0
+
+
+def test_one_letter_is_given_once(data, margriet):
+    fenna = pals.named(birth.birth(store.new_id(), PLACE)["pal"])
+    drop(data, "a.txt")
+    letters.fetch()
+    (pile,) = letters.unsorted()
+    keep = data / "kept"
+    shutil.copytree(pile, keep)
+    letters.assign(pile.name, "margriet")
+    shutil.copytree(keep, pile)  # killed before it was taken off the pile
+    with pytest.raises(ValueError, match="already"):
+        letters.assign(pile.name, "fenna")
+    assert not letters.unsorted() and list(fenna.ledger()["letters"]) == ["0000"]
+
+
+def test_a_lock_on_an_archived_pen_pal_is_not_a_lock(margriet, data):
+    waiting = []
+    with store.locked(margriet.lock_path):
+        thread = threading.Thread(target=lambda: waiting.append(pytest.raises(FileNotFoundError, store.lock, margriet.lock_path, 5)))
+        thread.start()
+        time.sleep(0.5)
+        shutil.move(margriet.dir, data / "archive/x")
+    thread.join()
+    assert waiting and not margriet.dir.exists()
 
 
 def test_photos_are_read_by_the_model(data, margriet, monkeypatch):

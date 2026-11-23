@@ -17,4 +17,4 @@ def decide(question, about, choices=("yes", "no")):
     for choice in choices:
         if word == choice.lower():
             return choice
-    raise models.ModelError(f"judge: {answer[:60]!r} is not one of {', '.join(choices)}")
+    raise models.ModelError(f"judge: the answer was not one of {', '.join(choices)}")

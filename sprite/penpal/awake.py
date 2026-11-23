@@ -23,7 +23,7 @@ def _call(method, name, body=None):
     try:
         connection.request(method, f"/v1/tasks/{name}", body and json.dumps(body), {"Content-Type": "application/json"})
         response = connection.getresponse()
-        if response.status >= 400 and response.status != 404:
+        if response.status >= 400 and (method, response.status) != ("DELETE", 404):
             raise OSError(f"the Tasks API answered {response.status}: {response.read(200)!r}")
     finally:
         connection.close()

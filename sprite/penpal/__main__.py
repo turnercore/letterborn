@@ -82,7 +82,7 @@ def pal_create(args):
     birth_id = store.new_id()
     if args.wait:
         with awake.awake(f"penpal-{birth_id}"):
-            return birth.birth(birth_id, found)
+            return {"birth": birth_id, "place": found, "result": birth.birth(birth_id, found)}
     detach("_birth", birth_id, json.dumps(found))
     return {"birth": birth_id, "place": found}
 
@@ -93,7 +93,8 @@ def _birth(args):
 
 
 def pal_pause(args):
-    pals.named(args.slug).set_paused(not args.off)
+    with store.locked(store.data() / "locks" / "pals", wait=5):  # not while they are being archived
+        pals.named(args.slug).set_paused(not args.off)
     return {"pal": args.slug, "paused": not args.off}
 
 
@@ -119,8 +120,12 @@ def _births():
     for path in sorted((store.data() / "births").glob("*.json"))[-10:]:
         record = store.read_json(path)
         alive = store.is_locked(store.data() / "penpals" / f".birth-{path.stem}" / ".lock")
-        if not record["finished"] and not alive and not record.get("pal"):
-            record["error"] = "it stopped half way"
+        slug = record.get("pal")
+        if not record["finished"] and not alive:
+            if not slug or not (store.data() / "penpals" / slug).is_dir():
+                record["error"] = "it stopped half way"
+            elif not store.is_locked(store.data() / "penpals" / slug / ".lock"):
+                record["finished"] = record["started"]  # born; the next run sends the first letter
         found.append({"birth": path.stem} | {
             key: record.get(key) for key in ("started", "finished", "place", "country", "step", "name", "pal", "error")
         })
@@ -153,6 +158,8 @@ def status(args):
     pile = []
     for folder in letters.unsorted():
         item = store.read_json(folder / "item.json")
+        if not item:  # just assigned
+            continue
         pile.append({
             "id": folder.name, "received": item["received"], "state": item["state"], "text": item["text"],
             "files": [str(path) for path in letters._scans(folder)],

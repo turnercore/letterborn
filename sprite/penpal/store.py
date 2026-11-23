@@ -75,7 +75,14 @@ def lock(path, wait=1.0):
     while True:
         try:
             fcntl.flock(file, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            return file
+            try:
+                if os.path.samestat(os.stat(path), os.fstat(file.fileno())):
+                    return file
+            except FileNotFoundError:  # archived while this waited
+                file.close()
+                raise
+            file.close()
+            file = open(path, "a")
         except BlockingIOError:
             if time.monotonic() >= deadline:
                 file.close()

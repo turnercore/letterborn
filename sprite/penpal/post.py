@@ -43,11 +43,9 @@ def fetch():
 
 
 def _item(entry, thread=()):
-    if entry.name.startswith("."):
+    if entry.name.startswith(".") or entry.is_symlink():
         return []
-    if entry.is_symlink():
-        raise ValueError(f"{entry.name} in the inbox is a link, not a letter")
-    files = sorted(f for f in entry.iterdir() if f.is_file() and f.name[0] != ".") if entry.is_dir() else [entry]
+    files = sorted(f for f in entry.iterdir() if f.is_file() and not f.is_symlink() and f.name[0] != ".") if entry.is_dir() else [entry]
     if not files:
         return []
     kind = "paper" if any(f.suffix.lower() == ".pdf" for f in files) else "email"

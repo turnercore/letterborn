@@ -108,12 +108,13 @@ thing from today, and ask one question."""
 def birth(birth_id, place):
     """Everything under "Born at creation". The folder appears in /data/penpals only once it is whole."""
     root = store.data() / "penpals"
-    for left in root.glob(".birth-*"):  # births that were killed
-        if not store.is_locked(left / ".lock"):
-            shutil.rmtree(left)
     folder = root / f".birth-{birth_id}"
-    folder.mkdir()
-    lock = store.lock(folder / ".lock")
+    with store.locked(store.data() / "locks" / "births", wait=60):
+        for left in root.glob(".birth-*"):  # births that were killed
+            if not store.is_locked(left / ".lock"):
+                shutil.rmtree(left)
+        folder.mkdir()
+        lock = store.lock(folder / ".lock")
     log = Log(store.data() / "births" / f"{birth_id}.json", birth_id)
     log.record |= {"place": place["name"], "country": place["country"], "pal": None, "name": None, "error": None, "step": None}
 
@@ -186,10 +187,11 @@ def birth(birth_id, place):
                 raise Full(f"someone called {soul['name']} was born a moment ago")
             entry["reply"]["payload"]["key"] = f"{slug}-0000-{setup['id'][:8]}"
             pal.save_letter("0000", entry)
+            log.record["pal"] = slug
+            log.save()
             folder.rename(root / slug)
         # The lock came along with the folder, so no run touches them until the letter is on its way.
         pal = pals.Pal(root / slug)
-        log.record["pal"] = slug
         with step("send"):
             with log.step("send"):
                 letters.send(pal, "0000", pal.ledger()["letters"]["0000"])

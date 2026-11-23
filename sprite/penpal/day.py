@@ -41,7 +41,7 @@ def _gossip(pal, items):
     for line in answer["gossip"][:5]:
         text = re.sub(r"\s+", " ", str(line.get("text", "")).replace("<", "(").replace(">", ")")).strip()
         url = line.get("url")
-        if text and url in urls and re.fullmatch(r"https?://[^<>\s]+", url) and not privacy.plainly_sensitive(text):
+        if text and url in urls and re.fullmatch(r"https?://[^<>\s]+", url) and privacy.publishable(text):
             days = line.get("days")
             days = days if type(days) is int and 1 <= days <= 14 else 3
             made.append((text, (date.fromisoformat(pal.today()) + timedelta(days=days)).isoformat(), url))

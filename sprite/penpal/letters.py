@@ -30,7 +30,8 @@ def _has(pal, source):
     return any(entry.get("source") == source for entry in pal.ledger()["letters"].values())
 
 
-def _seen(source):
+def _given(source):
+    """Does a pen pal have this already?"""
     for one in pals.pals():
         try:
             seen = _has(one, source)
@@ -38,7 +39,11 @@ def _seen(source):
             seen = json.dumps(source) in (one.dir / "ledger.json").read_text("utf-8", "replace")
         if seen:
             return True
-    return any(store.read_json(p)["source"] == source for p in (store.data() / "unsorted").glob("*/item.json"))
+    return False
+
+
+def _seen(source):
+    return _given(source) or any(store.read_json(p)["source"] == source for p in (store.data() / "unsorted").glob("*/item.json"))
 
 
 def receive(pal, source, kind, files, text=None):
@@ -57,17 +62,27 @@ def receive(pal, source, kind, files, text=None):
 
 
 def fetch():
-    """All the post. It starts in the unsorted pile."""
+    """All the post. It starts in the unsorted pile. One bad item does not hold up the rest."""
+    problem = None
     for item in post.fetch():
-        if not _seen(item.source):
-            folder = store.data() / "unsorted" / store.new_id()
-            for i, file in enumerate(item.files, 1):
-                store.write(folder / f"{i}{file.suffix.lower()}", file.read_bytes())
-            store.write_json(folder / "item.json", {
-                "source": item.source, "kind": item.kind, "subject": item.subject, "answers": list(item.answers),
-                "received": store.stamp(), "state": "received", "text": None,
-            })
-        item.done()
+        try:
+            if not _seen(item.source):
+                _set_down(item)
+            item.done()
+        except Exception as error:
+            problem = error
+    if problem:
+        raise problem
+
+
+def _set_down(item):
+    folder = store.data() / "unsorted" / store.new_id()
+    for i, file in enumerate(item.files, 1):
+        store.write(folder / f"{i}{file.suffix.lower()}", file.read_bytes())
+    store.write_json(folder / "item.json", {
+        "source": item.source, "kind": item.kind, "subject": item.subject, "answers": list(item.answers),
+        "received": store.stamp(), "state": "received", "text": None,
+    })
 
 
 def unsorted():
@@ -147,15 +162,20 @@ def assign(unsorted_id, slug):
     folder = next((f for f in unsorted() if f.name == unsorted_id), None)
     if folder is None:
         raise ValueError(f"there is no unsorted letter {unsorted_id!r}")
-    _give(folder, pals.named(slug))
+    if not _give(folder, pals.named(slug)):
+        raise ValueError("that letter has already been given to someone")
 
 
 def _give(folder, pal):
-    item = store.read_json(folder / "item.json")
-    with store.locked(pal.lock_path, wait=5):
-        if not _has(pal, item["source"]):  # a run killed between these two steps has already given it
+    with store.locked(store.data() / "locks" / "unsorted", wait=5), store.locked(pal.lock_path, wait=5):
+        item = store.read_json(folder / "item.json")
+        if not item:
+            return False
+        new = not _given(item["source"])  # a run killed between these two steps has given it to someone
+        if new:
             receive(pal, item["source"], item["kind"], _scans(folder), item["text"])
         shutil.rmtree(folder)
+        return new
 
 
 TRANSCRIBE = """\
@@ -277,8 +297,8 @@ def write(pal, number, entry, task, prompt, *, date, sources, owner_words, bias)
         "status": "ready",
         "payload": {
             "key": f"{pal.slug}-{number}-{pal.setup['id'][:8]}", "channel": "paper" if paper else "email",
-            # The postal address is only ever on the PDF, never in a pen pal's text files.
-            "to": None if paper else store.setting("owner.email"), "subject": f"{pal.setup['name']}: a letter from {pal.place['name']}",
+            # Who it goes to is the owner's setting when it is sent, never in a pen pal's text files.
+            "subject": f"{pal.setup['name']}: a letter from {pal.place['name']}",
             "in_reply_to": None if paper else entry.get("source"),
             "text": f"letters/{number}-out.md", "pdf": relative(letter.pdf), "pages": [relative(p) for p in letter.pages],
         },
@@ -331,10 +351,11 @@ def answer(pal, number, entry, context, date, sources, bias):
 def _paper_this_month():
     month = f"{store.now():%Y-%m}"
     return sum(
-        entry["reply"]["payload"]["channel"] == "paper" and entry["reply"].get("sending_at", "").startswith(month)
-        for one in pals.pals()
-        for entry in one.ledger()["letters"].values()
-        if "reply" in entry
+        entry["reply"]["payload"]["channel"] == "paper" and entry["reply"]["tried_at"].startswith(month)
+        for where in ("penpals", "archive")
+        for path in (store.data() / where).glob("*/ledger.json")
+        for entry in store.read_json(path)["letters"].values()
+        if entry.get("reply", {}).get("status") in ("sending", "sent")
     )
 
 
@@ -359,15 +380,24 @@ def send(pal, number, entry):
             return save("sending", f"not known yet whether it was sent: {error!r}")
         if provider_id:
             return sent(provider_id)
-    elif payload["channel"] == "paper":
-        if not store.setting("paper.enabled"):
+    if payload["channel"] == "paper":
+        address = store.setting("owner.postal_address")
+        if not store.setting("paper.enabled") or not address:
             return save("held", "paper post is switched off")
         if _paper_this_month() >= store.setting("paper.monthly_cap"):
             return save("held", "this month's paper replies are used up")
+        if reply["status"] in ("held", "failed"):  # the address may have been put right since
+            letter = draw(
+                pal.read(payload["text"]), (pal.dir / payload["pdf"]).parent, style=pal.setup["hand"]["style"],
+                bias=pal.setup["hand"]["bias"], variant="paper", recipient=address,
+            )
+            payload["pages"] = [str(Path(page).relative_to(pal.dir)) for page in letter.pages]
+    to = store.setting("owner.email") if payload["channel"] == "email" else None
     reply.setdefault("sending_at", store.stamp())  # the first try: a provider may forget the key after a while
+    reply["tried_at"] = store.stamp()
     save("sending")
     try:
-        provider_id = post.send(payload, pal.dir)
+        provider_id = post.send(payload | {"to": to}, pal.dir)
     except post.SendFailed as error:
         del reply["sending_at"]
         return save("failed", str(error))

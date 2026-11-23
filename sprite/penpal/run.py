@@ -67,6 +67,7 @@ def live(pal, run_id):
 
 
 def _day(pal, run_id, log):
+    pal.date = pal.today()
     # Replies an earlier run left unsent.
     for number, entry in letters.unsent(pal):
         with log.step(f"send {number}"):

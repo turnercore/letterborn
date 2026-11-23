@@ -1,8 +1,10 @@
 """Nothing private reaches /data/public."""
 
+import json
+
 import pytest
 
-from penpal import models, pages, privacy, run, store
+from penpal import models, pages, privacy, run, search, store
 
 pytestmark = pytest.mark.usefixtures("data")
 
@@ -92,3 +94,12 @@ def test_ordinary_numbers_are_fine(fine):
 def test_logs_are_scrubbed(data):
     store.change_settings({"owner": {"email": "sam@example.org", "postal_address": ["Sam", "Kerkstraat 12"]}})
     assert store.scrub("no route to KERKSTRAAT 12 for sam@example.org") == "no route to [private] for [private]"
+
+
+def test_gossip_is_checked_before_it_is_published(data, margriet, answers, monkeypatch):
+    url = "https://example.org/a"
+    monkeypatch.setattr(search, "news", lambda place: [{"title": "x", "url": url, "text": "x"}])
+    answers["gossip"] = json.dumps({"gossip": [{"text": "The mill's password is hedge.", "url": url, "days": 2}]})
+    answers["judge"] = lambda prompt: "yes" if "heard of this NEWS" in prompt or "hedge" in prompt else None
+    run.run(store.new_id())
+    assert b"hedge" not in published(data) and not margriet.gossip()

@@ -17,7 +17,7 @@ Everything the control app does goes through `python -m penpal <command>`. Each 
 | `run [--force] [--wait]` | `{"started": true, "run": id}` at once; the run goes on by itself and holds the Sprite awake. `{"started": false, "reason": ...}` with exit 0 if one is going or finished under 12 hours ago; `--force` ignores the 12 hours. `--wait` stays and adds `"result"` |
 | `status` | See below |
 | `place --random`, `place --search TEXT`, `place --place ID`, `place --lat N --lon N [--name TEXT]` | A place: `id, name, country, lat, lon, timezone, population, local_time, weather`. `--search` prints `{"places": [...]}` without the time and weather |
-| `pal create` with the same `--random`, `--place` or `--lat --lon --name`, `[--wait]` | `{"birth": id, "place": {...}}` at once; watch `births` in `status`. Takes a minute or two |
+| `pal create` with the same `--random`, `--place` or `--lat --lon --name`, `[--wait]` | `{"birth": id, "place": {...}}` at once; watch `births` in `status`. Takes a minute or two. `--wait` stays and adds `"result"` |
 | `pal pause SLUG [--off]` | `{"pal": slug, "paused": true}`. A paused pen pal collects post and does nothing else |
 | `pal archive SLUG` | `{"pal": slug, "kept": folder}`. Removes their page, keeps their files |
 | `unsorted assign ID SLUG` | `{"unsorted": id, "pal": slug}`. The letter is answered on the next run |

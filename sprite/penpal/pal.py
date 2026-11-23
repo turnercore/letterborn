@@ -49,7 +49,7 @@ def names():
 
 def archive(slug):
     found = named(slug)
-    with store.locked(found.lock_path, wait=5):
+    with store.locked(store.data() / "locks" / "pals", wait=5), store.locked(found.lock_path, wait=5):
         target = store.data() / "archive" / f"{slug}-{store.new_id()}"
         shutil.move(found.dir, target)
     return target
@@ -62,13 +62,14 @@ class Pal:
         self.setup = store.read_json(folder / "setup.json")
         self.place = self.setup["place"]
         self.lock_path = folder / ".lock"
+        self.date = None  # fixed for the length of a run, which may go past midnight
 
     def set_paused(self, paused):
         self.setup["paused"] = paused
         store.write_json(self.dir / "setup.json", self.setup)
 
     def today(self):
-        return world.local_now(self.place).date().isoformat()
+        return self.date or world.local_now(self.place).date().isoformat()
 
     def read(self, name):
         return store.read(self.dir / name)

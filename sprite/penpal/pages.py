@@ -6,8 +6,9 @@ ledger. Nothing else is opened.
 """
 
 import io
-from datetime import date
+from datetime import date, datetime
 from html import escape
+from zoneinfo import ZoneInfo
 
 from PIL import Image
 
@@ -92,9 +93,10 @@ def _pen_pal(pal):
     weather = store.read_json(pal.dir / "weather.json")
     sky = ""
     if weather:
-        age = (store.now().date() - date.fromisoformat(weather["at"][:10])).days
+        day = datetime.fromisoformat(weather["at"]).astimezone(ZoneInfo(place["timezone"])).date()
+        age = (date.fromisoformat(pal.today()) - day).days
         sky = f"<p>{escape(weather['day'].capitalize())}, {weather['low']} to {weather['high']} °C" + (
-            "</p>" if not age else f" on {escape(weather['at'][:10])}</p>"
+            "</p>" if not age else f" on {day}</p>"
         )
     ledger = pal.ledger()["letters"]
     received = sum(entry["kind"] != "intro" for entry in ledger.values())
