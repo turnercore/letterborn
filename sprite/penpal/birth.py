@@ -117,13 +117,19 @@ def _read(folder):
     return store.read_json(folder / "candidate.json", {})
 
 
+def _candidates_lock():
+    return store.locked(store.data() / "locks" / "candidates", wait=10)
+
+
 def drop_candidates(older_than=0):
-    for folder in _candidates():
-        try:
-            if time.time() - folder.stat().st_mtime > older_than and not store.is_locked(folder / ".lock"):
-                shutil.rmtree(folder)
-        except FileNotFoundError:
-            pass  # dropped by somebody else
+    with _candidates_lock():  # not while one is being made but has no lock yet
+        for folder in _candidates():
+            try:
+                if time.time() - folder.stat().st_mtime > older_than:
+                    with store.locked(folder / ".lock", wait=0):  # held to the end, so nobody can pick them meanwhile
+                        shutil.rmtree(folder, ignore_errors=True)
+            except (FileNotFoundError, store.Locked):
+                pass  # dropped by somebody else, or being made or born
 
 
 def new_candidate(place, paint):
@@ -132,8 +138,9 @@ def new_candidate(place, paint):
     drop_candidates(24 * 3600)
     candidate_id = store.new_id()
     folder = store.data() / "candidates" / candidate_id
-    folder.mkdir()
-    lock = store.lock(folder / ".lock")
+    with _candidates_lock():
+        folder.mkdir()
+        lock = store.lock(folder / ".lock")
     store.write_json(folder / "candidate.json", {"candidate": candidate_id, "state": "working", "place": place, "paint": paint})
     return candidate_id, lock
 
@@ -149,6 +156,19 @@ def candidate(candidate_id):
                     record |= {"state": "failed", "error": "it stopped half way"}
             return folder, record
     raise ValueError("that person is no longer here to pick")
+
+
+def pick(candidate_id):
+    """(record, lock). Whoever holds the lock has them: nobody else can pick or drop them."""
+    folder, record = candidate(candidate_id)
+    if record["state"] != "ready":
+        raise ValueError("that person is not ready")
+    try:
+        return record, store.lock(folder / ".lock", wait=5)  # their maker may be just leaving
+    except store.Locked:
+        raise ValueError("that person is already being born") from None
+    except FileNotFoundError:
+        raise ValueError("that person is no longer here to pick") from None
 
 
 def make_candidate(candidate_id):
@@ -226,8 +246,11 @@ them, not even their name, so greet them "Dear friend". Say who you are and wher
 thing from today, and ask one question."""
 
 
-def birth(birth_id, place, candidate_id=None):
-    """Everything under "Born at creation", from a candidate if one was picked. The folder appears in /data/penpals only once it is whole."""
+def birth(birth_id, place, candidate_id=None, picked=None):
+    """Everything under "Born at creation". The folder appears in /data/penpals only once it is whole.
+
+    candidate_id and picked: the candidate this is, and their lock from pick().
+    """
     root = store.data() / "penpals"
     folder = root / f".birth-{birth_id}"
     with store.locked(store.data() / "locks" / "births", wait=60):
@@ -236,7 +259,6 @@ def birth(birth_id, place, candidate_id=None):
                 shutil.rmtree(left)
         folder.mkdir()
         lock = store.lock(folder / ".lock")
-    picked = None
     log = Log(store.data() / "births" / f"{birth_id}.json", birth_id)
     log.record |= {"place": place["name"], "country": place["country"], "pal": None, "name": None, "error": None, "step": None}
 
@@ -250,12 +272,6 @@ def birth(birth_id, place, candidate_id=None):
         with step("soul"):
             if candidate_id:
                 where, soul = candidate(candidate_id)
-                try:
-                    picked = store.lock(where / ".lock", wait=0)
-                except store.Locked:
-                    raise Full("that person is already being born") from None
-                if soul["state"] != "ready":
-                    raise ValueError("that person is not ready")
                 if soul["name"] in pals.names():
                     raise Full(f"someone called {soul['name']} was born a moment ago")
             else:

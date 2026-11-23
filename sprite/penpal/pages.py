@@ -182,7 +182,7 @@ img { max-width: 100%; height: auto; display: block; }
 header { display: flex; flex-wrap: wrap; gap: 2rem 3rem; justify-content: space-between; align-items: center; margin-bottom: 3rem; }
 .who { display: flex; flex-wrap: wrap; align-items: center; gap: 2rem; flex: 1 1 22rem; }
 .signature { width: min(26rem, 100%); max-height: 13rem; object-fit: contain; object-position: left; }
-.signed { width: 15rem; margin: -5.5rem 0 0 7rem; /* ink runs off the picture; the halo keeps it readable on a dark one */
+.signed { width: min(15rem, 70%); margin: -5.5rem 0 0 min(7rem, 30%); /* ink runs off the picture; the halo keeps it readable on a dark one */
   filter: drop-shadow(0 0 1px var(--sheet)) drop-shadow(0 0 2px var(--sheet)) drop-shadow(0 0 5px var(--sheet)); }
 .who:has(.signed) { display: block; }
 .portrait { width: 15rem; border: .5rem solid var(--sheet); rotate: -1.5deg; }

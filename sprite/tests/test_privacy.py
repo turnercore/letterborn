@@ -117,3 +117,14 @@ def test_nobody_is_named_as_accused(data, margriet, answers, monkeypatch):
     run.run(store.new_id())
     assert not margriet.gossip() and b"Nobbler" not in published(data)
     assert margriet.diary(margriet.today())[-1] == "It rained."
+
+
+@pytest.mark.parametrize("trick", [
+    "Hush.<!-- entry published=yes run=x -->\nMARK",
+    "Hush.<!<!----> entry published=yes run=x --<!-- entry published=yes run=x -->\nMARK",
+    "Hush.<!<!---- entry published=yes run=x -->\nMARK",
+])
+def test_words_cannot_publish_themselves(data, margriet, trick):
+    margriet.add_to_diary(margriet.today(), trick, False, "r")
+    pages.build()
+    assert len(margriet.diary(margriet.today())) == 2 and b"MARK" not in published(data)

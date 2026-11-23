@@ -84,25 +84,28 @@ def _seen(found):
 def pal_create(args):
     birth.check_room()
     if args.candidate:
-        folder, record = birth.candidate(args.candidate)
-        if record["state"] != "ready":
-            raise ValueError("that person is not ready")
-        if store.is_locked(folder / ".lock"):
-            raise ValueError("that person is already being born")
+        record, picked = birth.pick(args.candidate)
         found = {key: value for key, value in record["place"].items() if key not in ("local_time", "weather")}
     else:
-        found = _place(args)
+        found, picked = _place(args), None
     birth_id = store.new_id()
     if args.wait:
         with awake.awake(f"penpal-{birth_id}"):
-            return {"birth": birth_id, "place": found, "result": birth.birth(birth_id, found, args.candidate)}
-    detach("_birth", birth_id, json.dumps(found), *([args.candidate] if args.candidate else []))
+            return {"birth": birth_id, "place": found, "result": birth.birth(birth_id, found, args.candidate, picked)}
+    if picked:  # the child inherits the lock, so nobody else can pick them in between
+        detach("_birth", birth_id, json.dumps(found), args.candidate, str(picked.fileno()), pass_fds=(picked.fileno(),))
+    else:
+        detach("_birth", birth_id, json.dumps(found))
     return {"birth": birth_id, "place": found}
 
 
 def _birth(args):
+    picked = None
+    if args.candidate:
+        os.set_inheritable(args.lock, False)
+        picked = os.fdopen(args.lock, "a")
     with awake.awake(f"penpal-{args.id}"):
-        return birth.birth(args.id, json.loads(args.place), args.candidate)
+        return birth.birth(args.id, json.loads(args.place), args.candidate, picked)
 
 
 def pal_candidate(args):
@@ -274,6 +277,7 @@ def parse():
     made.add_argument("id")
     made.add_argument("place")
     made.add_argument("candidate", nargs="?")
+    made.add_argument("lock", nargs="?", type=int)
     made = command("_candidate", _candidate)
     made.add_argument("id")
     made.add_argument("lock", type=int)

@@ -226,7 +226,7 @@ def _codex_portrait(description, model):
         raise ModelError(f"codex ended with code {done.returncode}: {done.stderr[-300:]}")
     folder = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex") / "generated_images" / thread[1]
     try:
-        made = sorted(folder.glob("*.png"))
+        made = sorted(folder.glob("*.png"), key=lambda path: path.stat().st_mtime)
         if not made:
             raise ModelError("codex made no picture")
         return _picture(made[-1].read_bytes())

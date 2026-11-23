@@ -5,6 +5,7 @@ import json
 import subprocess
 import sys
 import time
+from pathlib import Path
 
 import pytest
 from PIL import Image
@@ -131,7 +132,8 @@ def made(candidate):
 
 
 def test_the_candidate_picked_is_the_one_born(data, monkeypatch):
-    penpal("settings", "set", stdin='{"provider": {"name": "fake"}}')
+    here = Path(__file__).parent  # the commands start processes of their own, which need the stand-ins too
+    monkeypatch.setenv("PYTHONPATH", f"{here / 'stand-ins'}:{here}")
     code, begun = penpal("pal", "candidate", "--place", "1")
     assert code == 0 and begun["state"] == "working" and begun["person"] is None and begun["place"]["name"] == "Leeuwarden"
     seen = made(begun["candidate"])
@@ -158,11 +160,24 @@ def test_a_candidate_whose_maker_died_has_failed(data):
     lock.close()
     assert birth.shown(candidate)["state"] == "failed" and birth.shown(candidate)["error"]
     with pytest.raises(ValueError):
-        birth.birth("b", PLACE, candidate)
+        birth.pick(candidate)
     birth.drop_candidates(3600)
     assert (data / "candidates" / candidate).exists()
     birth.drop_candidates()
     assert not (data / "candidates" / candidate).exists()
+
+
+def test_a_candidate_picked_cannot_be_picked_again_or_dropped(data):
+    candidate, lock = birth.new_candidate(PLACE, False)
+    birth.make_candidate(candidate)
+    lock.close()
+    _, picked = birth.pick(candidate)
+    birth.drop_candidates()
+    assert penpal("pal", "create", "--candidate", candidate) == (1, {"error": "ValueError: that person is already being born"})
+    picked.close()
+    birth.drop_candidates()
+    with pytest.raises(ValueError, match="no longer here"):
+        birth.pick(candidate)
 
 
 def test_a_portrait_comes_with_the_person_or_not_at_all(data, monkeypatch):
@@ -180,7 +195,7 @@ def test_a_portrait_comes_with_the_person_or_not_at_all(data, monkeypatch):
     assert portrait.startswith("data:image/jpeg") and len(portrait) < 400_000 and birth.shown(ids[1])["portrait"] is None
     (words,) = asked
     assert all(part in words for part in ("Margriet", "mends sails", "Leeuwarden", "124481", "by the canal", "grey plait"))
-    birth.birth("b1", PLACE, ids[0])
+    birth.birth("b1", PLACE, ids[0], birth.pick(ids[0])[1])
     assert (data / "penpals/margriet/portrait.png").exists() and (data / "public/margriet/portrait.webp").exists()
     assert len(asked) == 1
 
@@ -215,6 +230,11 @@ def test_post_marked_seen_is_never_fetched(data, margriet):
     assert penpal("post", "seen", item.source) == (0, {"seen": item.source})
     letters.fetch()
     assert not letters.unsorted() and not path.exists()
+    path.write_text("Dear Margriet, again")
+    (item,) = post.fetch()
+    letters.fetch()
+    code, answer = penpal("post", "seen", item.source)
+    assert code == 1 and "too late" in answer["error"]
 
 
 def test_the_card_is_a_published_line(data, margriet):

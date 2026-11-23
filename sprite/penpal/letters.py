@@ -43,18 +43,28 @@ def _given(source):
     return False
 
 
+def _intake():
+    """Held while an item is checked and set down, so one marked seen cannot slip in."""
+    return store.locked(store.data() / "locks" / "intake", wait=60)
+
+
 def mark_seen(source):
     """Never fetch this item: the owner says it is dealt with."""
-    with store.locked(store.data() / "locks" / "seen", wait=10):
+    with _intake():
+        if _held(source):
+            raise ValueError("too late: that letter is already here")
         path = store.data() / "seen.json"
         store.write_json(path, sorted({*store.read_json(path, []), source}))
 
 
-def _seen(source):
-    return (
-        source in store.read_json(store.data() / "seen.json", []) or _given(source)
-        or any(store.read_json(p)["source"] == source for p in (store.data() / "unsorted").glob("*/item.json"))
+def _held(source):
+    return _given(source) or any(
+        store.read_json(p)["source"] == source for p in (store.data() / "unsorted").glob("*/item.json")
     )
+
+
+def _seen(source):
+    return source in store.read_json(store.data() / "seen.json", []) or _held(source)
 
 
 def receive(pal, source, kind, files, text=None):
@@ -77,8 +87,9 @@ def fetch():
     problem = None
     for item in post.fetch():
         try:
-            if not _seen(item.source):
-                _set_down(item)
+            with _intake():
+                if not _seen(item.source):
+                    _set_down(item)
             item.done()
         except Exception as error:
             problem = error
@@ -241,7 +252,7 @@ a sign-off and your first name alone on the last line, with a blank line between
 Plain English, no headings, lists, emoji or asterisks. Write like a person with a pen: particular, warm, a little uneven, \
 never like a brochure. Do not use the letters Q, X or Z as capitals."""
 
-PAGE = 170  # words that fit a page
+PAGE = 150  # words that fit a page
 
 
 def draw(text, folder, *, seed=None, **how):
@@ -280,7 +291,7 @@ def write(pal, number, entry, task, prompt, *, date, sources, owner_words, feeli
     paper = entry["kind"] == "paper" and store.setting("paper.enabled") and store.setting("owner.postal_address")
     most_pages = store.setting("letters.max_pages")
     most = min(PAGE * most_pages, hand.MAX_WORDS)
-    least = most - 80 if paper else 120  # paper is paid for by the page, so it is filled
+    least = most - 40 if paper else 120  # paper is paid for by the page, so it is filled
     style = LETTER.format(length=f"Between {least} and {most} words.")
     system = pal.system()
     text = models.think(task, f"{prompt}\n\n{style}", system=system)
