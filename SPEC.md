@@ -87,7 +87,7 @@ Wizard, in order:
 3. **A mind.** Pick a model provider and sign in (see "Model providers"). A test call confirms it.
 4. **Connectors.** Paste keys for AgentMail and Exa, each with a link to where the key comes from. The AgentMail key is made inside the one inbox the owner created, and the wizard reads the inbox address from the key. The wizard creates each connector, grants it to the Sprite and runs a test call from inside the Sprite. An "extras" section offers Jev, Pinecone and Box the same way; each can be skipped and added later from the panel.
 5. **Your address, and paper post if you want it.** Your email address is required: the intro letter and the code go there. Paper post is optional and needs two accounts of your own: one that receives and scans your post, and one that prints and posts a PDF. This version supports Dropscan (scanbox number and token) and Pingen (credentials, and your postal address). The wizard checks both sets of credentials and shows the address block to write on envelopes.
-6. **A pen pal is born.** A map: click anywhere, search a town, or Randomise (a real town of 5,000 to 300,000 people from GeoNames, weighted away from capitals). Shows the town, local time and tonight's weather, then progress while the Sprite generates the pen pal. Before the pen pal is born it says plainly that their diary is public and may quote your letters.
+6. **A pen pal is born.** A map: click anywhere, search a town, or Randomise (a real town of 5,000 to 300,000 people from GeoNames, weighted away from capitals). Shows the town, local time and tonight's weather, then one person who could live there: name, age, what they do, a sentence about them, their signature in their own hand, and nothing of their soul. **Reroll** makes someone else in the same town; **Pick** brings that person to life, with progress while the Sprite generates the rest. A reroll is one model call; nothing is sent, published or kept until someone is picked. Before the pen pal is born it says plainly that their diary is public and may quote your letters.
 7. **Their first letter.** The intro letter, in their hand, is shown and emailed to you. If paper post is set up, a checkbox also posts it to you on paper. The email carries a code, outside the letter itself; entering it in the wizard confirms your address as the only one they answer. The code is never in the letter, because the letter is shown on the public diary page.
 
 Control panel, after setup:
@@ -324,7 +324,7 @@ Each of these changes the build if it fails.
 **The video.** An edited video of about 2 to 3 minutes, required for submission in practice and reused everywhere.
 
 - Turner films: writing the letter, posting it, the reply arriving in real life, and a couple of talking-head scenes. Turner records the voiceover.
-- An owner captures the screen footage (install command, wizard, Randomise landing on a real town, a pen pal being born, the intro letter, the diary page, the control panel) and assembles the edit. Turner approves the cut.
+- An owner captures the screen footage (install command, wizard, Randomise landing on a real town, one or two rerolls and a pick, a pen pal being born, the intro letter, the diary page, the control panel) and assembles the edit. Turner approves the cut.
 - Shape: the letter going into a postbox; setup; the pen pal's life on their diary page; the scan arriving, the run, the handwritten answer by email and on paper; "They live on a Sprite. Host your own at penpal.elephanthand.com."
 
 **Where it goes.**
@@ -374,3 +374,4 @@ All decided by Turner on 23 Nov 2026 unless marked.
 | 30 | One real test letter goes through Pingen on Tue 24 Nov, before any reply exists, to prove the account prints and to have a paper letter to film (Turner) |
 | 31 | All pen pals share one AgentMail inbox: the subject line carries the pen pal's name and each signs their own letters. Replaces one inbox each (Turner) |
 | 32 | Jev sorts the post: it gets the letter's text and the pen pals' personas, and picks who each letter is for (Turner) |
+| 33 | The wizard shows one generated person at a time, with Reroll and Pick, before the pen pal is born (Turner) |
