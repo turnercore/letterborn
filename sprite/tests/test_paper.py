@@ -1,5 +1,6 @@
 """Dropscan and Pingen with made-up answers: no keys, no network."""
 
+import http.client
 import io
 import json
 import urllib.error
@@ -315,11 +316,25 @@ def test_what_is_refused_before_anything_is_created(post, pdf, tmp_path):
         pingen.send(*ME, tmp_path / "broken.pdf", "letter-key")
     with pytest.raises(ValueError):
         pingen.send(*ME, pdf, "a/b")
-    assert not post.requests
+    assert not post.creates()
     post.organisations = [{"id": "a"}, {"id": "b"}]  # the letter would be looked for in the wrong one
     with pytest.raises(pingen.NotSent, match="2 organisations"):
         pingen.send(*ME, pdf, "letter-key")
     assert not post.creates()
+
+
+def test_a_refusal_whose_reason_breaks_off_is_still_a_refusal(post, pdf, monkeypatch):
+    error = refuse(422)
+    monkeypatch.setattr(error, "read", lambda: (_ for _ in ()).throw(http.client.IncompleteRead(b"")))
+    post.fail["POST", "letters"] = error, None
+    with pytest.raises(pingen.NotSent, match="422"):
+        pingen.send(*ME, pdf, "letter-key")
+
+
+def test_a_letter_already_taken_is_found_whatever_became_of_its_pdf(post, pdf, tmp_path):
+    id = pingen.send(*ME, pdf, "letter-key")
+    assert pingen.send(*ME, make_pdf(tmp_path / "long.pdf", 5), "letter-key") == id
+    assert pingen.send(*ME, tmp_path / "missing.pdf", "letter-key") == id
 
 
 def test_a_rejected_letter_is_reported_and_nothing_else_happens(post, pdf):

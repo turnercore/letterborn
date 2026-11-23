@@ -3,6 +3,7 @@
 https://api.pingen.com/documentation
 """
 
+import http.client
 import json
 import re
 import urllib.error
@@ -31,7 +32,7 @@ STATES = {
 
 
 class NotSent(Exception):
-    """Pingen certainly did not take the letter. Any other error from `send` means unknown: ask `find`, never resend."""
+    """Pingen certainly took no letter from this call. Any other error means unknown: ask `find`, never resend."""
 
 
 class Status(NamedTuple):
@@ -85,17 +86,17 @@ def send(client_id, client_secret, pdf, key, auto_send=True):
     """
     name = _name(key)
     try:
+        account = _Account(client_id, client_secret)
+    except (OSError, ValueError, LookupError) as e:
+        raise NotSent(_why(e)) from e
+    if sent := account.find(key):  # before the PDF is looked at, so that a letter already taken is never "not sent"
+        return sent
+    try:
         content = Path(pdf).read_bytes()
         with pypdfium2.PdfDocument(content) as document:
             pages = len(document)
         if not 1 <= pages <= MAX_PAGES:
             raise ValueError(f"the letter has {pages} pages, and must have 1 to {MAX_PAGES}")
-        account = _Account(client_id, client_secret)
-    except (OSError, ValueError, LookupError, pypdfium2.PdfiumError) as e:
-        raise NotSent(_why(e)) from e
-    if sent := account.find(key):
-        return sent
-    try:
         upload = account.get(f"{API}/file-upload")["attributes"]
         call(upload["url"], "PUT", content, {"Content-Type": "application/pdf"})
         attributes = {
@@ -108,7 +109,7 @@ def send(client_id, client_secret, pdf, key, auto_send=True):
             "print_mode": "duplex",
             "print_spectrum": "grayscale",
         }
-    except (OSError, ValueError, LookupError) as e:
+    except (OSError, ValueError, LookupError, pypdfium2.PdfiumError) as e:
         raise NotSent(_why(e)) from e
     body = json.dumps({"data": {"type": "letters", "attributes": attributes}}).encode()
     headers = {**account.auth, "Content-Type": "application/vnd.api+json", "Idempotency-Key": key}
@@ -160,6 +161,6 @@ def _why(error):
         return f"Pingen's answer had no {error}" if isinstance(error, LookupError) else str(error)
     try:
         said = "; ".join(e.get("code") or e["title"] for e in json.loads(error.read())["errors"])
-    except (OSError, ValueError, LookupError, TypeError, AttributeError):
+    except (OSError, ValueError, LookupError, TypeError, AttributeError, http.client.HTTPException):
         said = error.reason
     return f"Pingen answered {error.code}: {said}"
