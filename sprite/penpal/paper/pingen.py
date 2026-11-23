@@ -3,6 +3,7 @@
 https://api.pingen.com/documentation
 """
 
+import http.client
 import json
 import re
 import urllib.error
@@ -10,10 +11,13 @@ from pathlib import Path
 from typing import NamedTuple
 from urllib.parse import urlencode
 
+import pypdfium2
+
 from . import call
 
 API = "https://api.pingen.com"
 TOKENS = "https://identity.pingen.com/auth/access-tokens"
+MAX_PAGES = 4  # the most `letters.max_pages` allows
 
 # The documentation does not list the statuses. These are the ones in Pingen's own app and in
 # https://github.com/JensVosch/PingenApiNet; one missing here is reported as "unknown", by name.
@@ -28,7 +32,7 @@ STATES = {
 
 
 class NotSent(Exception):
-    """Pingen certainly did not take the letter. Any other error from `send` means unknown: ask `find`, never resend."""
+    """Pingen certainly took no letter from this call. Any other error means unknown: ask `find`, never resend."""
 
 
 class Status(NamedTuple):
@@ -82,15 +86,17 @@ def send(client_id, client_secret, pdf, key, auto_send=True):
     """
     name = _name(key)
     try:
-        content = Path(pdf).read_bytes()
-        if not content.startswith(b"%PDF-"):
-            raise ValueError("the letter is not a PDF")
         account = _Account(client_id, client_secret)
     except (OSError, ValueError, LookupError) as e:
         raise NotSent(_why(e)) from e
-    if sent := account.find(key):
+    if sent := account.find(key):  # before the PDF is looked at, so that a letter already taken is never "not sent"
         return sent
     try:
+        content = Path(pdf).read_bytes()
+        with pypdfium2.PdfDocument(content) as document:
+            pages = len(document)
+        if not 1 <= pages <= MAX_PAGES:
+            raise ValueError(f"the letter has {pages} pages, and must have 1 to {MAX_PAGES}")
         upload = account.get(f"{API}/file-upload")["attributes"]
         call(upload["url"], "PUT", content, {"Content-Type": "application/pdf"})
         attributes = {
@@ -100,10 +106,10 @@ def send(client_id, client_secret, pdf, key, auto_send=True):
             "address_position": "left",
             "auto_send": auto_send,
             "delivery_product": "cheap",
-            "print_mode": "simplex",
+            "print_mode": "duplex",
             "print_spectrum": "grayscale",
         }
-    except (OSError, ValueError, LookupError) as e:
+    except (OSError, ValueError, LookupError, pypdfium2.PdfiumError) as e:
         raise NotSent(_why(e)) from e
     body = json.dumps({"data": {"type": "letters", "attributes": attributes}}).encode()
     headers = {**account.auth, "Content-Type": "application/vnd.api+json", "Idempotency-Key": key}
@@ -152,9 +158,9 @@ def status(client_id, client_secret, letter_id):
 def _why(error):
     """What Pingen said, for the owner. Never the request, which holds the secret."""
     if not isinstance(error, urllib.error.HTTPError):
-        return str(error) if isinstance(error, (OSError, ValueError)) else f"Pingen's answer had no {error}"
+        return f"Pingen's answer had no {error}" if isinstance(error, LookupError) else str(error)
     try:
         said = "; ".join(e.get("code") or e["title"] for e in json.loads(error.read())["errors"])
-    except (OSError, ValueError, LookupError, TypeError, AttributeError):
+    except (OSError, ValueError, LookupError, TypeError, AttributeError, http.client.HTTPException):
         said = error.reason
     return f"Pingen answered {error.code}: {said}"
