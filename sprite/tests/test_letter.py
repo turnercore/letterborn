@@ -216,7 +216,7 @@ def test_a_long_place_does_not_shrink_the_letter():
     "change",
     [
         {"style": 13}, {"bias": 0.5}, {"bias": float("nan")}, {"variant": "fax"}, {"variant": "paper"}, {"text": " 😀 "},
-        {"recipient": ADDRESS}, {"place": "Jiangyou"}, {"max_pages": 0}, {"max_pages": 5}, {"line_seeds": {1: 1}}, {"line_seeds": {-1: 1}},
+        {"recipient": ADDRESS}, {"place": "Jiangyou"}, {"max_pages": 0}, {"max_pages": 5}, {"line_seeds": {1: 1}}, {"line_seeds": {-1: 1}}, {"line_seeds": {0: 1, "0": 1}},
         {"variant": "paper", "recipient": "Erika, Berlin"},
         {"variant": "paper", "recipient": ["  "]}, {"variant": "paper", "recipient": ["Erika", "\u0378"]},
         {"variant": "paper", "recipient": ["line"] * 7}, {"variant": "paper", "recipient": ["W" * 60]},
@@ -243,11 +243,15 @@ def test_one_line_drawn_anew():
     assert np.array_equal(before[0], alone[0]), "a line depends on the lines drawn with it"
 
 
-def test_the_lines_come_back_in_drawing_order(fake_hand, tmp_path):
+def test_the_lines_come_back_in_drawing_order(monkeypatch, tmp_path):
+    asked = []
+    monkeypatch.setattr(hand, "draw_lines", lambda *how: asked.append(how) or scribble(*how))
     letter = render_letter(
         "Dear friend,\n\nHello.\n\nLove,\nJan", tmp_path, style=0, bias=0.8, variant="paper", recipient=ADDRESS, place="Gypsy",
+        seed=1, line_seeds={0: 5},
     )
     assert letter.lines == ["Gypsy", "Dear friend,", "Hello.", "Love,", "Jan"]
+    assert asked == [(letter.lines, 0, 0.8, 1, {0: 5})]
 
 
 @needs_weights

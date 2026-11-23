@@ -80,7 +80,7 @@ def render_letter(
 
     lines = [spot.text for spot in spots]
     if not set(line_seeds) <= set(range(len(lines))):
-        raise ValueError(f"line_seeds must be for lines 0 to {len(lines) - 1}, not {sorted(line_seeds)}")
+        raise ValueError(f"line_seeds must be for lines 0 to {len(lines) - 1}, not {list(line_seeds)}")
     drawn = draw_lines(lines, style, bias, seed, line_seeds)
     pages = layout.arrange(drawn, spots, np.random.default_rng(seed))
 
