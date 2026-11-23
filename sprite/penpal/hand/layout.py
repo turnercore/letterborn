@@ -7,6 +7,7 @@ import numpy as np
 import reportlab
 from anyascii import anyascii
 from PIL import Image, ImageDraw, ImageOps
+from reportlab import rl_config
 from reportlab.lib.units import mm
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
@@ -23,6 +24,7 @@ PARAGRAPH = 5
 # Both give or take this much, to leave neither a few words on a last page nor much of it blank.
 TIGHTEST, LOOSEST = 0.95, 1.15
 ASCENT, DESCENT = 0.9 * PITCH, 0.6 * PITCH  # no line reaches further than this from its baseline
+LAST_PAGE = 5  # fewest lines on a last page
 SIGNATURE = 1.8  # times the size of the writing
 PEN_WIDTH = 0.45
 INK = {"plain": (24, 34, 92), "paper": (0, 0, 0)}
@@ -46,6 +48,7 @@ BELOW = POSTAGE[1] + POSTAGE[3] + 1.3
 
 FONT = TTFont("Vera", Path(reportlab.__file__).parent / "fonts" / "Vera.ttf")
 pdfmetrics.registerFont(FONT)
+rl_config.useA85 = 0  # text-safe streams are a quarter larger, and an email only takes 6 MB
 
 
 class Spot(NamedTuple):
@@ -57,8 +60,11 @@ class Spot(NamedTuple):
     size: float
 
 
-def flow(sources, signature, variant, place, stretch):
-    """Wrap source lines into the room there is. Returns a Spot for every written line."""
+def flow(sources, signature, variant, place, stretch, turn=None):
+    """Wrap source lines into the room there is. Returns a Spot for every written line.
+
+    turn: the line that starts a new page even if the last one has room.
+    """
     top, bottom = TOP[variant], PAGE_H - BOTTOM[variant]
     pitch, gap = PITCH * stretch, PARAGRAPH * stretch
     spots, page = [], 0
@@ -82,7 +88,7 @@ def flow(sources, signature, variant, place, stretch):
                         y = BELOW
                     else:
                         x, width, chars = BESIDE
-            if y + height > bottom:
+            if y + height > bottom or len(spots) == turn:
                 page, y = page + 1, top
                 x, width, chars = ACROSS[variant]
             if place and len(spots) == 1:
@@ -107,8 +113,13 @@ def lay_out(sources, signature, variant, place=None):
     for stretch in np.arange(LOOSEST, TIGHTEST, -0.01):
         spots = flow(sources, signature, variant, place, stretch)
         if count_pages(spots) == count_pages(fewest):
-            return spots
-    return fewest
+            break
+    else:
+        spots, stretch = fewest, TIGHTEST
+    if count_pages(spots) > 1 and sum(spot.page == spots[-1].page for spot in spots) < LAST_PAGE:
+        # Never the sign-off alone on a page.
+        return flow(sources, signature, variant, place, stretch, turn=len(spots) - LAST_PAGE)
+    return spots
 
 
 def smooth(stroke):
@@ -136,9 +147,11 @@ def trace(moves):
         points[:, 1] -= slope * points[:, 0]
     y = points[:, 1]
     feet = y[1:-1][(y[1:-1] >= y[:-2]) & (y[1:-1] > y[2:])]
-    points -= (points[:, 0].min(), np.median(feet) if len(feet) else y.max())
+    points[:, 1] -= np.median(feet) if len(feet) else y.max()
     lifts = np.flatnonzero(moves[:-1, 2]) + 1
-    return [smooth(s) for s in np.split(points, lifts)]
+    strokes = [smooth(s) for s in np.split(points, lifts)]
+    left = min(stroke[:, 0].min() for stroke in strokes)  # smoothing can reach past the points
+    return [stroke - (left, 0) for stroke in strokes]
 
 
 def arrange(drawn, spots, rng):
@@ -148,7 +161,9 @@ def arrange(drawn, spots, rng):
     for strokes in traced:
         points = np.vstack(strokes) if strokes else np.zeros((1, 2))
         boxes.append((np.ptp(points[:, 0]), max(-points[:, 1].min(), 1), max(points[:, 1].max(), 1)))
-    long = [(box, spot) for box, spot in zip(boxes, spots) if box[0] > 120] or list(zip(boxes, spots))
+    # The place keeps to its own small room, and says nothing about the size of the rest.
+    body = [(box, spot) for box, spot in zip(boxes, spots) if spot.x != PLACE[0]]
+    long = [(box, spot) for box, spot in body if box[0] > 120] or body
     tall = np.median([up + down for (_, up, down), _ in long])
     wide = np.percentile([width / spot.width for (width, _, _), spot in long], 80)
     scale = min(1 / max(wide, 1.3), 1.05 * PITCH / tall)

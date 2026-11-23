@@ -1,4 +1,3 @@
-import base64
 import pickle
 import re
 import subprocess
@@ -116,8 +115,8 @@ def pdf_pages(path):
     data = path.read_bytes()
     boxes = re.findall(rb"/MediaBox \[ 0 0 (\S+) (\S+) \]", data)
     assert boxes and all((float(w), float(h)) == pytest.approx((595.28, 841.89), abs=0.1) for w, h in boxes)
-    streams = re.findall(rb"/ASCII85Decode /FlateDecode \].*?stream\r?\n(.*?~>)endstream", data, re.S)
-    decoded = [zlib.decompress(base64.a85decode(b"<~" + s, adobe=True)) for s in streams]
+    streams = re.findall(rb"/Filter \[ /FlateDecode \].*?stream\r?\n(.*?)endstream", data, re.S)
+    decoded = [zlib.decompress(s) for s in streams]
     return [d.decode("latin-1") for d in decoded if b"RG" in d]
 
 
@@ -184,11 +183,33 @@ def test_words_per_page_fit(variant, max_pages):
 
 
 def test_a_short_last_page_is_avoided():
-    """A few words too many are fitted in by spacing, not left alone on a new page."""
-    for words in range(100, 400, 5):
-        spots = layout.lay_out(*split(normalise(prose(words))), "plain")
-        if layout.count_pages(spots) > 1:
-            assert spots[-1].baseline > 60, words
+    """A few words too many are fitted in by spacing, or take some lines of the page before with them."""
+    for variant, place in (("plain", None), ("paper", "Jiangyou")):
+        for words in range(100, 700, 5):
+            text = normalise(prose(words))
+            spots = layout.lay_out(*split(text), variant, place)
+            pages = [spot.page for spot in spots]
+            assert pages[-1] == 0 or pages.count(pages[-1]) >= 5, (variant, words)
+            assert " ".join(spot.text for spot in spots[bool(place) :]).split() == text.split()
+
+
+def test_smoothing_stays_inside_the_line():
+    x = np.array([0, 0, 0, 0, 30, 32, 34, 36, 38, 40.0])
+    y = np.array([0, 1, 2, 3, 4, 5, 4, 3, 2, 1.0])
+    moves = np.stack([np.diff(x, prepend=0), np.diff(y, prepend=0), np.zeros(10)], axis=1)
+    assert min(stroke[:, 0].min() for stroke in layout.trace(moves)) == 0
+
+
+def test_a_long_place_does_not_shrink_the_letter():
+    sources = split("Dear friend,\n\nI hope your day went well.\n\nWarmly,\nJan")
+    heights = []
+    for place in ("Jiangyou", "The hills on the eastern slopes of the mountains " * 4):
+        spots = layout.lay_out(*sources, "paper", place)
+        drawn = scribble([spot.text for spot in spots], 0, 0.8, 1)
+        drawn[0] = np.array([[9.0 * len(place), 0, 0], [1, 1, 0]])
+        pages = layout.arrange(drawn, spots, np.random.default_rng(1))
+        heights.append(np.ptp(pages[0][-1][:, 1]))
+    assert heights[0] == pytest.approx(heights[1], rel=0.05)
 
 
 @pytest.mark.parametrize(
