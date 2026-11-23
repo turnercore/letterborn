@@ -14,7 +14,7 @@ import pypdfium2
 from PIL import Image
 
 from . import hand, judge, look, memory, models, pal as pals, post, search, shoebox, store
-from .hand.text import normalise
+from .hand.text import normalise, split
 
 MAX_PAGES_IN = 20
 TEXT = (".txt", ".md")
@@ -275,29 +275,34 @@ def _fit(text, folder, **how):
     """
     letter, seed = draw(text, folder, **how)
     drawn = {"seed": seed, "line_seeds": {}}
-    wrong = look.measure(letter.pages, how["variant"] == "paper")
-    if wrong:
-        return letter, drawn, "held", wrong
     tried = []
-    try:
-        while True:
-            misread = look.misread(letter)
-            tried.append((sum(map(len, misread.values())), len(tried), drawn, misread, len(letter.lines)))
-            if not misread or len(tried) > REDRAWS:
-                break
-            again = drawn["line_seeds"] | {str(i): random.getrandbits(32) for i in misread}
+    for number in range(REDRAWS + 1):
+        wrong = look.measure(letter.pages, how["variant"] == "paper")
+        if wrong and not tried:
+            return letter, drawn, "held", wrong
+        if not wrong:
             try:
-                letter = _draw_again(text, folder, drawn | {"line_seeds": again}, **how)
-                drawn = {"seed": seed, "line_seeds": again}
-            except hand.LineUnfinished:
-                pass  # nothing was written; look at what is there again
-    except models.ModelError as error:
-        return letter, drawn, "redraw", f"the pages could not be looked at: {store.scrub(str(error))}"
-    count, _, best, misread, lines = min(tried)
+                misread = look.misread(letter)
+            except models.ModelError as error:
+                return letter, drawn, "redraw", f"the pages could not be looked at: {store.scrub(str(error))}"
+            tried.append((sum(map(len, misread.values())), number, drawn, misread))
+        _, _, last, misread = tried[-1]  # its layout is right
+        if not misread or number == REDRAWS:
+            break
+        again = {"seed": seed, "line_seeds": last["line_seeds"] | {str(i): random.getrandbits(32) for i in misread}}
+        try:
+            letter = _draw_again(text, folder, again, **how)
+            drawn = again
+        except hand.LineUnfinished:
+            pass  # nothing was written; look at what is there again
+    count, _, best, misread = min(tried, key=lambda one: one[:2])
     if best is not drawn:
         letter = _draw_again(text, folder, best, **how)
-    first = 1 if how.get("place") else 0
-    if count * CLEAN > len(text.split()) or first in misread or lines - 1 in misread:
+    sources, signature = split(normalise(text))
+    names = {1 if how.get("place") else 0}
+    if signature is not None:
+        names |= {i for i, line in enumerate(letter.lines) if line == sources[signature]}
+    if count * CLEAN > len(text.split()) or names & set(misread):
         return letter, best, "held", f"{count} words do not read right: " + ", ".join(
             word for i in sorted(misread) for word in misread[i]
         )
@@ -305,7 +310,7 @@ def _fit(text, folder, **how):
 
 
 def _draw_again(text, folder, drawn, **how):
-    line_seeds = {int(i): seed for i, seed in drawn["line_seeds"].items()}  # JSON has only text for keys
+    line_seeds = {int(i): seed for i, seed in drawn.get("line_seeds", {}).items()}  # JSON has only text for keys
     return hand.render_letter(text, folder, seed=drawn["seed"], line_seeds=line_seeds, **how)
 
 
@@ -354,7 +359,7 @@ def write(pal, number, entry, task, prompt, *, date, sources, owner_words, feeli
     for last in (False, True):
         try:
             letter, seeds, status, reason = _fit(text, folder, recipient=recipient, max_pages=most_pages, **how)
-            if last or not (reason or "").endswith(look.MOSTLY_BLANK):
+            if last or not (reason or "").startswith("page ") or not reason.endswith(look.MOSTLY_BLANK):
                 break
             problem, length = "It is too short: the last page is mostly blank.", fills
         except hand.LetterTooLong:
@@ -366,8 +371,9 @@ def write(pal, number, entry, task, prompt, *, date, sources, owner_words, feeli
             f"{LETTER.format(length=length)}", system=system,
         )
     wrong = _claims(text, sources, owner_words) if text != clean else []
-    if wrong:
-        status, reason = "held", f"it makes {' and '.join(wrong)}"
+    unsourced = f"it makes {' and '.join(wrong)}" if wrong else None
+    if unsourced:
+        status, reason = "held", unsourced
     text = normalise(text)
     store.write(pal.dir / "letters" / f"{number}-out.md", text + "\n")
     # The email's plain part carries the date, which is never drawn.
@@ -378,6 +384,7 @@ def write(pal, number, entry, task, prompt, *, date, sources, owner_words, feeli
     entry["reply"] = {
         "status": status, "reason": reason and store.scrub(reason)[:300],
         "unfit": status != "ready",  # until it is released, or redrawn and fit
+        "unsourced": unsourced,  # drawing it again does not put this right
         "date": date,
         "drawn": how | seeds | {"feeling": feeling},  # the same again gives the same pages
         "payload": {
@@ -454,7 +461,10 @@ def choose(slug, number, choice):
             reply = (entry or {}).get("reply", {})
             if reply.get("status") not in ("held", "release", "redraw") or not reply.get("unfit"):
                 raise ValueError("that letter is not waiting for you")
+            if choice == "release" and not reply["payload"]["pages"]:
+                raise ValueError("that letter is being drawn again")
             reply["status"] = choice
+            reply["asked"] = True
             pal.save_letter(number, entry)
 
 
@@ -490,21 +500,26 @@ def send(pal, number, entry):
         if _paper_this_month() >= store.setting("paper.monthly_cap"):
             return save(hold, "this month's paper replies are used up")
     drawn = reply["drawn"]
-    how = {name: drawn[name] for name in ("style", "bias", "variant", "place")}
+    how = {name: drawn.get(name) for name in ("style", "bias", "variant", "place")}
     how |= {"recipient": recipient, "max_pages": 4}  # it is written, and the setting may have changed since
     about = pal.read(f"letters/{number}-out.md"), (pal.dir / payload["pdf"]).parent
-    letter = None
     if reply["status"] == "redraw":
+        payload["pages"] = []  # if this is cut short, what is there was never looked at and cannot be released
+        save("redraw", reply["reason"])
         letter, seeds, status, reason = _fit(*about, **how)
         drawn |= seeds
-        reply["unfit"] = status != "ready"
-    elif recipient and reply["status"] in ("held", "failed", "release"):  # the address may have been put right since
-        letter = _draw_again(*about, drawn, **how)
-        status = "ready"
-    if letter:
         payload["pages"] = [str(Path(page).relative_to(pal.dir)) for page in letter.pages]
+        if status == "ready" and reply["unsourced"]:
+            status, reason = "held", reply["unsourced"]
+        elif status == "redraw" and reply.get("asked"):
+            status = "held"
         if status != "ready":
             return save(status, reason)
+        reply["unfit"] = False
+        save("held")
+        return send(pal, number, entry)  # the settings may have changed while it was drawn
+    if recipient and reply["status"] != "sending":  # the address may have changed since it was drawn
+        _draw_again(*about, drawn, **how)
     reply["unfit"] = False
     to = store.setting("owner.email") if payload["channel"] == "email" else None
     reply.setdefault("sending_at", store.stamp())  # the first try: a provider may forget the key after a while

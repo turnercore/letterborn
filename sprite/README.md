@@ -52,7 +52,7 @@ unsorted    [{id, received, state, text, files}]; state is received (to be route
 
 Letters as images: `/data/penpals/<slug>/letters/NNNN-in-*` are the scans and photos, `NNNN-out/page-*.png` the replies. `0000` is the intro letter. `NNNN-out.md` is the text as drawn, and `NNNN-out.txt` the email's plain part, which starts with the date; no date is drawn. The ledger's `reply.drawn` has the hand, neatness, mood and seeds, which draw the same pages again.
 
-Nothing is sent before it was looked at (`look.py`). The pages are measured: edges, the address window and corner, white at the top and bottom, holes, a mostly blank last page. Then the model reads them, and lines with words that do not read right are drawn again, up to 5 times. If more than 1 word in 50 still does not, or the greeting or the signature, or if it still claims things that have no source, the letter is held with the reason, by email too. `redraw` without the owner's doing means the look itself failed and the next run tries again.
+Nothing is sent before it was looked at (`look.py`). The pages are measured: edges, the address window and corner, white at the top and bottom, holes, a mostly blank last page. Then the model reads them, and lines with words that do not read right are drawn again, up to 5 times. If more than 1 word in 50 still does not, or the greeting or the signature, or if it still claims things that have no source, the letter is held with the reason, by email too, and stays out of the diary until it is sent. Drawing it again does not put a claim right, so such a letter can only be released. `redraw` without the owner's doing means the look itself failed and the next run tries again.
 
 Settings (all optional):
 

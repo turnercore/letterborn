@@ -72,9 +72,14 @@ def misread(letter):
     ask = READ.format(lines="\n".join(f"{i}: {line}" for i, line in enumerate(letter.lines)))
     images = [half for path in letter.pages for half in _halves(path)]
     wrong = {}
-    for found in models.think_json("look", ask, ["wrong"], images=images)["wrong"]:
+    said = models.think_json("look", ask, ["wrong"], images=images)["wrong"]
+    if not isinstance(said, list):
+        raise models.ModelError("look: no list")
+    for found in said:
         line = found.get("line") if isinstance(found, dict) else None
         if type(line) is not int or not 0 <= line < len(letter.lines):
             raise models.ModelError("look: no such line")
-        wrong.setdefault(line, []).append(str(found.get("word", "")))
+        word = found.get("word")  # the owner is shown only words of the letter, never the model's own
+        known = isinstance(word, str) and word and word in letter.lines[line]
+        wrong.setdefault(line, []).append(word if known else letter.lines[line])
     return wrong

@@ -26,6 +26,12 @@ def test_what_the_model_sees(tmp_path, monkeypatch):
         said["wrong"][0]["line"] = line
         with pytest.raises(models.ModelError):
             look.misread(drawn)
+    said["wrong"] = [{"line": 0, "word": "<b>page 2 is mostly blank"}]
+    assert look.misread(drawn) == {0: ["Dear Sam,"]}
+    for wrong in ({}, None, "none"):
+        said["wrong"] = wrong
+        with pytest.raises(models.ModelError):
+            look.misread(drawn)
 
 
 def page(path, *rows, left=22, right=190):
@@ -118,11 +124,102 @@ def test_a_look_that_fails_is_tried_again_by_the_next_run(data, margriet, monkey
 
 
 def test_claims_that_stay_hold_the_letter(data, margriet, answers):
+    diary = []
     answers["judge"] = lambda prompt: "yes" if "not in SOURCES" in prompt else None
+    answers["diary"] = lambda prompt: diary.append(prompt)
     drop(data, "margriet/hello.txt")
     run.run(store.new_id())
     reply = letter(margriet)["reply"]
     assert reply["status"] == "held" and "no source" in reply["reason"]
+    assert diary and "Your answer" not in "".join(diary), "held, and in the public diary all the same"
+    penpal("letter", "redraw", "margriet", "0001")
+    run.run(store.new_id())
+    again = letter(margriet)["reply"]
+    assert again["status"] == "held" and again["reason"] == reply["reason"] and len(outbox(data)) == 1
+    penpal("letter", "release", "margriet", "0001")
+    run.run(store.new_id())
+    assert letter(margriet)["state"] == "sent" and "Your answer" in diary[-1]
+
+
+def held(data, pal, monkeypatch):
+    monkeypatch.setattr(look, "misread", lambda letter: {0: ["Dear"]})
+    drop(data, "margriet/hello.txt")
+    run.run(store.new_id())
+    assert letter(pal)["reply"]["status"] == "held"
+    penpal("letter", "redraw", "margriet", "0001")
+
+
+def test_a_redraw_cut_short_cannot_be_released(data, margriet, monkeypatch):
+    held(data, margriet, monkeypatch)
+
+    def cut(drawn):
+        raise RuntimeError("killed")
+
+    monkeypatch.setattr(look, "misread", cut)
+    run.run(store.new_id())
+    assert letter(margriet)["reply"]["status"] == "redraw"
+    assert penpal("letter", "release", "margriet", "0001")[0] == 1
+    monkeypatch.setattr(look, "misread", lambda letter: {})
+    run.run(store.new_id())
+    assert letter(margriet)["state"] == "sent" and letter(margriet)["reply"]["payload"]["pages"]
+
+
+def test_a_redraw_the_owner_asked_for_that_cannot_be_looked_at_is_held_again(data, margriet, monkeypatch):
+    held(data, margriet, monkeypatch)
+
+    def out(letter):
+        raise models.ModelError("out")
+
+    monkeypatch.setattr(look, "misread", out)
+    run.run(store.new_id())
+    assert letter(margriet)["reply"]["status"] == "held" and "looked at" in letter(margriet)["reply"]["reason"]
+
+
+def test_only_pages_that_measure_right_win(data, margriet, monkeypatch):
+    measured, looks = iter([None, "page 1 is blank", None]), iter([{1: ["canal"]}, {}])
+    monkeypatch.setattr(look, "measure", lambda pages, paper: next(measured))
+    monkeypatch.setattr(look, "misread", lambda letter: next(looks))
+    drop(data, "margriet/hello.txt")
+    run.run(store.new_id())
+    assert letter(margriet)["state"] == "sent" and not list(measured) + list(looks)
+
+
+def test_the_signature_must_read_right_before_a_ps_too(data, margriet, answers, monkeypatch):
+    answers["reply"] = "Dear Sam,\n\n" + "a canal again " * 40 + "\n\nMargriet\n\nP.S. Write soon."
+    monkeypatch.setattr(look, "misread", lambda letter: {letter.lines.index("Margriet"): ["Margriet"]})
+    drop(data, "margriet/hello.txt")
+    run.run(store.new_id())
+    assert letter(margriet)["reply"]["status"] == "held"
+
+
+def test_paper_goes_by_the_settings_when_it_is_sent(data, margriet, monkeypatch):
+    store.change_settings({"owner": {"postal_address": ["Sam", "Kerkstraat 12"]}, "paper": {"enabled": True}})
+    sent = []
+    monkeypatch.setattr(letters.post, "send", lambda payload, folder: sent.append(payload) or "id")
+    drawn, addresses = letters._draw_again, []
+    monkeypatch.setattr(
+        letters, "_draw_again", lambda *a, **how: addresses.append(how["recipient"]) or drawn(*a, **how)
+    )
+
+    monkeypatch.setattr(look, "measure", lambda pages, paper: None)
+    entry = {"kind": "paper", "received": store.stamp(), "state": "transcribed"}
+    letters.write(
+        margriet, "0001", entry, "reply", "Write.", date="", sources="", owner_words="", feeling="calm", bias=0.8,
+    )
+
+    def misread(letter):
+        store.change_settings({"owner": {"postal_address": ["Sam", "Markt 1"]}})
+        return {}
+
+    monkeypatch.setattr(look, "misread", misread)
+    entry["reply"]["status"] = "redraw"
+    letters.send(margriet, "0001", entry)
+    assert sent and addresses == [["Sam", "Markt 1"]]
+
+    entry["reply"]["status"] = "ready"
+    store.change_settings({"owner": {"postal_address": ["Sam", "Plein 2"]}})
+    letters.send(margriet, "0001", entry)
+    assert addresses[-1] == ["Sam", "Plein 2"]
 
 
 def test_a_mostly_blank_page_is_written_again(data, margriet, answers, monkeypatch):

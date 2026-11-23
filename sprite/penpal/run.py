@@ -105,6 +105,7 @@ def _day(pal, run_id, log):
     fresh = [
         number for number, entry in sorted(pal.ledger()["letters"].items())
         if entry["state"] in ("answered", "sent") and not entry.get("noted") and entry["kind"] != "intro"
+        and not entry["reply"].get("unfit")  # its text may not be right, and the diary is public
     ]
     correspondence = "\n\n".join(
         f"Letter {n} from your pen pal:\n{pal.read(f'letters/{n}-in.md')}\nYour answer:\n{pal.read(f'letters/{n}-out.md')}"
