@@ -230,7 +230,7 @@ Germany
 - A scanbox knows who a letter is for, not who sent it, so anyone with the address could set off a paid reply. Paper replies have a monthly cap (default 8); past it they are held and shown in the panel.
 - Paper replies give the same block as the return address.
 - Setup marks every mailing already in the scanbox as handled, so old post and Dropscan's own sample documents are never answered.
-- The wizard asks for a Dropscan token limited to `scans:read`. A connector can limit paths but not methods, so a wider token would let the Sprite forward or destroy post.
+- The wizard prefers a Dropscan token limited to `scans:read` but accepts a wider one (our own install uses one; Turner could not find how to make a second). A connector can limit paths but not methods, so with a wider token the wizard warns that the Sprite could forward or destroy post. Our code never does either.
 - Post is taken Monday to Friday. Prices are Dropscan's own and change; the wizard links to their price list instead of quoting it.
 
 ### In and out by email: AgentMail
