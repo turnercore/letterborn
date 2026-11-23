@@ -17,7 +17,7 @@ from .text import take_line
 PAGE_W, PAGE_H = 210, 297
 DPI = 300
 LEFT = 22
-TOP, BOTTOM = {"plain": 18, "paper": 11}, {"plain": 18, "paper": 10}
+TOP, BOTTOM = {"plain": 18, "paper": 12}, {"plain": 18, "paper": 10}
 PITCH = 10  # from one baseline to the next
 PARAGRAPH = 5
 # Both give or take this much, to leave neither a few words on a last page nor much of it blank.
@@ -41,7 +41,7 @@ ACROSS = {"plain": (LEFT, 170, 45), "paper": (LEFT, 171, 49)}
 BESIDE = (112, 90, 24)
 GREETING = (LEFT, 90, 24)  # the first line, when the place is at the top right
 PLACE = (128, 74)
-STRIP_END = POSTAGE[1] - 1.3
+STRIP_TOP, STRIP_END = 8, POSTAGE[1] - 3
 BELOW = POSTAGE[1] + POSTAGE[3] + 1.3
 
 FONT = TTFont("Vera", Path(reportlab.__file__).parent / "fonts" / "Vera.ttf")
@@ -62,9 +62,9 @@ def flow(sources, signature, variant, place, stretch):
     top, bottom = TOP[variant], PAGE_H - BOTTOM[variant]
     pitch, gap = PITCH * stretch, PARAGRAPH * stretch
     spots, page = [], 0
-    y = least = top  # the top of the next line, and how far up it may be moved
+    y = least = STRIP_TOP if variant == "paper" else top  # the top of the next line, and how far up it may be moved
     if place:
-        spots.append(Spot(place, 0, PLACE[0], top + ASCENT, PLACE[1], 1))
+        spots.append(Spot(place, 0, PLACE[0], STRIP_TOP + ASCENT - 0.5, PLACE[1], 1))
     for i, rest in enumerate(sources):
         if not rest:
             y += gap
