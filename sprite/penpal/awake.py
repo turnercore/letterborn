@@ -39,11 +39,13 @@ def awake(name):
 
     def beat():
         while True:
+            pause = 60
             try:
                 _call("PUT", name, {"expire": "5m"})
-            except OSError as error:
-                print(f"could not hold the Sprite awake: {error}", file=sys.stderr, flush=True)
-            if done.wait(60):
+            except (OSError, http.client.HTTPException) as error:
+                pause = 3  # the Tasks API sometimes stalls
+                print(f"could not hold the Sprite awake: {error!r}", file=sys.stderr, flush=True)
+            if done.wait(pause):
                 return
 
     thread = threading.Thread(target=beat, daemon=True)
@@ -55,5 +57,5 @@ def awake(name):
         thread.join(15)
         try:
             _call("DELETE", name)
-        except OSError:
+        except (OSError, http.client.HTTPException):
             pass  # it expires on its own

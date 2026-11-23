@@ -167,7 +167,7 @@ a sign-off and your first name alone on the last line, with a blank line between
 Plain English, no headings, lists, emoji or asterisks. Write like a person with a pen: particular, warm, a little uneven, \
 never like a brochure. Do not use the letters Q, X or Z as capitals."""
 
-LENGTH = "Between 120 and 260 words."
+LENGTH = {"email": "Between 120 and 260 words.", "paper": "Between 110 and 190 words."}  # paper is paid for by the page
 
 
 def draw(text, folder, **how):
@@ -201,7 +201,8 @@ def _claims(text, sources, owner_words):
 
 def write(pal, number, entry, task, prompt, *, date, sources, owner_words, bias):
     """Write a letter, check it, draw it and leave it ready to send."""
-    style = LETTER.format(date=date, length=LENGTH)
+    paper = entry["kind"] == "paper" and store.setting("paper.enabled") and store.setting("owner.postal_address")
+    style = LETTER.format(date=date, length=LENGTH["paper" if paper else "email"])
     system = pal.system()
     text = models.think(task, f"{prompt}\n\n{style}", system=system)
     wrong = _claims(text, sources, owner_words)
@@ -210,7 +211,6 @@ def write(pal, number, entry, task, prompt, *, date, sources, owner_words, bias)
             f"{task}-again", f"{prompt}\n\nYour draft:\n{text}\n\nIt makes {' and '.join(wrong)}. "
             f"Write it again without them.\n\n{style}", system=system,
         )
-    paper = entry["kind"] == "paper" and store.setting("paper.enabled") and store.setting("owner.postal_address")
     recipient = store.setting("owner.postal_address") if paper else None
 
     folder = pal.dir / "letters" / f"{number}-out"
