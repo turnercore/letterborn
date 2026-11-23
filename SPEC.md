@@ -164,7 +164,7 @@ Jev (TypeSafeAI's decision model) answers typed questions with probabilities. It
 - Would this person have heard of, or cared about, this news item?
 - What mood are they in tonight, given the weather, the day and their recent diary?
 - How neat is their handwriting today?
-- Which pen pal is this paper letter for, or none?
+- Which pen pal is this letter for, paper or email, or none? It gets the letter's text (for email, the subject too) and, for each pen pal, their name, town, what they do and their last letters both ways. So a letter with no greeting, or a name misread from handwriting, can still be placed by what it talks about.
 - Does this reply claim something unsourced?
 - Does this diary entry contain something sensitive (a secret, password, account number, address or phone number)?
 
@@ -225,7 +225,7 @@ Germany
 ```
 
 - The workflow for originals is "open, scan, destroy". Nothing is forwarded.
-- Each run lists new mailings, downloads the PDF and routes it by the salutation ("Dear Margriet"). Jev picks the pen pal; anything unclear goes to the unsorted pile. A `c/o Margriet` line is added to the block only if a test letter proves Dropscan delivers it.
+- Each run lists new mailings, downloads the PDF and asks Jev which pen pal it is for (see "Jev"). A pick Jev is not sure of goes to the unsorted pile. A `c/o Margriet` line is added to the block only if a test letter proves Dropscan delivers it.
 - API access is by request and may not come with every plan. Turner's token works (checked 23 Nov). For an owner without it, the panel takes an uploaded scan PDF.
 - A scanbox knows who a letter is for, not who sent it, so anyone with the address could set off a paid reply. Paper replies have a monthly cap (default 8); past it they are held and shown in the panel.
 - Paper replies give the same block as the return address.
@@ -236,7 +236,7 @@ Germany
 ### In and out by email: AgentMail
 
 - All pen pals share one inbox, on a key limited to that inbox. Each signs their own letters, and the subject line carries their name, for example "Guanglu: a letter from Jiangyou".
-- Incoming mail goes to the pen pal whose email thread it answers, else the one named in the subject, else the one in the salutation. Anything unclear goes to the unsorted pile.
+- Incoming mail goes to the pen pal whose email thread it answers. Anything else is sorted by Jev, the same way as paper.
 - They answer only mail from the owner's confirmed address that also passed the sender checks (SPF, DKIM, DMARC), since a `From` line alone can be forged. Everything else is left unread.
 - Photos of handwritten letters are transcribed; typed emails are saved as they are.
 - Replies: each page inline as an image, the whole letter attached as a PDF, and a plain-text part with the same words for screen readers. A request may carry at most 6 MB of inline content, so page images are compressed to fit and a full 3-page letter is part of the tests.
@@ -373,3 +373,4 @@ All decided by Turner on 23 Nov 2026 unless marked.
 | 29 | From Neon's read of the spec: the wizard asks for the owner's email (step 5); post is handled in batches; paper post is "bring your own accounts"; the tech stack is open (Turner) |
 | 30 | One real test letter goes through Pingen on Tue 24 Nov, before any reply exists, to prove the account prints and to have a paper letter to film (Turner) |
 | 31 | All pen pals share one AgentMail inbox: the subject line carries the pen pal's name and each signs their own letters. Replaces one inbox each (Turner) |
+| 32 | Jev sorts the post: it gets the letter's text and the pen pals' personas, and picks who each letter is for (Turner) |
