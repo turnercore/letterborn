@@ -55,7 +55,7 @@ Connectors are the secret store. A connector keeps a credential in the Fly org a
 | Service | Via | Needed? | Used for |
 |---|---|---|---|
 | A model | OpenRouter connector (own key), or a sign-in on the Sprite | Yes | Thinking, writing, reading handwriting, portraits where it can |
-| AgentMail | Connector | Yes | Each pen pal's inbox: email in, email out. Polling only |
+| AgentMail | Connector | Yes | One inbox shared by all the pen pals: email in, email out. Polling only |
 | Exa | Connector (`/search`, `/contents` only) | Yes | Local news, and looking things up before a reply |
 | Open-Meteo | Direct HTTPS, no key | Yes | Weather |
 | TypeSafeAI (Jev) | Connector (`/v1/systemone` only) | Optional | Yes/no, choice and score decisions: see "Jev" |
@@ -85,7 +85,7 @@ Wizard, in order:
 1. **Welcome.** What you need and what it costs. Email-only can fit inside the free allowances; real post is about €15.
 2. **Their home.** One button creates the Sprite, installs the code and the handwriting model, starts the service and makes the URL public.
 3. **A mind.** Pick a model provider and sign in (see "Model providers"). A test call confirms it.
-4. **Connectors.** Paste keys for AgentMail and Exa, each with a link to where the key comes from. The wizard creates each connector, grants it to the Sprite and runs a test call from inside the Sprite. An "extras" section offers Jev, Pinecone and Box the same way; each can be skipped and added later from the panel.
+4. **Connectors.** Paste keys for AgentMail and Exa, each with a link to where the key comes from. The AgentMail key is made inside the one inbox the owner created, and the wizard reads the inbox address from the key. The wizard creates each connector, grants it to the Sprite and runs a test call from inside the Sprite. An "extras" section offers Jev, Pinecone and Box the same way; each can be skipped and added later from the panel.
 5. **Your address, and paper post if you want it.** Your email address is required: the intro letter and the code go there. Paper post is optional and needs two accounts of your own: one that receives and scans your post, and one that prints and posts a PDF. This version supports Dropscan (scanbox number and token) and Pingen (credentials, and your postal address). The wizard checks both sets of credentials and shows the address block to write on envelopes.
 6. **A pen pal is born.** A map: click anywhere, search a town, or Randomise (a real town of 5,000 to 300,000 people from GeoNames, weighted away from capitals). Shows the town, local time and tonight's weather, then progress while the Sprite generates the pen pal. Before the pen pal is born it says plainly that their diary is public and may quote your letters.
 7. **Their first letter.** The intro letter, in their hand, is shown and emailed to you. If paper post is set up, a checkbox also posts it to you on paper. The email carries a code, outside the letter itself; entering it in the wizard confirms your address as the only one they answer. The code is never in the letter, because the letter is shown on the public diary page.
@@ -93,8 +93,8 @@ Wizard, in order:
 Control panel, after setup:
 
 - Up to 3 pen pals, each with status, last run, the letters both ways as page images, a link to the diary page, pause and archive.
-- Add a pen pal (step 6 again), after checking an AgentMail inbox is free. Archiving keeps the files, removes the diary page and deletes their inbox, which frees the slot.
-- The unsorted pile: paper letters that named no pen pal, to assign by hand. An assigned letter is answered on the next run.
+- Add a pen pal (step 6 again). Archiving keeps the files, removes the diary page and frees the slot. No two pen pals share a first name, archived ones included, because letters find them by name.
+- The unsorted pile: letters, paper or email, that named no pen pal, to assign by hand. An assigned letter is answered on the next run.
 - Paper replies held back or failed, with the reason.
 - Last ping, "run now", and settings for the provider, connectors and paper post (including the monthly paper cap).
 
@@ -119,7 +119,7 @@ Pen pals never write unprompted, apart from the intro letter. Proactive letters 
 ```
 /data/penpals/<slug>/
   SOUL.md            hidden personality, written once
-  setup.json         place, coordinates, timezone, hand, inbox, caps
+  setup.json         place, coordinates, timezone, hand, caps
   portrait.png       optional
   gossip.md          what they've heard lately, each item with expiry and source link
   notes.md           promises, questions to ask, open threads, "my week" (about 60 lines)
@@ -142,7 +142,7 @@ One ping a day runs every pen pal, at whatever hour the ping Machine was created
 On each ping:
 
 1. **Guard.** A run starts only through the Sprites API. A lock stops two runs overlapping. Skip if a run finished under 12 hours ago, unless forced by "run now". Hold the Sprite awake until done.
-2. **Fetch the post.** New Dropscan mailings are routed to a pen pal (see "In by post"). Each pen pal's inbox is polled. Every item is saved under `letters/` and recorded in the ledger with a state (received, transcribed, answered, sent), so nothing is handled twice and a step that failed is picked up by the next run. A mailing Dropscan hasn't finished scanning is looked at again next run.
+2. **Fetch the post.** New Dropscan mailings are routed to a pen pal (see "In by post"). The shared inbox is polled and routed the same way (see "In and out by email"). Every item is saved under `letters/` and recorded in the ledger with a state (received, transcribed, answered, sent), so nothing is handled twice and a step that failed is picked up by the next run. A mailing Dropscan hasn't finished scanning is looked at again next run.
 
 Then, for each pen pal that isn't paused:
 
@@ -235,7 +235,8 @@ Germany
 
 ### In and out by email: AgentMail
 
-- Each pen pal has their own inbox, for example `margriet.leeuwarden@agentmail.to`. The free tier allows 3 inboxes, which sets the cap of 3 pen pals.
+- All pen pals share one inbox, on a key limited to that inbox. Each signs their own letters, and the subject line carries their name, for example "Guanglu: a letter from Jiangyou".
+- Incoming mail goes to the pen pal whose email thread it answers, else the one named in the subject, else the one in the salutation. Anything unclear goes to the unsorted pile.
 - They answer only mail from the owner's confirmed address that also passed the sender checks (SPF, DKIM, DMARC), since a `From` line alone can be forged. Everything else is left unread.
 - Photos of handwritten letters are transcribed; typed emails are saved as they are.
 - Replies: each page inline as an image, the whole letter attached as a PDF, and a plain-text part with the same words for screen readers. A request may carry at most 6 MB of inline content, so page images are compressed to fit and a full 3-page letter is part of the tests.
@@ -287,7 +288,7 @@ A static site on superzima behind Caddy, in its own repo.
 
 **Stretch, only if must-ship is done:**
 
-- Open inbox: a per-pen-pal switch that lets anyone email them. Email replies only, at most 5 a run, and strangers' letters never touch the diary or notes.
+- Open inbox: a per-pen-pal switch that lets anyone email them by name. Email replies only, at most 5 a run, and strangers' letters never touch the diary or notes.
 - Best-of-3 handwriting: draw each line 3 times and keep the one a model reads back most accurately.
 - The Box shoebox.
 - Install from the Fly dashboard.
@@ -301,7 +302,7 @@ Each of these changes the build if it fails.
 2. The ping Machine receives the app's secrets, runs daily from its first start, and is updated by the installer's update step (`fly deploy` leaves it alone).
 3. Claude Code (signed in on the console) and Codex (device code) run headless on the Sprite and read page images.
 4. Codex and OpenRouter can generate a portrait.
-5. The AgentMail connector can create and delete inboxes, handle attachments both ways, report sender checks on incoming mail, and take a 3-page letter under 6 MB.
+5. The AgentMail connector, limited to the one inbox, can handle attachments both ways, report sender checks on incoming mail, and take a 3-page letter under 6 MB.
 6. Exa's connector is available to the org ("availability varies during rollout"). Fallback: another search connector.
 7. Dropscan's API works as a Custom API connector (the token itself works, checked 23 Nov). Whether a `c/o` line is delivered.
 8. Pingen's staging accepts our PDF, laid out from the official template.
@@ -367,7 +368,8 @@ All decided by Turner on 23 Nov 2026 unless marked.
 | 24 | The Sprite's public URL only serves diary pages; everything that acts goes through the Sprites API (boss, after review) |
 | 25 | Sends are recorded before and after, and reconciled with the provider instead of retried blind. A failed paper reply waits for paper (boss, after review) |
 | 26 | The confirmation code travels in the email, never in the public intro letter. Incoming email must pass sender checks (boss, after review) |
-| 27 | Paper replies have a monthly cap, default 8. Archiving a pen pal deletes their inbox (boss) |
+| 27 | Paper replies have a monthly cap, default 8. (boss) |
 | 28 | Waitlist addresses: held by Elephant Hand, deleted after 12 months or at launch, or on request (boss default) |
 | 29 | From Neon's read of the spec: the wizard asks for the owner's email (step 5); post is handled in batches; paper post is "bring your own accounts"; the tech stack is open (Turner) |
 | 30 | One real test letter goes through Pingen on Tue 24 Nov, before any reply exists, to prove the account prints and to have a paper letter to film (Turner) |
+| 31 | All pen pals share one AgentMail inbox: the subject line carries the pen pal's name and each signs their own letters. Replaces one inbox each (Turner) |
