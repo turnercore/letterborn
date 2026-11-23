@@ -284,7 +284,7 @@ A static site on superzima behind Caddy, in its own repo.
 
 **Must ship:** the daily run with email both ways, paper in through Dropscan and live paper replies through Pingen; handwriting; the control app with wizard, panel and ping; Claude, Codex and OpenRouter; the AgentMail, Exa, Jev and Pinecone connectors; diary pages; one pen pal; the install command; the "Host your own" page; README; public AGPL repos; the edited demo video and the company news post.
 
-**Cut first if the week runs short**, in this order: pen pals two and three (the files stay multi-pen-pal, the panel allows one); the waitlist form (the teaser becomes a mailto link).
+**Cut first if the week runs short**, in this order: the waitlist form (the teaser becomes a mailto link).
 
 **Stretch, only if must-ship is done:**
 
@@ -325,7 +325,7 @@ Each of these changes the build if it fails.
 
 - Turner films: writing the letter, posting it, the reply arriving in real life, and a couple of talking-head scenes. Turner records the voiceover.
 - An owner captures the screen footage (install command, wizard, Randomise landing on a real town, one or two rerolls and a pick, a pen pal being born, the intro letter, the diary page, the control panel) and assembles the edit. Turner approves the cut.
-- Guanglu was born before the wizard's pick screen existed, so the paper letter could be posted on 24 Nov. The rolls and rerolls are filmed live; the last one, where Guanglu is picked, is re-enacted with the saved Guanglu and carries a "recreated" caption. The product gets no code for this.
+- The wizard footage is live: rolls and rerolls in any town, and one or two more pen pals born on camera. Guanglu, born on 23 Nov so the paper letter could be posted on 24 Nov, is already in the panel, and is the one Turner chooses to write to on paper. Nothing is re-enacted.
 - Shape: the letter going into a postbox; setup; the pen pal's life on their diary page; the scan arriving, the run, the handwritten answer by email and on paper; "They live on a Sprite. Host your own at penpal.elephanthand.com."
 
 **Where it goes.**
@@ -356,7 +356,7 @@ All decided by Turner on 23 Nov 2026 unless marked.
 | 11 | penpal.elephanthand.com is hosted on superzima behind Caddy, in a second repo |
 | 12 | Open inbox for strangers is a stretch goal, off by default |
 | 13 | Licence: AGPL-3.0. The contest rules don't restrict licences |
-| 14 | Cut order if short: pen pals two and three, the waitlist form. Live paper replies are protected |
+| 14 | Cut first if short: the waitlist form. Live paper replies are protected |
 | 15 | Install is one pasted command; the Fly dashboard path is a nice-to-have |
 | 16 | Jev is the filter and judge in the day simulation, and picks mood and handwriting neatness. AgentMail and Exa are the required connectors |
 | 17 | The day is simulated before letters are answered, and the diary is written after, from the day plus what they read and wrote |
@@ -376,4 +376,4 @@ All decided by Turner on 23 Nov 2026 unless marked.
 | 31 | All pen pals share one AgentMail inbox: the subject line carries the pen pal's name and each signs their own letters. Replaces one inbox each (Turner) |
 | 32 | Jev sorts the post: it gets the letter's text and the pen pals' personas, and picks who each letter is for (Turner) |
 | 33 | The wizard shows one generated person at a time, with Reroll and Pick, before the pen pal is born (Turner) |
-| 34 | Guanglu is the pen pal throughout the video. The filmed pick is re-enacted, with a "recreated" caption (Turner) |
+| 34 | The video films more than one pen pal being made, live; Guanglu is the one Turner mails a letter to. Pen pals two and three are off the cut list (Turner) |
