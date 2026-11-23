@@ -143,6 +143,14 @@ def post_seen(args):
     return {"seen": args.source}
 
 
+def letter_choose(args):
+    try:
+        letters.choose(args.slug, args.number, args.choice)
+    except store.Locked:
+        raise ValueError(f"{args.slug} is in the middle of a run; try again when it is done") from None
+    return {"pal": args.slug, "letter": args.number, "status": args.choice}
+
+
 def unsorted_assign(args):
     try:
         letters.assign(args.id, args.slug)
@@ -189,7 +197,7 @@ def status(args):
             reply = entry["reply"]
             unsent.append({
                 "pal": one.slug, "letter": number, "channel": reply["payload"]["channel"], "status": reply["status"],
-                "reason": reply.get("reason"),
+                "reason": reply.get("reason"), "pages": [str(one.dir / page) for page in reply["payload"]["pages"]],
             })
     pile = []
     for folder in letters.unsorted():
@@ -264,6 +272,11 @@ def parse():
     made.add_argument("--off", action="store_true", help="carry on")
     command("pal archive", pal_archive).add_argument("slug")
     command("post seen", post_seen, "never fetch this item, for a letter already answered").add_argument("source")
+    for choice in ("release", "redraw"):
+        made = command(f"letter {choice}", letter_choose)
+        made.add_argument("slug")
+        made.add_argument("number")
+        made.set_defaults(choice=choice)
     made = command("unsorted assign", unsorted_assign)
     made.add_argument("id")
     made.add_argument("slug")

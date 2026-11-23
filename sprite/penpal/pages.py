@@ -139,7 +139,7 @@ def _pen_pal(pal):
 
     intro = ledger.get("0000", {})
     letter = ""
-    if intro.get("public"):
+    if intro.get("public") and not intro["reply"].get("unfit"):
         for i, page in enumerate(intro["reply"]["payload"]["pages"], 1):
             words = f"It reads: {pal.read('letters/0000-out.md')}" if i == 1 else f"page {i}"
             shown = picture(page, f"first-letter-{i}.webp", 1200, f"{name}'s first letter. {words}", "sheet")

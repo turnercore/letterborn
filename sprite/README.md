@@ -23,6 +23,7 @@ Everything the control app does goes through `python -m penpal <command>`. Each 
 | `pal create --candidate ID` | As `pal create`, for exactly the person shown. A birth that works drops every other candidate; the rest go after a day |
 | `pal pause SLUG [--off]` | `{"pal": slug, "paused": true}`. A paused pen pal collects post and does nothing else |
 | `pal archive SLUG` | `{"pal": slug, "kept": folder}`. Removes their page, keeps their files |
+| `letter release SLUG NUMBER`, `letter redraw SLUG NUMBER` | `{"pal", "letter", "status"}`. For a letter held because it did not look right: the next run sends it as it is, or draws and looks at it again. Until then the last one wins |
 | `unsorted assign ID SLUG` | `{"unsorted": id, "pal": slug}`. The letter is answered on the next run |
 | `post seen SOURCE` | `{"seen": source}`. That item (its id in `post.fetch`) is never fetched: for a letter already answered. Do it before a run sees the item |
 | `settings get` | All settings, `pingen.client_secret` masked as `********` |
@@ -41,14 +42,17 @@ last_run    {run, started, finished (null if going or killed), errors, steps, pa
 births      the last 10: {birth, started, finished, place, country, step, name, pal, error}.
             step is soul, weather, gossip, map, avatar, first day, intro letter, first diary entry, send, public pages, done.
             Born once finished is set and error is null; pal is then the slug. Absent for a moment after pal create.
-held_paper  [{pal, letter, channel, status, reason}]; status is held, failed, ready or sending (result not known yet)
+held_paper  [{pal, letter, channel, status, reason, pages}]; pages are the paths of its page images. status is held, release or
+            redraw (what the next run will do), failed, ready or sending (result not known yet)
 unsent_email  the same for email
 unsorted    [{id, received, state, text, files}]; state is received (to be routed by the next run) or unsorted; text is null if it could not be read
 ```
 
 `/data/public/<slug>/card.json` is `{name, town, date, line}`, the line from the latest published diary entry; `/data/public/card.json` is the newest of them. Neither exists before there is an entry.
 
-Letters as images: `/data/penpals/<slug>/letters/NNNN-in-*` are the scans and photos, `NNNN-out/page-*.png` the replies. `0000` is the intro letter. `NNNN-out.md` is the text as drawn, and `NNNN-out.txt` the email's plain part, which starts with the date; no date is drawn. The ledger's `reply.drawn` has the hand, neatness, mood and seed, which draw the same pages again.
+Letters as images: `/data/penpals/<slug>/letters/NNNN-in-*` are the scans and photos, `NNNN-out/page-*.png` the replies. `0000` is the intro letter. `NNNN-out.md` is the text as drawn, and `NNNN-out.txt` the email's plain part, which starts with the date; no date is drawn. The ledger's `reply.drawn` has the hand, neatness, mood and seeds, which draw the same pages again.
+
+Nothing is sent before it was looked at (`look.py`). The pages are measured: edges, the address window and corner, white at the top and bottom, holes, a mostly blank last page. Then the model reads them, and lines with words that do not read right are drawn again, up to 5 times. If more than 1 word in 50 still does not, or the greeting or the signature, or if it still claims things that have no source, the letter is held with the reason, by email too. `redraw` without the owner's doing means the look itself failed and the next run tries again.
 
 Settings (all optional):
 

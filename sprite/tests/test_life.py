@@ -428,7 +428,9 @@ def test_a_letter_can_be_drawn_the_same_again(data, margriet, answers, monkeypat
     live()
     (how,), reply = asked, letter(margriet)["reply"]
     assert how["bias"] < margriet.setup["hand"]["bias"] or how["bias"] == 0.6
-    assert reply["drawn"] == {k: how[k] for k in ("style", "bias", "variant", "seed")} | {"feeling": "wistful"}
+    assert reply["drawn"] == {k: how[k] for k in ("style", "bias", "variant", "place", "seed")} | {
+        "feeling": "wistful", "line_seeds": {},
+    }
     assert type(how["seed"]) is int
 
 
@@ -448,7 +450,7 @@ def test_the_most_pages_is_the_owners_choice(data, margriet, monkeypatch):
     assert store.setting("letters.max_pages") == 2
     asked, real = [], models.think
     monkeypatch.setattr(models, "think", lambda task, prompt, **how: asked.append((task, prompt)) or real(task, prompt, **how))
-    for most, words in ((2, "Between 120 and 300 words."), (1, "Between 120 and 150 words.")):
+    for most, words in ((2, "Between 260 and 300 words."), (1, "Between 110 and 150 words.")):
         store.change_settings({"letters": {"max_pages": most}})
         drop(data, f"margriet/{most}.txt")
         live()
