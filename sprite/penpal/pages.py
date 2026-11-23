@@ -1,0 +1,190 @@
+"""The public diary: static pages in /data/public, made only from what is named here.
+
+A pen pal's page reads: from setup.json the name, place and birthday; the weather; gossip.md; the diary blocks marked
+published; the intro letter's pages if it passed the privacy check; portrait, signature and map; and two counts from the
+ledger. Nothing else is opened.
+"""
+
+import io
+from datetime import date
+from html import escape
+
+from PIL import Image
+
+from . import pal as pals, store, world
+
+HOME = "https://penpal.elephanthand.com"
+
+
+def build():
+    with store.locked(store.data() / "locks" / "pages", wait=60):
+        files = {"style.css": CSS.encode()}
+        living = pals.pals()
+        for pal in living:
+            files |= _pen_pal(pal)
+        files["index.html"] = _index(living).encode()
+        root = store.data() / "public"
+        for name, content in files.items():
+            store.write(root / name, content)
+        for path in sorted(root.rglob("*"), reverse=True):
+            if path.is_dir():
+                if not any(path.iterdir()):
+                    path.rmdir()
+            elif str(path.relative_to(root)) not in files:
+                path.unlink()
+
+
+def _page(title, body):
+    return (
+        f'<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><title>{escape(title)}</title>'
+        '<meta name="viewport" content="width=device-width, initial-scale=1">'
+        '<link rel="stylesheet" href="/style.css"></head>\n<body>\n'
+        f'{body}\n<footer><a href="{HOME}">Run your own pen pal</a></footer>\n{CLOCK}</body></html>\n'
+    )
+
+
+def _webp(path, width):
+    with Image.open(path) as image:
+        image = image.convert("RGBA" if image.mode == "RGBA" else "RGB")
+        image.thumbnail((width, width * 2))
+        out = io.BytesIO()
+        image.save(out, "WEBP", quality=82)
+        return out.getvalue(), image.size
+
+
+def _index(living):
+    cards = "\n".join(
+        f'<li><a href="/{p.slug}/"><img src="/{p.slug}/signature.webp" alt="{escape(p.setup["name"])}">'
+        f'<span>{escape(p.place["name"])}, {escape(p.place["country"])}</span></a></li>' for p in living
+    )
+    body = f'<ul class="pals">{cards}</ul>' if living else "<p>Nobody lives here yet.</p>"
+    return _page("Pen pals", f'<main class="index"><h1>Pen pals</h1>{body}</main>')
+
+
+def _clock(place):
+    now = world.local_now(place)
+    return f'<time data-zone="{escape(place["timezone"])}">{now:%H:%M}</time>'
+
+
+def _pen_pal(pal):
+    name, place, slug = pal.setup["name"], pal.place, pal.slug
+    where = f"{place['name']}, {place['country']}"
+    files = {}
+
+    def picture(source, target, width, alt, kind):
+        path = pal.dir / source
+        if not path.exists():
+            return ""
+        files[f"{slug}/{target}"], (w, h) = _webp(path, width)
+        return f'<img class="{kind}" src="/{slug}/{target}" width="{w}" height="{h}" alt="{escape(alt)}">'
+
+    portrait = picture("portrait.png", "portrait.webp", 640, f"Portrait of {name}", "portrait")
+    signature = picture("signature.png", "signature.webp", 900, name, "signature")
+    town = picture("map.png", "map.webp", 480, f"Map of {place['name']}", "map")
+    weather = store.read_json(pal.dir / "weather.json")
+    sky = ""
+    if weather:
+        age = (store.now().date() - date.fromisoformat(weather["at"][:10])).days
+        sky = f"<p>{escape(weather['day'].capitalize())}, {weather['low']} to {weather['high']} °C" + (
+            "</p>" if not age else f" on {escape(weather['at'][:10])}</p>"
+        )
+    ledger = pal.ledger()["letters"]
+    received = sum(entry["kind"] != "intro" for entry in ledger.values())
+    sent = sum(entry["state"] == "sent" for entry in ledger.values())
+    counts = f"{_count(received, 'letter')} received, {_count(sent, 'letter')} sent, {_count(pal.days_lived(), 'day')} lived"
+
+    entries = []
+    for day in reversed(pal.diary_dates()):
+        blocks = pal.diary(day, published_only=True)
+        if blocks:
+            paragraphs = "".join(f"<p>{escape(p)}</p>" for b in blocks for p in b.split("\n\n") if p.strip())
+            words = date.fromisoformat(day)
+            entries.append(
+                f'<article><h3><time datetime="{day}">{words.day} {words:%b}</time></h3><div>{paragraphs}</div></article>'
+            )
+    diary = "\n".join(entries) or "<article><h3></h3><div><p>The diary is still empty.</p></div></article>"
+
+    gossip = "".join(
+        f'<li>{escape(text)} <a href="{escape(url)}" rel="nofollow noopener">Source</a></li>' for text, _, url in pal.gossip()
+    )
+    heard = f"<section><h2>Heard in town</h2><ul>{gossip}</ul></section>" if gossip else ""
+
+    intro = ledger.get("0000", {})
+    letter = ""
+    if intro.get("public"):
+        for i, page in enumerate(intro["reply"]["payload"]["pages"], 1):
+            shown = picture(page, f"first-letter-{i}.webp", 1200, f"{name}'s first letter, page {i}", "sheet")
+            letter += f'<a href="/{slug}/first-letter-{i}.webp">{shown}</a>'
+        letter = f'<section class="first"><h2>Their first letter</h2>{letter}</section>'
+
+    files[f"{slug}/index.html"] = _page(
+        f"{name}, {where}",
+        f"""<header>
+<div class="who"><h1>{signature}</h1>{portrait}</div>
+<div class="place">{town}<p class="where">{escape(where)}</p><p>{_clock(place)} there now</p>{sky}
+{'<p class="credit">Map © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors</p>' if town else ''}</div>
+</header>
+<main><section class="diary"><h2>Diary</h2>{diary}</section>
+<aside><p class="counts">{counts}</p>{heard}{letter}</aside></main>""",
+    ).encode()
+    return files
+
+
+def _count(n, thing):
+    return f"{n} {thing}{'' if n == 1 else 's'}"
+
+
+CLOCK = """<script>
+for (const t of document.querySelectorAll("time[data-zone]"))
+  t.textContent = new Date().toLocaleTimeString("en-GB", {timeZone: t.dataset.zone, hour: "2-digit", minute: "2-digit"});
+</script>"""
+
+# An exercise book in airmail blue: ruled lines, a red margin with the dates in it, and their own hand as the headline.
+CSS = """\
+:root { --paper: #eaf0f8; --sheet: #fbfdff; --ink: #18225c; --faint: #4f5a86; --rule: #cbd8ec; --margin: #d9808a; --line: 2rem;
+  --gutter: 5.5rem; }
+* { box-sizing: border-box; }
+body { margin: 0 auto; padding: 2.5rem 1.5rem 4rem; max-width: 72rem; background: var(--paper); color: var(--ink);
+  font: 1.125rem/1.78 Charter, "Bitstream Charter", "Sitka Text", Cambria, serif; }
+a { color: inherit; text-underline-offset: .2em; }
+a:focus-visible { outline: 3px solid var(--margin); outline-offset: 3px; }
+h1, h2, h3, p, ul { margin: 0; font-weight: 400; }
+img { max-width: 100%; height: auto; display: block; }
+header { display: flex; flex-wrap: wrap; gap: 2rem 3rem; justify-content: space-between; align-items: center; margin-bottom: 3rem; }
+.who { display: flex; flex-wrap: wrap; align-items: center; gap: 2rem; flex: 1 1 22rem; }
+.signature { width: min(26rem, 100%); max-height: 13rem; object-fit: contain; object-position: left; }
+.portrait { width: 11rem; border: .5rem solid var(--sheet); rotate: -1.5deg; }
+.place { width: 17rem; font-size: 1rem; line-height: 1.5; }
+.map { border: .4rem solid var(--sheet); margin-bottom: .75rem; }
+.where { font-size: 1.25rem; line-height: 1.3; }
+.credit, .credit a { font-size: .8rem; color: var(--faint); }
+main { display: grid; grid-template-columns: minmax(0, 1fr) 17rem; gap: 3rem; align-items: start; }
+h2 { font-size: 1.25rem; line-height: 1.3; margin-bottom: .75rem; }
+.diary { background: var(--sheet); position: relative; padding-bottom: var(--line); }
+.diary h2 { padding: 1rem 1.5rem 1rem calc(var(--gutter) + 1.25rem); margin: 0; }
+.diary::before { content: ""; position: absolute; inset: 0 auto 0 var(--gutter); width: 1px; background: var(--margin); }
+article { display: grid; grid-template-columns: var(--gutter) minmax(0, 1fr); padding-bottom: var(--line); line-height: var(--line);
+  background: repeating-linear-gradient(transparent 0 calc(var(--line) - 1px), var(--rule) calc(var(--line) - 1px) var(--line)); }
+article h3 { font-size: 1rem; line-height: var(--line); padding-right: .9rem; text-align: right; color: var(--faint); }
+article div { padding: 0 1.5rem 0 1.25rem; max-width: 42rem; }
+article p + p { text-indent: 1.5rem; }
+aside { display: grid; gap: 2.25rem; font-size: 1rem; line-height: 1.5; }
+aside ul { padding: 0; list-style: none; display: grid; gap: .75rem; }
+aside li a { color: var(--faint); }
+.first a { display: block; margin-bottom: 1rem; }
+.sheet { background: white; box-shadow: 0 1px 0 var(--rule), 3px 4px 0 #d5e0f0; }
+.index { display: block; }
+.index h1 { font-size: 2rem; margin-bottom: 2rem; }
+.pals { display: grid; gap: 2.5rem; padding: 0; list-style: none; }
+.pals img { max-height: 8rem; max-width: min(24rem, 100%); width: auto; }
+footer { margin-top: 4rem; }
+@media (max-width: 52rem) {
+  :root { --gutter: 3.6rem; }
+  body { padding: 1.25rem 1rem 3rem; }
+  main { grid-template-columns: minmax(0, 1fr); }
+  .place, .map { width: 100%; }
+  article div, .diary h2 { padding-left: .9rem; padding-right: .9rem; }
+  .diary h2 { padding-left: calc(var(--gutter) + .9rem); }
+  article h3 { padding-right: .5rem; font-size: .9rem; }
+}
+"""

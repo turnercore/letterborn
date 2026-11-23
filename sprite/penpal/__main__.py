@@ -1,0 +1,243 @@
+"""python -m penpal <command>. Prints one JSON object; on failure {"error": ...} and exit code 1. See sprite/README.md."""
+
+import argparse
+import json
+import os
+import subprocess
+import sys
+
+from . import awake, birth, letters, models, pages, pal as pals, run, store, world
+
+
+def detach(*arguments, pass_fds=()):
+    """Run the rest of the work in a process that outlives this one."""
+    log = store.data() / "cache" / "background.log"
+    with open(log, "a") as out:
+        subprocess.Popen(
+            [sys.executable, "-m", "penpal", *arguments], stdin=subprocess.DEVNULL, stdout=out, stderr=out,
+            start_new_session=True, pass_fds=pass_fds,
+        )
+
+
+def setup(args):
+    from .hand.weights import WEIGHTS, build
+
+    store.make_tree()
+    if not WEIGHTS.exists():
+        build()
+    world.fetch_towns()
+    pages.build()
+    return {"ok": True, "data": str(store.data())}
+
+
+def start_run(args):
+    try:
+        lock = run.guard(args.force)
+    except run.Skip as reason:
+        return {"started": False, "reason": str(reason)}
+    run_id = store.new_id()
+    if args.wait:
+        with awake.awake(f"penpal-{run_id}"):
+            return {"started": True, "run": run_id, "result": run.run(run_id)}
+    # The child inherits the lock, so nothing can start in between.
+    detach("_run", run_id, str(lock.fileno()), pass_fds=(lock.fileno(),))
+    return {"started": True, "run": run_id}
+
+
+def _run(args):
+    os.set_inheritable(args.lock, False)
+    with awake.awake(f"penpal-{args.id}"):
+        run.run(args.id)
+    return {"run": args.id}
+
+
+def _place(args):
+    if args.random:
+        return world.random_town()
+    if args.place is not None:
+        return world.town(args.place)
+    if args.lat is None or args.lon is None:
+        raise ValueError("say where: --random, --place ID, or --lat and --lon")
+    name = args.name and " ".join(args.name.split())
+    if name is not None and not (0 < len(name) <= 80 and name.isprintable()):
+        raise ValueError("--name is not a place name")
+    return world.place_at(args.lat, args.lon, name)
+
+
+def place(args):
+    if args.search is not None:
+        return {"places": world.search(args.search)}
+    found = _place(args)
+    found["local_time"] = world.local_now(found).isoformat(timespec="minutes")
+    try:
+        found["weather"] = world.weather_words(world.weather(found))
+    except Exception:
+        found["weather"] = None
+    return found
+
+
+def pal_create(args):
+    birth.check_room()
+    found = _place(args)
+    birth_id = store.new_id()
+    if args.wait:
+        with awake.awake(f"penpal-{birth_id}"):
+            return birth.birth(birth_id, found)
+    detach("_birth", birth_id, json.dumps(found))
+    return {"birth": birth_id, "place": found}
+
+
+def _birth(args):
+    with awake.awake(f"penpal-{args.id}"):
+        return birth.birth(args.id, json.loads(args.place))
+
+
+def pal_pause(args):
+    pals.named(args.slug).set_paused(not args.off)
+    return {"pal": args.slug, "paused": not args.off}
+
+
+def pal_archive(args):
+    try:
+        kept = pals.archive(args.slug)
+    except store.Locked:
+        raise ValueError(f"{args.slug} is in the middle of a run; try again when it is done") from None
+    pages.build()
+    return {"pal": args.slug, "kept": str(kept)}
+
+
+def unsorted_assign(args):
+    try:
+        letters.assign(args.id, args.slug)
+    except store.Locked:
+        raise ValueError(f"{args.slug} is in the middle of a run; try again when it is done") from None
+    return {"unsorted": args.id, "pal": args.slug}
+
+
+def _births():
+    found = []
+    for path in sorted((store.data() / "births").glob("*.json"))[-10:]:
+        record = store.read_json(path)
+        alive = store.is_locked(store.data() / "penpals" / f".birth-{path.stem}" / ".lock")
+        if not record["finished"] and not alive and not record.get("pal"):
+            record["error"] = "it stopped half way"
+        found.append({"birth": path.stem} | {
+            key: record.get(key) for key in ("started", "finished", "place", "country", "step", "name", "pal", "error")
+        })
+    return found
+
+
+def status(args):
+    living, unsent = [], []
+    for one in pals.pals():
+        entries = one.ledger()["letters"]
+        states = [entry["state"] for entry in entries.values() if entry["kind"] != "intro"]
+        living.append({
+            "pal": one.slug, "name": one.setup["name"], "place": one.place, "paused": one.setup["paused"],
+            "born": one.setup["born"], "days_lived": one.days_lived(), "page": f"/{one.slug}/",
+            "letters": {state: states.count(state) for state in ("received", "transcribed", "answered", "sent")},
+            "problems": [
+                {"letter": number, "error": entry["error"]} for number, entry in sorted(entries.items()) if "error" in entry
+            ],
+        })
+        for number, entry in letters.unsent(one):
+            reply = entry["reply"]
+            unsent.append({
+                "pal": one.slug, "letter": number, "channel": reply["payload"]["channel"], "status": reply["status"],
+                "reason": reply.get("reason"),
+            })
+    pile = []
+    for folder in letters.unsorted():
+        item = store.read_json(folder / "item.json")
+        pile.append({
+            "id": folder.name, "received": item["received"], "state": item["state"], "text": item["text"],
+            "files": [str(path) for path in letters._scans(folder)],
+        })
+    records = sorted((store.data() / "runs").glob("*.json"))
+    return {
+        "pals": living, "running": store.is_locked(run.lock_path()),
+        "last_run": store.read_json(records[-1]) if records else None, "births": _births(),
+        "held_paper": [reply for reply in unsent if reply["channel"] == "paper"],
+        "unsent_email": [reply for reply in unsent if reply["channel"] == "email"], "unsorted": pile,
+    }
+
+
+def settings_get(args):
+    return store.masked_settings()
+
+
+def settings_set(args):
+    store.change_settings(json.load(sys.stdin))
+    return store.masked_settings()
+
+
+def provider_test(args):
+    models.test()
+    return {"ok": True, "provider": store.setting("provider.name")}
+
+
+def parse():
+    parser = argparse.ArgumentParser(prog="python -m penpal")
+    commands = parser.add_subparsers(dest="command", required=True, metavar="command")
+
+    def command(words, do, help=None):
+        name, _, sub = words.partition(" ")
+        if sub:
+            group = groups.setdefault(name, None) or commands.add_parser(name).add_subparsers(required=True)
+            groups[name] = group
+            made = group.add_parser(sub, help=help)
+        else:
+            made = commands.add_parser(name, **({"help": help} if help else {}))
+        made.set_defaults(do=do)
+        return made
+
+    groups = {}
+    command("setup", setup, "fetch the handwriting model and the towns, and create /data")
+    made = command("run", start_run, "start the daily run and return at once")
+    made.add_argument("--force", action="store_true", help="even if a run finished under 12 hours ago")
+    made.add_argument("--wait", action="store_true", help="run in the foreground")
+    command("status", status)
+    for words, do in (("place", place), ("pal create", pal_create)):
+        made = command(words, do)
+        made.add_argument("--random", action="store_true")
+        made.add_argument("--place", type=int, metavar="GEONAMES_ID")
+        made.add_argument("--lat", type=float)
+        made.add_argument("--lon", type=float)
+        made.add_argument("--name")
+        if do is place:
+            made.add_argument("--search")
+        else:
+            made.add_argument("--wait", action="store_true", help="stay until the pen pal is born")
+    made = command("pal pause", pal_pause)
+    made.add_argument("slug")
+    made.add_argument("--off", action="store_true", help="carry on")
+    command("pal archive", pal_archive).add_argument("slug")
+    made = command("unsorted assign", unsorted_assign)
+    made.add_argument("id")
+    made.add_argument("slug")
+    command("settings get", settings_get)
+    command("settings set", settings_set, 'merge {"section": {"key": value}} from standard input')
+    command("provider test", provider_test)
+    made = command("_run", _run)
+    made.add_argument("id")
+    made.add_argument("lock", type=int)
+    made = command("_birth", _birth)
+    made.add_argument("id")
+    made.add_argument("place")
+    return parser.parse_args()
+
+
+def main():
+    args = parse()
+    try:
+        if args.do is not setup:
+            store.make_tree()
+        result = args.do(args)
+    except Exception as error:
+        print(json.dumps({"error": store.scrub(f"{type(error).__name__}: {error}")}))
+        sys.exit(1)
+    print(json.dumps(result, ensure_ascii=False))
+
+
+if __name__ == "__main__":
+    main()
