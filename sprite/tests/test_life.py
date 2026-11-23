@@ -151,7 +151,7 @@ def test_paper_is_routed_held_at_the_cap_and_assigned_by_hand(data, margriet, an
         "owner": {"postal_address": ["Sam Smit", street, "1234 AB Amsterdam"]}, "paper": {"enabled": True, "monthly_cap": 1},
     })
     def route(prompt):
-        return "margriet" if "Which person is this letter written to" in prompt else None
+        return "margriet" if "Which of PEOPLE" in prompt else None
 
     answers["judge"] = route
     scan(data / "inbox/one.pdf")
@@ -159,7 +159,7 @@ def test_paper_is_routed_held_at_the_cap_and_assigned_by_hand(data, margriet, an
     payload = letter(margriet)["reply"]["payload"]
     assert letter(margriet)["state"] == "sent" and payload["channel"] == "paper" and payload["to"] is None
 
-    answers["judge"] = lambda prompt: "none" if "Which person" in prompt else None
+    answers["judge"] = lambda prompt: "none" if "Which of PEOPLE" in prompt else None
     scan(data / "inbox/two.pdf")
     live()
     (pile,) = letters.unsorted()
@@ -176,6 +176,42 @@ def test_paper_is_routed_held_at_the_cap_and_assigned_by_hand(data, margriet, an
     for path in data.rglob("*"):
         if path.is_file() and path.suffix != ".pdf" and "config" not in path.parts:
             assert street.encode() not in path.read_bytes(), path
+
+
+def test_a_letter_is_placed_by_its_content_or_left_in_the_pile(data, margriet, answers):
+    fenna = pals.named(birth.birth(store.new_id(), PLACE)["pal"])
+    (fenna.dir / "letters/0000-out.md").write_text("I keep bees on the dike.\n")
+    asked = []
+
+    def judged(prompt):
+        if "Which of PEOPLE" not in prompt:
+            return None
+        asked.append(prompt)
+        return "fenna" if "LETTER:\n\nDid your bees" in prompt else "none"
+
+    answers["judge"] = judged
+    drop(data, "a.txt", "Did your bees make it through the winter? Sam")
+    drop(data, "b.txt", "Thank you, it rained here too. Sam")
+    drop(data, "margriet/c.txt", "It rained. Sam")  # in their thread
+    live()
+    assert len(asked) == 2
+    for text in ("I keep bees on the dike.", "I mend sails", "Leeuwarden", "fenna | margriet | none"):
+        assert text in asked[0]
+    assert "bees" in fenna.read("letters/0001-in.md") and letter(fenna)["state"] == "sent"
+    assert margriet.read("letters/0001-in.md") == "It rained. Sam\n" and "0002" not in margriet.ledger()["letters"]
+    (pile,) = letters.unsorted()
+    assert store.read_json(pile / "item.json")["text"].startswith("Thank you") and len(asked) == 2
+    live()
+    assert len(asked) == 2
+    assert letter(fenna)["reply"]["payload"]["subject"] == "Fenna: a letter from Leeuwarden"
+
+
+def test_a_letter_nobody_can_place_stops_costing_after_three_runs(data, margriet):
+    (data / "inbox/x.jpg").write_text("not a picture")
+    for tries in (1, 2, 3, 3):
+        live()
+        (pile,) = letters.unsorted()
+        assert store.read_json(pile / "item.json")["tries"] == tries
 
 
 def test_photos_are_read_by_the_model(data, margriet, monkeypatch):
@@ -207,14 +243,14 @@ def test_two_letters_a_run_oldest_first_and_a_bad_one_does_not_block(data, margr
 
 def test_one_pen_pals_failure_does_not_stop_the_other(data, margriet):
     other = pals.named(birth.birth(store.new_id(), PLACE)["pal"])
-    assert other.slug == "margriet-leeuwarden"
+    assert other.slug == "fenna"
     (margriet.dir / "ledger.json").write_text("broken")
-    drop(data, "margriet-leeuwarden/hello.txt")
+    drop(data, "fenna/hello.txt")
     record = live()
-    assert record["pals"]["margriet"] != "ok" and record["pals"]["margriet-leeuwarden"] == "ok"
+    assert record["pals"]["margriet"] != "ok" and record["pals"]["fenna"] == "ok"
     assert letter(other)["state"] == "sent"
     assert (data / "public/margriet/index.html").exists()
-    assert "laughed out loud" in (data / "public/margriet-leeuwarden/index.html").read_text()
+    assert "laughed out loud" in (data / "public/fenna/index.html").read_text()
 
 
 def test_a_paused_pen_pal_only_collects_post(data, margriet):

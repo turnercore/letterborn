@@ -42,6 +42,11 @@ def named(slug):
     raise ValueError(f"there is no pen pal called {slug!r}")
 
 
+def names():
+    """Everyone's first name, archived and being born included: letters find them by it."""
+    return {store.read_json(p)["name"] for where in ("penpals", "archive") for p in (store.data() / where).glob("*/setup.json")}
+
+
 def archive(slug):
     found = named(slug)
     with store.locked(found.lock_path, wait=5):

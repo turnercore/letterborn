@@ -40,10 +40,10 @@ def run(run_id):
     log.record["pals"] = {}
     living = pals.pals()
 
-    with log.step("fetch paper"):
-        letters.fetch_unaddressed()
+    with log.step("fetch post"):
+        letters.fetch()
     for folder in letters.unsorted():
-        with log.step("route paper"):
+        with log.step("route post"):
             letters.route(folder, living)
     for one in living:
         with log.step(f"pen pal {one.slug}"):
@@ -58,8 +58,6 @@ def run(run_id):
 def live(pal, run_id):
     log = Log(pal.dir / "log" / f"{run_id}.json", run_id)
     try:
-        with log.step("fetch email"):
-            letters.fetch(pal)
         if not pal.setup["paused"]:
             _day(pal, run_id, log)
     except Exception as error:

@@ -5,6 +5,7 @@ ready -> sending -> sent, or to "failed" or "held" until a later run can send it
 is called, so a run that finds one asks the provider what happened instead of sending again.
 """
 
+import json
 import shutil
 from pathlib import Path
 
@@ -30,9 +31,14 @@ def _has(pal, source):
 
 
 def _seen(source):
-    return any(_has(one, source) for one in pals.pals()) or any(
-        store.read_json(p)["source"] == source for p in (store.data() / "unsorted").glob("*/item.json")
-    )
+    for one in pals.pals():
+        try:
+            seen = _has(one, source)
+        except ValueError:  # one unreadable ledger must not stop everyone's post, nor bring old letters back
+            seen = json.dumps(source) in (one.dir / "ledger.json").read_text("utf-8", "replace")
+        if seen:
+            return True
+    return any(store.read_json(p)["source"] == source for p in (store.data() / "unsorted").glob("*/item.json"))
 
 
 def receive(pal, source, kind, files, text=None):
@@ -50,22 +56,16 @@ def receive(pal, source, kind, files, text=None):
     })
 
 
-def fetch(pal):
-    for item in post.fetch(pal.slug):
-        if not _has(pal, item.source):
-            receive(pal, item.source, item.kind, item.files)
-        item.done()
-
-
-def fetch_unaddressed():
-    """Paper that came to the owner's scanbox. It all starts in the unsorted pile."""
+def fetch():
+    """All the post. It starts in the unsorted pile."""
     for item in post.fetch():
         if not _seen(item.source):
             folder = store.data() / "unsorted" / store.new_id()
             for i, file in enumerate(item.files, 1):
                 store.write(folder / f"{i}{file.suffix.lower()}", file.read_bytes())
             store.write_json(folder / "item.json", {
-                "source": item.source, "kind": item.kind, "received": store.stamp(), "state": "received", "text": None,
+                "source": item.source, "kind": item.kind, "subject": item.subject, "answers": list(item.answers),
+                "received": store.stamp(), "state": "received", "text": None,
             })
         item.done()
 
@@ -78,25 +78,68 @@ def _scans(folder):
     return sorted((p for p in folder.iterdir() if p.name != "item.json" and p.name[0] != "."), key=lambda p: int(p.stem))
 
 
+def _thread(ids, living):
+    """The pen pal who sent one of these, if any."""
+    for one in living:
+        try:
+            entries = one.ledger()["letters"].values()
+        except ValueError:
+            continue
+        if any(entry.get("reply", {}).get("provider_id") in ids for entry in entries):
+            return one
+
+
+def _about(pal):
+    letters = [pal.read(f"letters/{n}-{way}.md") for n in sorted(pal.ledger()["letters"], reverse=True) for way in ("in", "out")]
+    work = pal.setup.get("work")
+    return (
+        f"{pal.slug}: {pal.setup['name']}, who lives in {pal.place['name']}, {pal.place['country']}"
+        f"{f', and works {work}' if work else ''}. The last letters to and from {pal.setup['name']}:\n"
+        + "\n---\n".join(text[:1500] for text in list(filter(None, letters))[:4])
+    )
+
+
+def _whose(item, living):
+    about = []
+    for one in living:
+        try:
+            about.append(_about(one))
+        except ValueError:  # their ledger cannot be read
+            pass
+    chosen = judge.decide(
+        "Which of PEOPLE was LETTER written to? Go by who it greets or names, and by what it answers, asks about or "
+        "carries on from in their letters. A letter given to the wrong person is worse than one set aside, so unless you are "
+        "sure the answer is none: if more than one could fit, if only a vague likeness points to one, or if it greets "
+        "somebody else.",
+        f"LETTER:\n{item['subject'] or ''}\n{item['text']}\n\nPEOPLE:\n" + "\n\n".join(about),
+        [one.slug for one in living] + ["none"],
+    )
+    return None if chosen == "none" else pals.named(chosen)
+
+
 def route(folder, living):
-    """Give one unsorted letter to the pen pal it greets, or leave it for the owner to assign."""
+    """Give one unsorted letter to the pen pal it is for, or leave it for the owner to assign."""
     item = store.read_json(folder / "item.json")
     if item["state"] != "received":
         return
-    if item["text"] is None:
-        item["text"] = transcribe_files(_scans(folder))
+    whose = _thread(item["answers"], living)
+    try:
+        if not whose:
+            if item["text"] is None:
+                item["text"] = transcribe_files(_scans(folder))
+                store.write_json(folder / "item.json", item)
+            whose = _whose(item, living)
+    except Exception:
+        item["tries"] = item.get("tries", 0) + 1
+        if item["tries"] >= 3:
+            item["state"] = "unsorted"
         store.write_json(folder / "item.json", item)
-    choices = [one.slug for one in living] + ["none"]
-    people = ", ".join(f"{one.slug} is {one.setup['name']}, who lives in {one.place['name']}" for one in living)
-    chosen = judge.decide(
-        f"Which person is this letter written to, going by its greeting? {people or 'Nobody is known'}. "
-        "If the greeting names none of them, the answer is none.", item["text"], choices,
-    )
-    if chosen == "none":
+        raise
+    if whose:
+        _give(folder, whose)
+    else:
         item["state"] = "unsorted"
         store.write_json(folder / "item.json", item)
-    else:
-        _give(folder, pals.named(chosen))
 
 
 def assign(unsorted_id, slug):
@@ -235,7 +278,8 @@ def write(pal, number, entry, task, prompt, *, date, sources, owner_words, bias)
         "payload": {
             "key": f"{pal.slug}-{number}-{pal.setup['id'][:8]}", "channel": "paper" if paper else "email",
             # The postal address is only ever on the PDF, never in a pen pal's text files.
-            "to": None if paper else store.setting("owner.email"), "subject": f"A letter from {pal.setup['name']}",
+            "to": None if paper else store.setting("owner.email"), "subject": f"{pal.setup['name']}: a letter from {pal.place['name']}",
+            "in_reply_to": None if paper else entry.get("source"),
             "text": f"letters/{number}-out.md", "pdf": relative(letter.pdf), "pages": [relative(p) for p in letter.pages],
         },
     }

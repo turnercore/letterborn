@@ -39,7 +39,7 @@ births      the last 10: {birth, started, finished, place, country, step, name, 
             Born once finished is set and error is null; pal is then the slug. Absent for a moment after pal create.
 held_paper  [{pal, letter, channel, status, reason}]; status is held, failed, ready or sending (result not known yet)
 unsent_email  the same for email
-unsorted    [{id, received, state, text, files}]; state is received (not read yet) or unsorted
+unsorted    [{id, received, state, text, files}]; state is received (to be routed by the next run) or unsorted; text is null if it could not be read
 ```
 
 Letters as images: `/data/penpals/<slug>/letters/NNNN-in-*` are the scans and photos, `NNNN-out/page-*.png` the replies. `0000` is the intro letter.
@@ -63,13 +63,15 @@ Each outside service goes behind one small module. The fallback is what is there
 
 | Module | Functions | Fallback |
 |---|---|---|
-| `post.py` | `fetch(slug)`, `fetch()`, `send`, `find`, `delivery` | `/data/inbox` and `/data/outbox` |
+| `post.py` | `fetch`, `send`, `find`, `delivery` | `/data/inbox` and `/data/outbox` |
 | `search.py` | `news`, `lookup` | No search |
 | `judge.py` | `decide` | The main model |
 | `memory.py` | `search`, `store` | Their own files |
 | `shoebox.py` | `keep` | None |
 
-With the fallback post, drop a text file, a photo, or a folder of photos into `/data/inbox/<slug>/`, and an unaddressed scan PDF into `/data/inbox/`. A PDF counts as paper, anything else as email. Copy a file in under a name starting with a dot, then rename it, so a run never takes half a letter. Replies land in `/data/outbox/<key>/`.
+With the fallback post, drop a text file, a photo, a scan PDF, or a folder of photos into `/data/inbox/`, or into `/data/inbox/<slug>/` to stand in for a mail in that pen pal's thread. A PDF counts as paper, anything else as email. Copy a file in under a name starting with a dot, then rename it, so a run never takes half a letter. Replies land in `/data/outbox/<key>/`.
+
+`post.fetch` returns new post for everyone, from the owner only. The run decides who each item is for: the pen pal who sent one of `answers` (the ids `post.send` returned), else whoever the judge is sure of, else the unsorted pile.
 
 `post.send` gets a payload that was saved first, with an idempotency key. It must raise `SendFailed` only when nothing was sent; after any other error the next run calls `post.find` before anything is sent again.
 

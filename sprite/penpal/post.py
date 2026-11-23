@@ -21,27 +21,39 @@ class Item(NamedTuple):
     kind: str  # "email" or "paper"
     files: list[Path]  # text, photos or PDFs
     done: Callable[[], None]  # tell the provider we have our own copy
+    subject: str | None = None
+    answers: tuple[str, ...] = ()  # ids that send() returned for earlier letters in the same email thread
 
 
-def fetch(slug=None):
-    """New post for one pen pal, or with no slug the paper that has not been routed to anyone yet.
+def fetch():
+    """New post from the owner, for whichever pen pal.
 
-    Drop a file in, or a folder of files for a letter of several. A PDF is a paper scan; anything else came by email.
+    Drop a file in, or a folder of files for a letter of several. A PDF is a paper scan; anything else came by email,
+    and one in a folder named after a pen pal is in their thread.
     """
-    folder = store.data() / "inbox" / (slug or "")
+    folder = store.data() / "inbox"
     items = []
-    for entry in sorted(folder.iterdir()) if folder.is_dir() else []:
-        if entry.name.startswith(".") or (slug is None and entry.suffix.lower() != ".pdf"):
-            continue
-        if entry.is_symlink():
-            raise ValueError(f"{entry.name} in the inbox is a link, not a letter")
-        files = sorted(f for f in entry.iterdir() if f.is_file() and f.name[0] != ".") if entry.is_dir() else [entry]
-        if not files:
-            continue
-        kind = "paper" if any(f.suffix.lower() == ".pdf" for f in files) else "email"
-        source = f"inbox:{entry.name}:{entry.stat().st_mtime_ns}"
-        items.append(Item(source, kind, files, (lambda e=entry: shutil.rmtree(e) if e.is_dir() else e.unlink())))
+    for entry in sorted(folder.iterdir()):
+        if entry.is_dir() and not entry.is_symlink() and (store.data() / "penpals" / entry.name).is_dir():
+            thread = tuple(f"outbox:{p.name}" for p in (store.data() / "outbox").glob(f"{entry.name}-????-*"))
+            items += [item for one in sorted(entry.iterdir()) for item in _item(one, thread)]
+        else:
+            items += _item(entry)
     return items
+
+
+def _item(entry, thread=()):
+    if entry.name.startswith("."):
+        return []
+    if entry.is_symlink():
+        raise ValueError(f"{entry.name} in the inbox is a link, not a letter")
+    files = sorted(f for f in entry.iterdir() if f.is_file() and f.name[0] != ".") if entry.is_dir() else [entry]
+    if not files:
+        return []
+    kind = "paper" if any(f.suffix.lower() == ".pdf" for f in files) else "email"
+    source = f"inbox:{entry.name}:{entry.stat().st_mtime_ns}"
+    done = lambda: shutil.rmtree(entry) if entry.is_dir() else entry.unlink()
+    return [Item(source, kind, files, done, answers=thread)]
 
 
 def _out(payload):
@@ -51,7 +63,8 @@ def _out(payload):
 def send(payload, folder):
     """Send a reply and return the provider's id for it.
 
-    payload: key (idempotency), channel ("email" or "paper"), to, subject, and text, pdf and pages as paths in `folder`.
+    payload: key (idempotency), channel ("email" or "paper"), to, subject, in_reply_to (the source of the letter it
+    answers, or None), and text, pdf and pages as paths in `folder`.
     """
     partial = _out(payload).with_name(f".{payload['key']}.partial")
     shutil.rmtree(partial, ignore_errors=True)

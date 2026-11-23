@@ -76,19 +76,14 @@ def make_soul(place, seeds):
         place=place["name"], country=place["country"], lat=place["lat"], lon=place["lon"], people=place["population"],
         seeds="\n".join(f"- {k}: {', '.join(v) if isinstance(v, list) else v}" for k, v in seeds.items() if k != "neatness"),
     )
+    taken = pals.names()
+    if taken:
+        prompt += f"\n\nThe name must not be any of: {', '.join(sorted(taken))}."
     for _ in range(3):
         made = models.think_json("soul", prompt, ["name", "soul", "looks"])
-        if name_fits(str(made["name"])) and len(str(made["soul"])) > 100:
+        if name_fits(str(made["name"])) and made["name"] not in taken and len(str(made["soul"])) > 100:
             return made
     raise models.ModelError("soul: no usable name came back")
-
-
-def _slug(name, place):
-    taken = {p.name for p in (store.data() / "penpals").iterdir()}
-    town = re.sub(r"[^a-z0-9]+", "-", normalise(place["name"]).lower()).strip("-")[:20]
-    for slug in (name.lower(), f"{name.lower()}-{town or 'two'}", f"{name.lower()}-{uuid.uuid4().hex[:4]}"):
-        if slug not in taken:
-            return slug
 
 
 def signature(name, setup):
@@ -136,7 +131,7 @@ def birth(birth_id, place):
             "id": uuid.uuid4().hex, "name": soul["name"], "place": place,
             "born": world.local_now(place).date().isoformat(), "paused": False,
             "hand": {"style": random.choice(hand.RELIABLE_STYLES), "bias": seeds["neatness"]},
-            "inbox": None, "caps": {"replies_per_run": 2},
+            "work": seeds["work"], "caps": {"replies_per_run": 2},
         }
         log.record["name"] = soul["name"]
         store.write(folder / "SOUL.md", soul["soul"].strip() + "\n")
@@ -186,7 +181,9 @@ def birth(birth_id, place):
 
         with store.locked(store.data() / "locks" / "births", wait=60):
             check_room()
-            slug = _slug(soul["name"], place)
+            slug = soul["name"].lower()
+            if (root / slug).exists() or any((store.data() / "archive").glob(f"{slug}-*")):
+                raise Full(f"someone called {soul['name']} was born a moment ago")
             entry["reply"]["payload"]["key"] = f"{slug}-0000-{setup['id'][:8]}"
             pal.save_letter("0000", entry)
             folder.rename(root / slug)

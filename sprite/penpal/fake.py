@@ -26,4 +26,6 @@ def answer(task, prompt):
     if task == "judge":
         choices = prompt.rsplit("Answer with exactly one of: ", 1)[1].split(" | ")
         return "no" if "no" in choices else "none" if "none" in choices else choices[0]
+    if task == "soul":  # no two share a name
+        return ANSWERS[task].replace("Margriet", next(n for n in ("Margriet", "Fenna", "Sjoerd", "Wiebe") if n not in prompt))
     return ANSWERS[task.removesuffix("-again").removesuffix("-shorter")]
