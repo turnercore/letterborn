@@ -315,7 +315,6 @@ Each of these changes the build if it fails.
 
 - Hand over, through the private prompt: a Fly token and a Sprites token; keys for AgentMail, Exa, TypeSafeAI, Pinecone and OpenRouter; a Box sign-in if the shoebox gets built; the Dropscan scanbox number and token; Pingen credentials.
 - Set Dropscan's workflow to "open, scan, destroy".
-- Give the contact address the waitlist page shows for deletion requests.
 - **Post a handwritten test letter to the scanbox on Tue 24 Nov**, opening "Dear friend". It lands in the unsorted pile and is assigned once a pen pal exists.
 - Sign in to Claude and ChatGPT when the wizard is ready to test.
 - Film the real-life scenes and talking heads, record the voiceover, and approve the cut.
@@ -372,7 +371,7 @@ All decided by Turner on 23 Nov 2026 unless marked.
 | 25 | Sends are recorded before and after, and reconciled with the provider instead of retried blind. A failed paper reply waits for paper (boss, after review) |
 | 26 | The confirmation code travels in the email, never in the public intro letter. Incoming email must pass sender checks (boss, after review) |
 | 27 | Paper replies have a monthly cap, default 8. (boss) |
-| 28 | Waitlist addresses: held by Elephant Hand, deleted after 12 months or at launch, or on request (boss default) |
+| 28 | Waitlist addresses: held by Elephant Hand, deleted after 12 months or at launch, or on request (boss default). A `/remove` page deletes an address at once; hello@elephanthand.com is the fallback (Turner) |
 | 29 | From Neon's read of the spec: the wizard asks for the owner's email (step 5); post is handled in batches; paper post is "bring your own accounts"; the tech stack is open (Turner) |
 | 30 | One real test letter goes through Pingen on Tue 24 Nov, before any reply exists, to prove the account prints and to have a paper letter to film (Turner) |
 | 31 | All pen pals share one AgentMail inbox: the subject line carries the pen pal's name and each signs their own letters. Replaces one inbox each (Turner) |
