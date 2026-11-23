@@ -16,7 +16,7 @@ from . import call
 
 API = "https://api.pingen.com"
 TOKENS = "https://identity.pingen.com/auth/access-tokens"
-MAX_PAGES = 2  # one sheet, both sides
+MAX_PAGES = 4  # the most `letters.max_pages` allows
 
 # The documentation does not list the statuses. These are the ones in Pingen's own app and in
 # https://github.com/JensVosch/PingenApiNet; one missing here is reported as "unknown", by name.

@@ -235,7 +235,7 @@ def make_pdf(path, pages):
 
 @pytest.fixture
 def pdf(tmp_path):
-    return make_pdf(tmp_path / "letter.pdf", 2)
+    return make_pdf(tmp_path / "letter.pdf", 4)
 
 
 ME = ("id", "secret")
@@ -308,8 +308,8 @@ def test_certainly_not_sent(post, pdf, where, what):
 def test_what_is_refused_before_anything_is_created(post, pdf, tmp_path):
     with pytest.raises(pingen.NotSent):
         pingen.send(*ME, tmp_path / "missing.pdf", "letter-key")
-    with pytest.raises(pingen.NotSent, match="3 pages"):
-        pingen.send(*ME, make_pdf(tmp_path / "long.pdf", 3), "letter-key")
+    with pytest.raises(pingen.NotSent, match="5 pages"):
+        pingen.send(*ME, make_pdf(tmp_path / "long.pdf", 5), "letter-key")
     (tmp_path / "broken.pdf").write_bytes(b"%PDF- half of")
     with pytest.raises(pingen.NotSent):
         pingen.send(*ME, tmp_path / "broken.pdf", "letter-key")
