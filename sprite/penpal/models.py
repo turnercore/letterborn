@@ -213,7 +213,7 @@ def _picture(image):
         picture = Image.open(io.BytesIO(image)).convert("RGB")
     except (ValueError, OSError, Image.DecompressionBombError) as error:
         raise ModelError(f"portrait: {error!r}") from None
-    picture.thumbnail((640, 640))
+    picture.thumbnail((800, 800))
     return png(picture)
 
 

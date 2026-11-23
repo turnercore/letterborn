@@ -6,6 +6,8 @@ ledger. Nothing else is opened.
 """
 
 import io
+import json
+import re
 from datetime import date, datetime
 from html import escape
 from zoneinfo import ZoneInfo
@@ -31,6 +33,9 @@ def build():
                 failed = error
                 stuck.append(pal.slug)
         files["index.html"] = _index(living).encode()
+        cards = [content for name, content in files.items() if name.endswith("/card.json")]
+        if cards:
+            files["card.json"] = max(cards, key=lambda card: json.loads(card)["date"])
         for name, content in files.items():
             store.write(root / name, content)
         for path in sorted(root.rglob("*"), reverse=True):
@@ -75,6 +80,16 @@ def _clock(place):
     return f'<time data-zone="{escape(place["timezone"])}">{now:%H:%M}</time>'
 
 
+def _card(pal):
+    """One sentence from their latest published entry, for the public site. None if there is none yet."""
+    for day in reversed(pal.diary_dates()):
+        for block in reversed(pal.diary(day, published_only=True)):
+            said = [s for s in re.split(r"(?<=[.?!])\s+", " ".join(block.split())) if '"' not in s]
+            if said:
+                line = next((s for s in said if 30 <= len(s) <= 200), said[0][:200])
+                return {"name": pal.setup["name"], "town": pal.place["name"], "date": day, "line": line}
+
+
 def _pen_pal(pal):
     name, place, slug = pal.setup["name"], pal.place, pal.slug
     where = f"{place['name']}, {place['country']}"
@@ -87,8 +102,11 @@ def _pen_pal(pal):
         files[f"{slug}/{target}"], (w, h) = _webp(path, width)
         return f'<img class="{kind}" src="/{slug}/{target}" width="{w}" height="{h}" alt="{escape(alt)}">'
 
+    card = _card(pal)
+    if card:
+        files[f"{slug}/card.json"] = json.dumps(card).encode()
     portrait = picture("portrait.png", "portrait.webp", 640, f"Portrait of {name}", "portrait")
-    signature = picture("signature.png", "signature.webp", 900, name, "signature")
+    signature = picture("signature.png", "signature.webp", 900, name, "signature signed" if portrait else "signature")
     town = picture("map.png", "map.webp", 480, f"Map of {place['name']}", "map")
     weather = store.read_json(pal.dir / "weather.json")
     sky = ""
@@ -131,7 +149,7 @@ def _pen_pal(pal):
     files[f"{slug}/index.html"] = _page(
         f"{name}, {where}",
         f"""<header>
-<div class="who"><h1>{signature}</h1>{portrait}</div>
+<div class="who">{portrait}<h1>{signature}</h1></div>
 <div class="place">{town}<p class="where">{escape(where)}</p><p>{_clock(place)} there now</p>{sky}
 {'<p class="credit">Map © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors</p>' if town else ''}</div>
 </header>
@@ -164,7 +182,10 @@ img { max-width: 100%; height: auto; display: block; }
 header { display: flex; flex-wrap: wrap; gap: 2rem 3rem; justify-content: space-between; align-items: center; margin-bottom: 3rem; }
 .who { display: flex; flex-wrap: wrap; align-items: center; gap: 2rem; flex: 1 1 22rem; }
 .signature { width: min(26rem, 100%); max-height: 13rem; object-fit: contain; object-position: left; }
-.portrait { width: 11rem; border: .5rem solid var(--sheet); rotate: -1.5deg; }
+.signed { width: 15rem; margin: -5.5rem 0 0 7rem; /* ink runs off the picture; the halo keeps it readable on a dark one */
+  filter: drop-shadow(0 0 1px var(--sheet)) drop-shadow(0 0 2px var(--sheet)) drop-shadow(0 0 5px var(--sheet)); }
+.who:has(.signed) { display: block; }
+.portrait { width: 15rem; border: .5rem solid var(--sheet); rotate: -1.5deg; }
 .place { width: 17rem; font-size: 1rem; line-height: 1.5; }
 .map { border: .4rem solid var(--sheet); margin-bottom: .75rem; }
 .where { font-size: 1.25rem; line-height: 1.3; }

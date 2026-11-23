@@ -35,7 +35,7 @@ def test_only_the_diary_may_quote(data, margriet, answers):
     assert b"Sam wrote: my cat Pickle." in public and b"<script>alert" not in public
     assert b"mark-" not in public.lower()
     folder = data / "public/margriet"
-    assert {p.name for p in folder.iterdir()} == {"index.html", "signature.webp", "first-letter-1.webp"}
+    assert {p.name for p in folder.iterdir()} == {"index.html", "card.json", "signature.webp", "first-letter-1.webp"}
     assert not any("MARK" in text for text in (p.read_text() for p in margriet.dir.glob("log/*.json")))
 
 

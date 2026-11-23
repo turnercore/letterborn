@@ -42,8 +42,15 @@ def _given(source):
     return False
 
 
+def mark_seen(source):
+    """Never fetch this item: the owner says it is dealt with."""
+    with store.locked(store.data() / "locks" / "seen", wait=10):
+        path = store.data() / "seen.json"
+        store.write_json(path, sorted({*store.read_json(path, []), source}))
+
+
 def _seen(source):
-    return _given(source) or any(store.read_json(p)["source"] == source for p in (store.data() / "unsorted").glob("*/item.json"))
+    return source in store.read_json(store.data() / "seen.json", []) or _given(source) or any(store.read_json(p)["source"] == source for p in (store.data() / "unsorted").glob("*/item.json"))
 
 
 def receive(pal, source, kind, files, text=None):

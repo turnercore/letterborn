@@ -108,7 +108,7 @@ def _birth(args):
 def pal_candidate(args):
     if args.id:
         return birth.shown(args.id)
-    candidate_id, lock = birth.new_candidate(_seen(_place(args)))
+    candidate_id, lock = birth.new_candidate(_seen(_place(args)), not args.no_portrait)
     detach("_candidate", candidate_id, str(lock.fileno()), pass_fds=(lock.fileno(),))
     return birth.shown(candidate_id)
 
@@ -133,6 +133,11 @@ def pal_archive(args):
         raise ValueError(f"{args.slug} is in the middle of a run; try again when it is done") from None
     pages.build()
     return {"pal": args.slug, "kept": str(kept)}
+
+
+def post_seen(args):
+    letters.mark_seen(args.source)
+    return {"seen": args.source}
 
 
 def unsorted_assign(args):
@@ -247,6 +252,7 @@ def parse():
             made.add_argument("--search")
         elif do is pal_candidate:
             made.add_argument("--id", help="the candidate to look at")
+            made.add_argument("--no-portrait", action="store_true", help="faster")
         else:
             made.add_argument("--candidate", help="the one to bring to life")
             made.add_argument("--wait", action="store_true", help="stay until the pen pal is born")
@@ -254,6 +260,7 @@ def parse():
     made.add_argument("slug")
     made.add_argument("--off", action="store_true", help="carry on")
     command("pal archive", pal_archive).add_argument("slug")
+    command("post seen", post_seen, "never fetch this item, for a letter already answered").add_argument("source")
     made = command("unsorted assign", unsorted_assign)
     made.add_argument("id")
     made.add_argument("slug")

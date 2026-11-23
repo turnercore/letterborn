@@ -4,6 +4,7 @@ import base64
 import random
 import re
 import shutil
+import sys
 import tempfile
 import time
 import uuid
@@ -68,6 +69,8 @@ two or three invented people around them by name, what they want, what they are 
 on paper, why they would want a pen pal
 - "work": what they do, in two to six words, like "drives the night bus"
 - "line": one sentence of up to 25 words to introduce them to a stranger, with nothing in it they would keep to themselves
+- "lines": 6 to 10 playful lines of up to 8 words for a loading screen while this person is being made, such as "Teaching the \
+goat some manners…": kind, about their work, town or habits, and nothing the "line" would not say to a stranger
 - "looks": one sentence for a portrait painter, with no name in it"""
 
 
@@ -84,11 +87,13 @@ def make_soul(place, seeds):
     if taken:
         prompt += f"\n\nThe name must not be any of: {', '.join(sorted(taken))}."
     for _ in range(3):
-        made = models.think_json("soul", prompt, ["name", "soul", "work", "line", "looks"])
+        made = models.think_json("soul", prompt, ["name", "soul", "work", "line", "lines", "looks"])
+        lines = made.pop("lines")
         made = {key: " ".join(str(value).split()) if key != "soul" else str(value) for key, value in made.items()}
         fits = name_fits(made["name"]) and made["name"] not in taken and len(made["soul"]) > 100
         if fits and 0 < len(made["work"]) <= 80 and 0 < len(made["line"]) <= 300:
-            return made
+            lines = [" ".join(line.split())[:100] for line in lines if isinstance(line, str)] if isinstance(lines, list) else []
+            return made | {"lines": lines[:10]}
     raise models.ModelError("soul: no usable name came back")
 
 
@@ -96,7 +101,7 @@ def imagine(place):
     """Somebody who could live there: the cheap first half of a birth."""
     seeds = roll()
     made = make_soul(place, seeds)
-    return {key: made[key] for key in ("name", "soul", "work", "line", "looks")} | {
+    return {key: made[key] for key in ("name", "soul", "work", "line", "lines", "looks")} | {
         "age": seeds["age"], "hand": {"style": random.choice(hand.RELIABLE_STYLES), "bias": seeds["neatness"]},
     }
 
@@ -121,7 +126,7 @@ def drop_candidates(older_than=0):
             pass  # dropped by somebody else
 
 
-def new_candidate(place):
+def new_candidate(place, paint):
     """Its id, and the lock that whoever makes it must hold."""
     check_room()
     drop_candidates(24 * 3600)
@@ -129,7 +134,7 @@ def new_candidate(place):
     folder = store.data() / "candidates" / candidate_id
     folder.mkdir()
     lock = store.lock(folder / ".lock")
-    store.write_json(folder / "candidate.json", {"candidate": candidate_id, "state": "working", "place": place})
+    store.write_json(folder / "candidate.json", {"candidate": candidate_id, "state": "working", "place": place, "paint": paint})
     return candidate_id, lock
 
 
@@ -151,21 +156,36 @@ def make_candidate(candidate_id):
     try:
         made = imagine(record["place"])
         store.write(folder / "signature.png", signature(made["name"], made))
-        record |= made | {"state": "ready"}
     except Exception as error:
         record |= {"state": "failed", "error": store.scrub(str(error))[:300]}
-    store.write_json(folder / "candidate.json", record)
-    return record
+        store.write_json(folder / "candidate.json", record)
+        return
+    record |= made
+    store.write_json(folder / "candidate.json", record)  # the text is shown while the portrait is painted
+    try:
+        portrait = paint(made, record["place"]) if record["paint"] else None
+        if portrait:
+            store.write(folder / "portrait.png", portrait)
+    except Exception as error:
+        print(store.scrub(f"portrait: {error!r}"), file=sys.stderr, flush=True)
+    store.write_json(folder / "candidate.json", record | {"state": "ready"})
 
 
 def shown(candidate_id):
     """What the owner may see of a candidate. Never their soul."""
     folder, record = candidate(candidate_id)
-    keys = {"ready": ("name", "age", "work", "line"), "failed": ("error",), "working": ()}[record["state"]]
-    seen = {key: record[key] for key in ("candidate", "state", "place", *keys)}
-    if record["state"] == "ready":
+    seen = {
+        "candidate": candidate_id, "state": record["state"], "place": record["place"], "person": None,
+        "lines": record.get("lines", []), "portrait": None, "error": record.get("error"),
+    }
+    if "name" in record:
         picture = base64.b64encode((folder / "signature.png").read_bytes()).decode()
-        seen["signature"] = f"data:image/png;base64,{picture}"
+        seen["person"] = {key: record[key] for key in ("name", "age", "work", "line")}
+        seen["person"]["signature"] = f"data:image/png;base64,{picture}"
+    if record["state"] == "ready" and (folder / "portrait.png").exists():
+        with Image.open(folder / "portrait.png") as image:
+            picture = base64.b64encode(models.jpeg(image)).decode()
+        seen["portrait"] = f"data:image/jpeg;base64,{picture}"
     return seen
 
 
@@ -178,6 +198,13 @@ behind them, no text or lettering anywhere. Generate the picture, nothing else.
 
 Who they are, for the face and not to be illustrated:
 {soul}"""
+
+
+def paint(person, place):
+    about = {key: person[key] for key in ("name", "age", "work", "looks", "soul")}
+    return models.portrait(PORTRAIT.format(
+        **about, place=place["name"], country=place["country"], people=place["population"],
+    ))
 
 
 def signature(name, setup):
@@ -261,10 +288,12 @@ def birth(birth_id, place, candidate_id=None):
                 (where / "signature.png").read_bytes() if picked else signature(soul["name"], setup),
             )
             with log.step("portrait"):
-                about = {key: soul[key] for key in ("name", "age", "work", "looks", "soul")}
-                portrait = models.portrait(PORTRAIT.format(
-                    **about, place=place["name"], country=place["country"], people=place["population"],
-                ))
+                if not picked:
+                    portrait = paint(soul, place)
+                elif (where / "portrait.png").exists():
+                    portrait = (where / "portrait.png").read_bytes()
+                else:
+                    portrait = None
                 if portrait:
                     store.write(folder / "portrait.png", portrait)
         with step("first day"):
