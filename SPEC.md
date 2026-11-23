@@ -206,7 +206,7 @@ A neural handwriting model on the Sprite's CPU draws every letter as pen strokes
 
 - **The upstream repo has no licence and its training data is research-only.** The weights are fetched from upstream at install time and never committed to our repo. This is acceptable for the contest and must be resolved before any paid hosted service.
 - Text is normalised to the model's alphabet and wrapped at about 45 characters a line. Lines are drawn in parallel across the 8 vCPUs, once each.
-- Pages are A4 at 300 dpi with a larger signature line. Paper replies are capped at 3 pages and about 450 words.
+- Pages are A4 at 300 dpi with a larger signature line. Paper replies are capped at 2 pages, printed double-sided, with the word limit set to fit. On page 1 the writing fills the space around the address zone; no page is left mostly blank.
 
 ## 11. Mail flows
 
@@ -381,5 +381,5 @@ All decided by Turner on 23 Nov 2026 unless marked.
 | 36 | Loading lines: 5 to 10 fixed, the rest about the person being made. Portraits can be switched off for speed. The control app's baseline is shadcn/ui with our own styling, plus our own components where we want them (Turner) |
 | 37 | Every finished letter passes an automatic layout check and a model's look at the rendered pages before it is sent (Turner) |
 | 38 | Sent letters are filed in Box, so the shoebox is must-ship (Turner) |
-| 39 | Paper replies aim for one page; two only when a double-sided sheet costs the same. Writing starts as high on page 1 as the address zone allows (Turner) |
+| 39 | Paper replies are at most two pages, double-sided. Writing starts as high on page 1 as the address zone allows, and no large areas are left blank (Turner) |
 | 40 | Letters carry no handwritten date (Turner) |
