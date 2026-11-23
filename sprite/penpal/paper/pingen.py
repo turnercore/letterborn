@@ -10,10 +10,13 @@ from pathlib import Path
 from typing import NamedTuple
 from urllib.parse import urlencode
 
+import pypdfium2
+
 from . import call
 
 API = "https://api.pingen.com"
 TOKENS = "https://identity.pingen.com/auth/access-tokens"
+MAX_PAGES = 2  # one sheet, both sides
 
 # The documentation does not list the statuses. These are the ones in Pingen's own app and in
 # https://github.com/JensVosch/PingenApiNet; one missing here is reported as "unknown", by name.
@@ -83,10 +86,12 @@ def send(client_id, client_secret, pdf, key, auto_send=True):
     name = _name(key)
     try:
         content = Path(pdf).read_bytes()
-        if not content.startswith(b"%PDF-"):
-            raise ValueError("the letter is not a PDF")
+        with pypdfium2.PdfDocument(content) as document:
+            pages = len(document)
+        if not 1 <= pages <= MAX_PAGES:
+            raise ValueError(f"the letter has {pages} pages, and must have 1 to {MAX_PAGES}")
         account = _Account(client_id, client_secret)
-    except (OSError, ValueError, LookupError) as e:
+    except (OSError, ValueError, LookupError, pypdfium2.PdfiumError) as e:
         raise NotSent(_why(e)) from e
     if sent := account.find(key):
         return sent
@@ -100,7 +105,7 @@ def send(client_id, client_secret, pdf, key, auto_send=True):
             "address_position": "left",
             "auto_send": auto_send,
             "delivery_product": "cheap",
-            "print_mode": "simplex",
+            "print_mode": "duplex",
             "print_spectrum": "grayscale",
         }
     except (OSError, ValueError, LookupError) as e:
@@ -152,7 +157,7 @@ def status(client_id, client_secret, letter_id):
 def _why(error):
     """What Pingen said, for the owner. Never the request, which holds the secret."""
     if not isinstance(error, urllib.error.HTTPError):
-        return str(error) if isinstance(error, (OSError, ValueError)) else f"Pingen's answer had no {error}"
+        return f"Pingen's answer had no {error}" if isinstance(error, LookupError) else str(error)
     try:
         said = "; ".join(e.get("code") or e["title"] for e in json.loads(error.read())["errors"])
     except (OSError, ValueError, LookupError, TypeError, AttributeError):
