@@ -90,7 +90,7 @@ class Pal:
 
     def add_to_diary(self, day, text, published, run_id):
         path = self.dir / "diary" / f"{day}.md"
-        text = text.replace("<!--", "").replace("-->", "").strip()
+        text = text.replace("<!", "< !").strip()  # no words of theirs can open a block and publish what follows
         block = f"<!-- entry published={'yes' if published else 'no'} run={run_id} -->\n{text}\n"
         store.write(path, "\n".join(filter(None, [store.read(path), block])))
 

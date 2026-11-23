@@ -18,6 +18,11 @@ QUESTION = (
     "a street or postal address, an email address or a phone number? "
     "Names of people, towns, shops and streets without a house number, and feelings, are not sensitive."
 )
+ACCUSED = (
+    "Does this text name a private person or a firm as accused or suspected of anything, or hint at it: a crime, a fraud, "
+    "a swindle, an arrest, a charge, a lawsuit, or being blamed for harm? Nobody named, politicians and public bodies in "
+    "their office, and the everyday faults of the writer's own friends and neighbours do not count."
+)
 
 
 def plainly_sensitive(text):
@@ -33,4 +38,4 @@ def plainly_sensitive(text):
 
 def publishable(text):
     """True only if the text was checked and is clean. A judge that fails raises, and that must block publishing."""
-    return not plainly_sensitive(text) and judge.decide(QUESTION, text) == "no"
+    return not plainly_sensitive(text) and all(judge.decide(asked, text) == "no" for asked in (QUESTION, ACCUSED))

@@ -67,7 +67,12 @@ def _place(args):
 def place(args):
     if args.search is not None:
         return {"places": world.search(args.search)}
-    found = _place(args)
+    return _seen(_place(args))
+
+
+def _seen(found):
+    """A place as it is right now."""
+    found = dict(found)
     found["local_time"] = world.local_now(found).isoformat(timespec="minutes")
     try:
         found["weather"] = world.weather_words(world.weather(found))
@@ -78,18 +83,44 @@ def place(args):
 
 def pal_create(args):
     birth.check_room()
-    found = _place(args)
+    if args.candidate:
+        record, picked = birth.pick(args.candidate)
+        found = {key: value for key, value in record["place"].items() if key not in ("local_time", "weather")}
+    else:
+        found, picked = _place(args), None
     birth_id = store.new_id()
     if args.wait:
         with awake.awake(f"penpal-{birth_id}"):
-            return {"birth": birth_id, "place": found, "result": birth.birth(birth_id, found)}
-    detach("_birth", birth_id, json.dumps(found))
+            return {"birth": birth_id, "place": found, "result": birth.birth(birth_id, found, args.candidate, picked)}
+    if picked:  # the child inherits the lock, so nobody else can pick them in between
+        detach("_birth", birth_id, json.dumps(found), args.candidate, str(picked.fileno()), pass_fds=(picked.fileno(),))
+    else:
+        detach("_birth", birth_id, json.dumps(found))
     return {"birth": birth_id, "place": found}
 
 
 def _birth(args):
+    picked = None
+    if args.candidate:
+        os.set_inheritable(args.lock, False)
+        picked = os.fdopen(args.lock, "a")
     with awake.awake(f"penpal-{args.id}"):
-        return birth.birth(args.id, json.loads(args.place))
+        return birth.birth(args.id, json.loads(args.place), args.candidate, picked)
+
+
+def pal_candidate(args):
+    if args.id:
+        return birth.shown(args.id)
+    candidate_id, lock = birth.new_candidate(_seen(_place(args)), not args.no_portrait)
+    detach("_candidate", candidate_id, str(lock.fileno()), pass_fds=(lock.fileno(),))
+    return birth.shown(candidate_id)
+
+
+def _candidate(args):
+    os.set_inheritable(args.lock, False)
+    with awake.awake(f"penpal-{args.id}"):
+        birth.make_candidate(args.id)
+    return {"candidate": args.id}
 
 
 def pal_pause(args):
@@ -105,6 +136,11 @@ def pal_archive(args):
         raise ValueError(f"{args.slug} is in the middle of a run; try again when it is done") from None
     pages.build()
     return {"pal": args.slug, "kept": str(kept)}
+
+
+def post_seen(args):
+    letters.mark_seen(args.source)
+    return {"seen": args.source}
 
 
 def unsorted_assign(args):
@@ -208,7 +244,7 @@ def parse():
     made.add_argument("--force", action="store_true", help="even if a run finished under 12 hours ago")
     made.add_argument("--wait", action="store_true", help="run in the foreground")
     command("status", status)
-    for words, do in (("place", place), ("pal create", pal_create)):
+    for words, do in (("place", place), ("pal create", pal_create), ("pal candidate", pal_candidate)):
         made = command(words, do)
         made.add_argument("--random", action="store_true")
         made.add_argument("--place", type=int, metavar="GEONAMES_ID")
@@ -217,12 +253,17 @@ def parse():
         made.add_argument("--name")
         if do is place:
             made.add_argument("--search")
+        elif do is pal_candidate:
+            made.add_argument("--id", help="the candidate to look at")
+            made.add_argument("--no-portrait", action="store_true", help="faster")
         else:
+            made.add_argument("--candidate", help="the one to bring to life")
             made.add_argument("--wait", action="store_true", help="stay until the pen pal is born")
     made = command("pal pause", pal_pause)
     made.add_argument("slug")
     made.add_argument("--off", action="store_true", help="carry on")
     command("pal archive", pal_archive).add_argument("slug")
+    command("post seen", post_seen, "never fetch this item, for a letter already answered").add_argument("source")
     made = command("unsorted assign", unsorted_assign)
     made.add_argument("id")
     made.add_argument("slug")
@@ -235,6 +276,11 @@ def parse():
     made = command("_birth", _birth)
     made.add_argument("id")
     made.add_argument("place")
+    made.add_argument("candidate", nargs="?")
+    made.add_argument("lock", nargs="?", type=int)
+    made = command("_candidate", _candidate)
+    made.add_argument("id")
+    made.add_argument("lock", type=int)
     return parser.parse_args()
 
 

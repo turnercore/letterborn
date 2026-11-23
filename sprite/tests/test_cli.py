@@ -1,13 +1,18 @@
 """The commands the control app drives."""
 
+import io
 import json
 import subprocess
 import sys
 import time
+from pathlib import Path
 
 import pytest
+from PIL import Image
 
-from penpal import models, store
+from penpal import birth, letters, models, pages, post, store
+
+from conftest import PLACE
 
 pytestmark = pytest.mark.usefixtures("data")
 
@@ -114,3 +119,129 @@ def test_command_line_backends(data, tmp_path, monkeypatch, backend, script, exp
     else:
         with pytest.raises(models.ModelError, match=expected):
             models.think("x", "hi")
+
+
+def made(candidate):
+    for _ in range(100):
+        code, seen = penpal("pal", "candidate", "--id", candidate)
+        assert code == 0
+        if seen["state"] != "working":
+            return seen
+        time.sleep(0.1)
+    raise AssertionError("nobody came")
+
+
+def test_the_candidate_picked_is_the_one_born(data, monkeypatch):
+    here = Path(__file__).parent  # the commands start processes of their own, which need the stand-ins too
+    monkeypatch.setenv("PYTHONPATH", f"{here / 'stand-ins'}:{here}")
+    code, begun = penpal("pal", "candidate", "--place", "1")
+    assert code == 0 and begun["state"] == "working" and begun["person"] is None and begun["place"]["name"] == "Leeuwarden"
+    seen = made(begun["candidate"])
+    person = seen["person"]
+    assert seen["state"] == "ready" and person["name"] == "Margriet" and person["work"] == "mends sails"
+    assert len(seen["lines"]) == 6 and seen["portrait"] is None and person["signature"].startswith("data:image/png;base64,")
+    assert "by the canal" not in json.dumps(seen), "the soul was shown"
+
+    other = made(penpal("pal", "candidate", "--place", "1")[1]["candidate"])
+    assert other["person"]["name"] == "Fenna", "a reroll is somebody else"
+    code, born = penpal("pal", "create", "--candidate", begun["candidate"], "--wait")
+    assert code == 0 and born["place"] == {k: v for k, v in begun["place"].items() if k not in ("local_time", "weather")}
+    setup = store.read_json(data / "penpals/margriet/setup.json")
+    assert (setup["name"], setup["age"], setup["work"]) == (person["name"], person["age"], person["work"])
+    assert not list((data / "candidates").iterdir())
+    for wrong in (begun["candidate"], "../penpals", "x"):
+        assert penpal("pal", "candidate", "--id", wrong)[0] == 1
+        assert penpal("pal", "create", "--candidate", wrong)[0] == 1
+
+
+def test_a_candidate_whose_maker_died_has_failed(data):
+    candidate, lock = birth.new_candidate(PLACE, True)
+    assert birth.shown(candidate)["state"] == "working"
+    lock.close()
+    assert birth.shown(candidate)["state"] == "failed" and birth.shown(candidate)["error"]
+    with pytest.raises(ValueError):
+        birth.pick(candidate)
+    birth.drop_candidates(3600)
+    assert (data / "candidates" / candidate).exists()
+    birth.drop_candidates()
+    assert not (data / "candidates" / candidate).exists()
+
+
+def test_a_candidate_picked_cannot_be_picked_again_or_dropped(data):
+    candidate, lock = birth.new_candidate(PLACE, False)
+    birth.make_candidate(candidate)
+    lock.close()
+    _, picked = birth.pick(candidate)
+    birth.drop_candidates()
+    assert penpal("pal", "create", "--candidate", candidate) == (1, {"error": "ValueError: that person is already being born"})
+    picked.close()
+    birth.drop_candidates()
+    with pytest.raises(ValueError, match="no longer here"):
+        birth.pick(candidate)
+
+
+def test_a_portrait_comes_with_the_person_or_not_at_all(data, monkeypatch):
+    out = io.BytesIO()
+    Image.effect_noise((800, 733), 20).convert("RGB").save(out, "PNG")
+    asked = []
+    monkeypatch.setattr(models, "portrait", lambda words: asked.append(words) or out.getvalue())
+    ids = []
+    for wanted in (True, False):
+        candidate, lock = birth.new_candidate(PLACE, wanted)
+        birth.make_candidate(candidate)
+        lock.close()
+        ids.append(candidate)
+    portrait = birth.shown(ids[0])["portrait"]
+    assert portrait.startswith("data:image/jpeg") and len(portrait) < 400_000 and birth.shown(ids[1])["portrait"] is None
+    (words,) = asked
+    assert all(part in words for part in ("Margriet", "mends sails", "Leeuwarden", "124481", "by the canal", "grey plait"))
+    birth.birth("b1", PLACE, ids[0], birth.pick(ids[0])[1])
+    assert (data / "penpals/margriet/portrait.png").exists() and (data / "public/margriet/portrait.webp").exists()
+    assert len(asked) == 1
+
+
+def test_codex_paints_with_only_its_picture_tool_and_leaves_nothing(data, tmp_path, monkeypatch):
+    fake = tmp_path / "codex"
+    fake.write_text(f"""#!{sys.executable}
+import json, os, pathlib, sys
+from PIL import Image
+pathlib.Path({str(tmp_path / 'asked')!r}).write_text(json.dumps([sys.argv, sys.stdin.read()]))
+folder = pathlib.Path(os.environ["CODEX_HOME"], "generated_images", "019a-aa00-11")
+folder.mkdir(parents=True)
+Image.new("RGB", (1310, 1201), "red").save(folder / "exec-1.png")
+print(json.dumps({{"type": "thread.started", "thread_id": "019a-aa00-11"}}))
+""")
+    fake.chmod(0o755)
+    monkeypatch.setenv("PATH", str(tmp_path), prepend=":")
+    monkeypatch.setenv("CODEX_HOME", str(tmp_path / "home"))
+    store.change_settings({"provider": {"name": "codex"}})
+    with Image.open(io.BytesIO(models.portrait("Somebody."))) as picture:
+        assert max(picture.size) == 800
+    arguments, words = json.loads((tmp_path / "asked").read_text())
+    assert words == "Somebody." and "features.shell_tool=false" in arguments and "read-only" in arguments
+    assert "features.image_generation=false" not in arguments
+    assert not list((tmp_path / "home/generated_images").iterdir())
+
+
+def test_post_marked_seen_is_never_fetched(data, margriet):
+    path = data / "inbox/a.txt"
+    path.write_text("Dear Margriet")
+    (item,) = post.fetch()
+    assert penpal("post", "seen", item.source) == (0, {"seen": item.source})
+    letters.fetch()
+    assert not letters.unsorted() and not path.exists()
+    path.write_text("Dear Margriet, again")
+    (item,) = post.fetch()
+    letters.fetch()
+    code, answer = penpal("post", "seen", item.source)
+    assert code == 1 and "too late" in answer["error"]
+
+
+def test_the_card_is_a_published_line(data, margriet):
+    margriet.add_to_diary("2099-01-01", "It rained. The sails were wet until the evening came.", True, "r")
+    margriet.add_to_diary("2099-01-02", "Kept to myself, and quite long enough to be a line.", False, "r")
+    pages.build()
+    card = json.loads((data / "public/card.json").read_text())
+    assert card == json.loads((data / "public/margriet/card.json").read_text()) == {
+        "name": "Margriet", "town": "Leeuwarden", "date": "2099-01-01", "line": "The sails were wet until the evening came.",
+    }

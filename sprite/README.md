@@ -18,9 +18,13 @@ Everything the control app does goes through `python -m penpal <command>`. Each 
 | `status` | See below |
 | `place --random`, `place --search TEXT`, `place --place ID`, `place --lat N --lon N [--name TEXT]` | A place: `id, name, country, lat, lon, timezone, population, local_time, weather`. `--search` prints `{"places": [...]}` without the time and weather |
 | `pal create` with the same `--random`, `--place` or `--lat --lon --name`, `[--wait]` | `{"birth": id, "place": {...}}` at once; watch `births` in `status`. Takes a minute or two. `--wait` stays and adds `"result"` |
+| `pal candidate` with the same `--random`, `--place` or `--lat --lon --name`, `[--no-portrait]` | Somebody who could live there, as below, at once and still `working` |
+| `pal candidate --id ID` | `{candidate, state, place, person, lines, portrait, error}`, null or [] until known. `state` is working, ready or failed. `person` is `{name, age, work, line, signature}` and comes before the portrait; `lines` are for the loading screen. `signature` and `portrait` are data URLs. Ready without a portrait: it was off, failed, or the provider has none |
+| `pal create --candidate ID` | As `pal create`, for exactly the person shown. A birth that works drops every other candidate; the rest go after a day |
 | `pal pause SLUG [--off]` | `{"pal": slug, "paused": true}`. A paused pen pal collects post and does nothing else |
 | `pal archive SLUG` | `{"pal": slug, "kept": folder}`. Removes their page, keeps their files |
 | `unsorted assign ID SLUG` | `{"unsorted": id, "pal": slug}`. The letter is answered on the next run |
+| `post seen SOURCE` | `{"seen": source}`. That item (its id in `post.fetch`) is never fetched: for a letter already answered. Do it before a run sees the item |
 | `settings get` | All settings, `pingen.client_secret` masked as `********` |
 | `settings set` | Reads `{"section": {"key": value}}` on standard input and merges it. `null` removes a key; the mask leaves a secret alone. One bad value and nothing is changed |
 | `provider test` | `{"ok": true, "provider": name}` after a real call that reads a picture |
@@ -42,7 +46,9 @@ unsent_email  the same for email
 unsorted    [{id, received, state, text, files}]; state is received (to be routed by the next run) or unsorted; text is null if it could not be read
 ```
 
-Letters as images: `/data/penpals/<slug>/letters/NNNN-in-*` are the scans and photos, `NNNN-out/page-*.png` the replies. `0000` is the intro letter.
+`/data/public/<slug>/card.json` is `{name, town, date, line}`, the line from the latest published diary entry; `/data/public/card.json` is the newest of them. Neither exists before there is an entry.
+
+Letters as images: `/data/penpals/<slug>/letters/NNNN-in-*` are the scans and photos, `NNNN-out/page-*.png` the replies. `0000` is the intro letter. `NNNN-out.md` is the text as drawn, and `NNNN-out.txt` the email's plain part, which starts with the date; no date is drawn. The ledger's `reply.drawn` has the hand, neatness, mood and seed, which draw the same pages again.
 
 Settings (all optional):
 
@@ -55,6 +61,7 @@ Settings (all optional):
 | `provider.base_url` | OpenRouter only: the connector's gateway address, to which `/chat/completions` is added |
 | `provider.image_model` | OpenRouter only: the model for portraits |
 | `paper.enabled`, `paper.monthly_cap` | Paper replies on or off (default off), and how many a month (default 8) |
+| `letters.max_pages` | The most pages a letter may have, on paper or by email: 1 to 4 (default 2). The word limit follows from it |
 | `pingen.client_id`, `pingen.client_secret`, `dropscan.scanbox`, `dropscan.connector` | For paper post |
 
 ## The seams

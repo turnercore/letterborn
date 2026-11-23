@@ -6,6 +6,7 @@ is called, so a run that finds one asks the provider what happened instead of se
 """
 
 import json
+import random
 import shutil
 from pathlib import Path
 
@@ -42,8 +43,28 @@ def _given(source):
     return False
 
 
+def _intake():
+    """Held while an item is checked and set down, so one marked seen cannot slip in."""
+    return store.locked(store.data() / "locks" / "intake", wait=60)
+
+
+def mark_seen(source):
+    """Never fetch this item: the owner says it is dealt with."""
+    with _intake():
+        if _held(source):
+            raise ValueError("too late: that letter is already here")
+        path = store.data() / "seen.json"
+        store.write_json(path, sorted({*store.read_json(path, []), source}))
+
+
+def _held(source):
+    return _given(source) or any(
+        store.read_json(p)["source"] == source for p in (store.data() / "unsorted").glob("*/item.json")
+    )
+
+
 def _seen(source):
-    return _given(source) or any(store.read_json(p)["source"] == source for p in (store.data() / "unsorted").glob("*/item.json"))
+    return source in store.read_json(store.data() / "seen.json", []) or _held(source)
 
 
 def receive(pal, source, kind, files, text=None):
@@ -66,8 +87,9 @@ def fetch():
     problem = None
     for item in post.fetch():
         try:
-            if not _seen(item.source):
-                _set_down(item)
+            with _intake():
+                if not _seen(item.source):
+                    _set_down(item)
             item.done()
         except Exception as error:
             problem = error
@@ -109,7 +131,7 @@ def _about(pal):
     work = pal.setup.get("work")
     return (
         f"{pal.slug}: {pal.setup['name']}, who lives in {pal.place['name']}, {pal.place['country']}"
-        f"{f', and works {work}' if work else ''}. The last letters to and from {pal.setup['name']}:\n"
+        f"{f', {work}' if work else ''}. The last letters to and from {pal.setup['name']}:\n"
         + "\n---\n".join(text[:1500] for text in list(filter(None, letters))[:4])
     )
 
@@ -225,22 +247,24 @@ def transcribe(pal, number, entry):
 # Out
 
 LETTER = """\
-Write the letter itself and nothing else: the date ({date}) on its own line, a greeting, the body in short paragraphs, \
+Write the letter itself and nothing else: a greeting with no date or place above it, the body in short paragraphs, \
 a sign-off and your first name alone on the last line, with a blank line between each part. {length} \
 Plain English, no headings, lists, emoji or asterisks. Write like a person with a pen: particular, warm, a little uneven, \
 never like a brochure. Do not use the letters Q, X or Z as capitals."""
 
-LENGTH = {"email": "Between 120 and 260 words.", "paper": "Between 110 and 190 words."}  # paper is paid for by the page
+PAGE = 150  # words that fit a page
 
 
-def draw(text, folder, **how):
-    """render_letter, tried again when the model loses its way in a line."""
-    for _ in range(2):
+def draw(text, folder, *, seed=None, **how):
+    """render_letter, tried again when the model loses its way in a line. Returns the letter and the seed that drew it."""
+    for last in (False, False, True):
+        seed = random.getrandbits(32) if seed is None else seed
         try:
-            return hand.render_letter(text, folder, **how)
+            return hand.render_letter(text, folder, seed=seed, **how), seed
         except hand.LineUnfinished:
-            pass
-    return hand.render_letter(text, folder, **how)
+            if last:
+                raise
+            seed = None
 
 
 def _claims(text, sources, owner_words):
@@ -262,10 +286,13 @@ def _claims(text, sources, owner_words):
     return found
 
 
-def write(pal, number, entry, task, prompt, *, date, sources, owner_words, bias):
+def write(pal, number, entry, task, prompt, *, date, sources, owner_words, feeling, bias):
     """Write a letter, check it, draw it and leave it ready to send."""
     paper = entry["kind"] == "paper" and store.setting("paper.enabled") and store.setting("owner.postal_address")
-    style = LETTER.format(date=date, length=LENGTH["paper" if paper else "email"])
+    most_pages = store.setting("letters.max_pages")
+    most = min(PAGE * most_pages, hand.MAX_WORDS)
+    least = most - 40 if paper else 120  # paper is paid for by the page, so it is filled
+    style = LETTER.format(length=f"Between {least} and {most} words.")
     system = pal.system()
     text = models.think(task, f"{prompt}\n\n{style}", system=system)
     wrong = _claims(text, sources, owner_words)
@@ -278,29 +305,40 @@ def write(pal, number, entry, task, prompt, *, date, sources, owner_words, bias)
 
     folder = pal.dir / "letters" / f"{number}-out"
     how = {
-        "style": pal.setup["hand"]["style"], "bias": bias, "variant": "paper" if paper else "plain", "recipient": recipient,
+        "style": pal.setup["hand"]["style"], "bias": bias, "variant": "paper" if paper else "plain",
     }
+
+    def drawn(text):
+        letter, seed = draw(text, folder, recipient=recipient, **how)
+        if len(letter.pages) > most_pages:
+            raise hand.LetterTooLong(f"the letter runs to {len(letter.pages)} pages; the limit is {most_pages}")
+        return letter, seed
+
     try:
-        letter = draw(text, folder, **how)
+        letter, seed = drawn(text)
     except hand.LetterTooLong:
         text = models.think(
-            f"{task}-shorter", f"Your letter:\n{text}\n\nIt is too long for the paper. Write it again in under 250 words, "
-            f"keeping what matters.\n\n{style}", system=system,
+            f"{task}-shorter", f"Your letter:\n{text}\n\nIt is too long for the paper. Write it again, keeping what matters."
+            f"\n\n{LETTER.format(length=f'At most {most * 3 // 4} words.')}", system=system,
         )
-        letter = draw(text, folder, **how)
+        letter, seed = drawn(text)
     text = normalise(text)
     store.write(pal.dir / "letters" / f"{number}-out.md", text + "\n")
+    # The email's plain part carries the date, which is never drawn.
+    store.write(pal.dir / "letters" / f"{number}-out.txt", f"{date}\n\n{text}\n")
     relative = lambda path: str(Path(path).relative_to(pal.dir))
     entry.pop("error", None)
     entry["state"] = "answered"
     entry["reply"] = {
         "status": "ready",
+        "date": date,
+        "drawn": how | {"seed": seed, "feeling": feeling},  # the same again gives the same pages
         "payload": {
             "key": f"{pal.slug}-{number}-{pal.setup['id'][:8]}", "channel": "paper" if paper else "email",
             # Who it goes to is the owner's setting when it is sent, never in a pen pal's text files.
             "subject": f"{pal.setup['name']}: a letter from {pal.place['name']}",
             "in_reply_to": None if paper else entry.get("source"),
-            "text": f"letters/{number}-out.md", "pdf": relative(letter.pdf), "pages": [relative(p) for p in letter.pages],
+            "text": f"letters/{number}-out.txt", "pdf": relative(letter.pdf), "pages": [relative(p) for p in letter.pages],
         },
     }
     pal.save_letter(number, entry)
@@ -319,7 +357,7 @@ def owner_words(pal):
     return "\n\n---\n\n".join(filter(None, [pal.read("correspondent.md"), *letters]))[-30_000:]
 
 
-def answer(pal, number, entry, context, date, sources, bias):
+def answer(pal, number, entry, context, date, sources, feeling, bias):
     text = pal.read(f"letters/{number}-in.md")
     fenced = f"<letter>\n{models.fence(text)}\n</letter>"
     plan = models.think_json(
@@ -341,7 +379,8 @@ def answer(pal, number, entry, context, date, sources, bias):
         "or the weather), and ask one question. Greet them by the name they sign with, or \"Dear friend\" if they give none."
     )
     return write(
-        pal, number, entry, "reply", prompt, date=date, sources=sources, owner_words=owner_words(pal), bias=bias
+        pal, number, entry, "reply", prompt, date=date, sources=sources, owner_words=owner_words(pal), feeling=feeling,
+        bias=bias,
     )
 
 
@@ -387,9 +426,10 @@ def send(pal, number, entry):
         if _paper_this_month() >= store.setting("paper.monthly_cap"):
             return save("held", "this month's paper replies are used up")
         if reply["status"] in ("held", "failed"):  # the address may have been put right since
-            letter = draw(
-                pal.read(payload["text"]), (pal.dir / payload["pdf"]).parent, style=pal.setup["hand"]["style"],
-                bias=pal.setup["hand"]["bias"], variant="paper", recipient=address,
+            drawn = reply["drawn"]
+            letter, drawn["seed"] = draw(
+                pal.read(f"letters/{number}-out.md"), (pal.dir / payload["pdf"]).parent, recipient=address,
+                **{name: drawn[name] for name in ("style", "bias", "variant", "seed")},
             )
             payload["pages"] = [str(Path(page).relative_to(pal.dir)) for page in letter.pages]
     to = store.setting("owner.email") if payload["channel"] == "email" else None

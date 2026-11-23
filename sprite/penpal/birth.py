@@ -1,9 +1,12 @@
 """A pen pal is born: a soul, a hand, a first day, an avatar, a map and an intro letter."""
 
+import base64
 import random
 import re
 import shutil
+import sys
 import tempfile
+import time
 import uuid
 
 from PIL import Image, ImageOps
@@ -64,6 +67,10 @@ obvious one for the country
 - "soul": 350 to 500 words in the second person ("You are ..."): their family and home, work and money, what a usual week holds, \
 two or three invented people around them by name, what they want, what they are ashamed of, what makes them laugh, how they talk \
 on paper, why they would want a pen pal
+- "work": what they do, in two to six words, like "drives the night bus"
+- "line": one sentence of up to 25 words to introduce them to a stranger, with nothing in it they would keep to themselves
+- "lines": 6 to 10 playful lines of up to 8 words for a loading screen while this person is being made, such as "Teaching the \
+goat some manners…": kind, about their work, town or habits, and nothing the "line" would not say to a stranger
 - "looks": one sentence for a portrait painter, with no name in it"""
 
 
@@ -76,20 +83,154 @@ def make_soul(place, seeds):
         place=place["name"], country=place["country"], lat=place["lat"], lon=place["lon"], people=place["population"],
         seeds="\n".join(f"- {k}: {', '.join(v) if isinstance(v, list) else v}" for k, v in seeds.items() if k != "neatness"),
     )
-    taken = pals.names()
+    taken = pals.names() | {made["name"] for made in map(_read, _candidates()) if "name" in made}
     if taken:
         prompt += f"\n\nThe name must not be any of: {', '.join(sorted(taken))}."
     for _ in range(3):
-        made = models.think_json("soul", prompt, ["name", "soul", "looks"])
-        if name_fits(str(made["name"])) and made["name"] not in taken and len(str(made["soul"])) > 100:
-            return made
+        made = models.think_json("soul", prompt, ["name", "soul", "work", "line", "lines", "looks"])
+        lines = made.pop("lines")
+        made = {key: " ".join(str(value).split()) if key != "soul" else str(value) for key, value in made.items()}
+        fits = name_fits(made["name"]) and made["name"] not in taken and len(made["soul"]) > 100
+        if fits and 0 < len(made["work"]) <= 80 and 0 < len(made["line"]) <= 300:
+            lines = [" ".join(line.split())[:100] for line in lines if isinstance(line, str)] if isinstance(lines, list) else []
+            return made | {"lines": lines[:10]}
     raise models.ModelError("soul: no usable name came back")
+
+
+def imagine(place):
+    """Somebody who could live there: the cheap first half of a birth."""
+    seeds = roll()
+    made = make_soul(place, seeds)
+    return {key: made[key] for key in ("name", "soul", "work", "line", "lines", "looks")} | {
+        "age": seeds["age"], "hand": {"style": random.choice(hand.RELIABLE_STYLES), "bias": seeds["neatness"]},
+    }
+
+
+# Candidates: people shown to the owner, one of whom may be picked. Nothing of them is sent or published.
+
+
+def _candidates():
+    return sorted((store.data() / "candidates").iterdir())
+
+
+def _read(folder):
+    return store.read_json(folder / "candidate.json", {})
+
+
+def _candidates_lock():
+    return store.locked(store.data() / "locks" / "candidates", wait=10)
+
+
+def drop_candidates(older_than=0):
+    with _candidates_lock():  # not while one is being made but has no lock yet
+        for folder in _candidates():
+            try:
+                if time.time() - folder.stat().st_mtime > older_than:
+                    with store.locked(folder / ".lock", wait=0):  # held to the end, so nobody can pick them meanwhile
+                        shutil.rmtree(folder, ignore_errors=True)
+            except (FileNotFoundError, store.Locked):
+                pass  # dropped by somebody else, or being made or born
+
+
+def new_candidate(place, paint):
+    """Its id, and the lock that whoever makes it must hold."""
+    check_room()
+    drop_candidates(24 * 3600)
+    candidate_id = store.new_id()
+    folder = store.data() / "candidates" / candidate_id
+    with _candidates_lock():
+        folder.mkdir()
+        lock = store.lock(folder / ".lock")
+    store.write_json(folder / "candidate.json", {"candidate": candidate_id, "state": "working", "place": place, "paint": paint})
+    return candidate_id, lock
+
+
+def candidate(candidate_id):
+    """(folder, record). A maker that died has failed."""
+    for folder in _candidates():
+        record = _read(folder)
+        if folder.name == candidate_id and record:
+            if record["state"] == "working" and not store.is_locked(folder / ".lock"):
+                record = _read(folder)  # it may have finished between the two
+                if record["state"] == "working":
+                    record |= {"state": "failed", "error": "it stopped half way"}
+            return folder, record
+    raise ValueError("that person is no longer here to pick")
+
+
+def pick(candidate_id):
+    """(record, lock). Whoever holds the lock has them: nobody else can pick or drop them."""
+    folder, record = candidate(candidate_id)
+    if record["state"] != "ready":
+        raise ValueError("that person is not ready")
+    try:
+        return record, store.lock(folder / ".lock", wait=5)  # their maker may be just leaving
+    except store.Locked:
+        raise ValueError("that person is already being born") from None
+    except FileNotFoundError:
+        raise ValueError("that person is no longer here to pick") from None
+
+
+def make_candidate(candidate_id):
+    folder, record = candidate(candidate_id)
+    try:
+        made = imagine(record["place"])
+        store.write(folder / "signature.png", signature(made["name"], made))
+    except Exception as error:
+        record |= {"state": "failed", "error": store.scrub(str(error))[:300]}
+        store.write_json(folder / "candidate.json", record)
+        return
+    record |= made
+    store.write_json(folder / "candidate.json", record)  # the text is shown while the portrait is painted
+    try:
+        portrait = paint(made, record["place"]) if record["paint"] else None
+        if portrait:
+            store.write(folder / "portrait.png", portrait)
+    except Exception as error:
+        print(store.scrub(f"portrait: {error!r}"), file=sys.stderr, flush=True)
+    store.write_json(folder / "candidate.json", record | {"state": "ready"})
+
+
+def shown(candidate_id):
+    """What the owner may see of a candidate. Never their soul."""
+    folder, record = candidate(candidate_id)
+    seen = {
+        "candidate": candidate_id, "state": record["state"], "place": record["place"], "person": None,
+        "lines": record.get("lines", []), "portrait": None, "error": record.get("error"),
+    }
+    if "name" in record:
+        picture = base64.b64encode((folder / "signature.png").read_bytes()).decode()
+        seen["person"] = {key: record[key] for key in ("name", "age", "work", "line")}
+        seen["person"]["signature"] = f"data:image/png;base64,{picture}"
+    if record["state"] == "ready" and (folder / "portrait.png").exists():
+        with Image.open(folder / "portrait.png") as image:
+            picture = base64.b64encode(models.jpeg(image)).decode()
+        seen["portrait"] = f"data:image/jpeg;base64,{picture}"
+    return seen
+
+
+PORTRAIT = """\
+A portrait, head and shoulders, of this fictional person, as a quiet painting: natural light, muted colours, their own place \
+behind them, no text or lettering anywhere. Generate the picture, nothing else.
+
+{name}, {age}, {work}, in {place}, {country} (about {people} people).
+{looks}
+
+Who they are, for the face and not to be illustrated:
+{soul}"""
+
+
+def paint(person, place):
+    about = {key: person[key] for key in ("name", "age", "work", "looks", "soul")}
+    return models.portrait(PORTRAIT.format(
+        **about, place=place["name"], country=place["country"], people=place["population"],
+    ))
 
 
 def signature(name, setup):
     """Their name in their own hand, as a small transparent PNG."""
     with tempfile.TemporaryDirectory() as folder:
-        letter = letters.draw(name, folder, style=setup["hand"]["style"], bias=setup["hand"]["bias"])
+        letter, _ = letters.draw(name, folder, style=setup["hand"]["style"], bias=setup["hand"]["bias"])
         page = ImageOps.invert(Image.open(letter.pages[0]).convert("L"))
     page = page.crop(page.getbbox())
     ink = Image.new("RGBA", page.size, (24, 34, 92, 0))
@@ -105,8 +246,11 @@ them, not even their name, so greet them "Dear friend". Say who you are and wher
 thing from today, and ask one question."""
 
 
-def birth(birth_id, place):
-    """Everything under "Born at creation". The folder appears in /data/penpals only once it is whole."""
+def birth(birth_id, place, candidate_id=None, picked=None):
+    """Everything under "Born at creation". The folder appears in /data/penpals only once it is whole.
+
+    candidate_id and picked: the candidate this is, and their lock from pick().
+    """
     root = store.data() / "penpals"
     folder = root / f".birth-{birth_id}"
     with store.locked(store.data() / "locks" / "births", wait=60):
@@ -126,13 +270,16 @@ def birth(birth_id, place):
     try:
         check_room()
         with step("soul"):
-            seeds = roll()
-            soul = make_soul(place, seeds)
+            if candidate_id:
+                where, soul = candidate(candidate_id)
+                if soul["name"] in pals.names():
+                    raise Full(f"someone called {soul['name']} was born a moment ago")
+            else:
+                soul = imagine(place)
         setup = {
             "id": uuid.uuid4().hex, "name": soul["name"], "place": place,
             "born": world.local_now(place).date().isoformat(), "paused": False,
-            "hand": {"style": random.choice(hand.RELIABLE_STYLES), "bias": seeds["neatness"]},
-            "work": seeds["work"], "caps": {"replies_per_run": 2},
+            "hand": soul["hand"], "age": soul["age"], "work": soul["work"], "caps": {"replies_per_run": 2},
         }
         log.record["name"] = soul["name"]
         store.write(folder / "SOUL.md", soul["soul"].strip() + "\n")
@@ -152,12 +299,17 @@ def birth(birth_id, place):
             with log.step("map"):
                 store.write(folder / "map.png", world.town_map(place))
         with step("avatar"):
-            store.write(folder / "signature.png", signature(soul["name"], setup))
+            store.write(
+                folder / "signature.png",
+                (where / "signature.png").read_bytes() if picked else signature(soul["name"], setup),
+            )
             with log.step("portrait"):
-                portrait = models.portrait(
-                    f"A quiet painted portrait, head and shoulders, of a fictional person: {soul['looks']} Natural light, "
-                    "muted colours, no text."
-                )
+                if not picked:
+                    portrait = paint(soul, place)
+                elif (where / "portrait.png").exists():
+                    portrait = (where / "portrait.png").read_bytes()
+                else:
+                    portrait = None
                 if portrait:
                     store.write(folder / "portrait.png", portrait)
         with step("first day"):
@@ -168,7 +320,7 @@ def birth(birth_id, place):
             text = letters.write(
                 pal, "0000", entry, "intro", INTRO.format(context=f"{context}\n\n## what happened today\n{account}"),
                 date=world.date_words(world.local_now(place)), sources=day.sources(pal, weather), owner_words="",
-                bias=setup["hand"]["bias"],
+                feeling="hopeful", bias=setup["hand"]["bias"],
             )
             with log.step("privacy check"):
                 entry["public"] = privacy.publishable(text)
@@ -198,6 +350,10 @@ def birth(birth_id, place):
         with step("public pages"):
             with log.step("public pages"):
                 pages.build()
+        if picked:
+            picked.close()
+            picked = None
+        drop_candidates()
         log.record["step"] = "done"
     except Exception as error:
         log.error(log.record["step"], error)
@@ -207,4 +363,6 @@ def birth(birth_id, place):
     finally:
         log.finish()
         lock.close()
+        if picked:
+            picked.close()
     return log.record
