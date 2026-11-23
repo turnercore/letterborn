@@ -210,7 +210,7 @@ def paint(person, place):
 def signature(name, setup):
     """Their name in their own hand, as a small transparent PNG."""
     with tempfile.TemporaryDirectory() as folder:
-        letter = letters.draw(name, folder, style=setup["hand"]["style"], bias=setup["hand"]["bias"])
+        letter, _ = letters.draw(name, folder, style=setup["hand"]["style"], bias=setup["hand"]["bias"])
         page = ImageOps.invert(Image.open(letter.pages[0]).convert("L"))
     page = page.crop(page.getbbox())
     ink = Image.new("RGBA", page.size, (24, 34, 92, 0))
@@ -304,7 +304,7 @@ def birth(birth_id, place, candidate_id=None):
             text = letters.write(
                 pal, "0000", entry, "intro", INTRO.format(context=f"{context}\n\n## what happened today\n{account}"),
                 date=world.date_words(world.local_now(place)), sources=day.sources(pal, weather), owner_words="",
-                bias=setup["hand"]["bias"],
+                feeling="hopeful", bias=setup["hand"]["bias"],
             )
             with log.step("privacy check"):
                 entry["public"] = privacy.publishable(text)

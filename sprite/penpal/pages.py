@@ -1,8 +1,8 @@
 """The public diary: static pages in /data/public, made only from what is named here.
 
 A pen pal's page reads: from setup.json the name, place and birthday; the weather; gossip.md; the diary blocks marked
-published; the intro letter's pages if it passed the privacy check; portrait, signature and map; and two counts from the
-ledger. Nothing else is opened.
+published, one line of them for card.json; the intro letter's pages if it passed the privacy check; portrait, signature
+and map; and two counts from the ledger. Nothing else is opened.
 """
 
 import io

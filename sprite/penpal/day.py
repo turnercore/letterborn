@@ -33,6 +33,7 @@ def _gossip(pal, items):
         f"News from around {pal.place['name']}:\n<news>\n{models.fence(listed)}\n</news>\n\nPut up to 5 of these the way a "
         "neighbour would pass them on: one short plain sentence each, only what the news says, with the address it came "
         "from and for how many days it stays worth mentioning (1 to 14). "
+        "Never name a private person or a firm as accused or suspected of anything: leave the name out, or the item. "
         '{"gossip": [{"text": "", "url": "", "days": 3}]}',
         ["gossip"],
     )
@@ -97,7 +98,8 @@ def keep_diary(pal, context, account, correspondence, run_id):
             "wrote that struck you."
         )
         + " Your diary is public. You may quote your pen pal's letter, as a diary would, but nothing sensitive: no "
-        "secrets they asked you to keep, passwords, account numbers, addresses or phone numbers. Text only: no date, "
+        "secrets they asked you to keep, passwords, account numbers, addresses or phone numbers, and no private person or firm named as "
+        "accused or suspected of anything. Text only: no date, "
         "heading or signature."
     )
     text = models.think("diary", prompt, system=pal.system())
@@ -106,8 +108,8 @@ def keep_diary(pal, context, account, correspondence, run_id):
         published = privacy.publishable(text)
         if not published:
             better = models.think(
-                "diary-again", f"{prompt}\n\nYour draft:\n{text}\n\nIt has something too private for a public diary in it. "
-                "Write it again without it.", system=pal.system(),
+                "diary-again", f"{prompt}\n\nYour draft:\n{text}\n\nIt has something in it that a public diary must not "
+                "have: something too private, or somebody named as accused or suspect. Write it again without it.", system=pal.system(),
             )
             text, published = better, privacy.publishable(better)
     except Exception as error:  # the check could not run, so the entry stays private

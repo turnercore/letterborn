@@ -95,7 +95,7 @@ def _day(pal, run_id, log):
         entry = pal.ledger()["letters"][number]
         with log.step(f"answer {number}"):
             _tried(pal, number, entry, lambda: letters.answer(
-                pal, number, entry, context, date, day.sources(pal, weather), bias
+                pal, number, entry, context, date, day.sources(pal, weather), feeling, bias
             ))
         if entry["state"] == "answered":
             with log.step(f"send {number}"):

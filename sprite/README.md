@@ -48,7 +48,7 @@ unsorted    [{id, received, state, text, files}]; state is received (to be route
 
 `/data/public/<slug>/card.json` is `{name, town, date, line}`, the line from the latest published diary entry; `/data/public/card.json` is the newest of them. Neither exists before there is an entry.
 
-Letters as images: `/data/penpals/<slug>/letters/NNNN-in-*` are the scans and photos, `NNNN-out/page-*.png` the replies. `0000` is the intro letter.
+Letters as images: `/data/penpals/<slug>/letters/NNNN-in-*` are the scans and photos, `NNNN-out/page-*.png` the replies. `0000` is the intro letter. `NNNN-out.md` is the text as drawn, and `NNNN-out.txt` the email's plain part, which starts with the date; no date is drawn. The ledger's `reply.drawn` has the hand, neatness, mood and seed, which draw the same pages again.
 
 Settings (all optional):
 
@@ -61,6 +61,7 @@ Settings (all optional):
 | `provider.base_url` | OpenRouter only: the connector's gateway address, to which `/chat/completions` is added |
 | `provider.image_model` | OpenRouter only: the model for portraits |
 | `paper.enabled`, `paper.monthly_cap` | Paper replies on or off (default off), and how many a month (default 8) |
+| `letters.max_pages` | The most pages a letter may have, on paper or by email: 1 to 4 (default 2). The word limit follows from it |
 | `pingen.client_id`, `pingen.client_secret`, `dropscan.scanbox`, `dropscan.connector` | For paper post |
 
 ## The seams

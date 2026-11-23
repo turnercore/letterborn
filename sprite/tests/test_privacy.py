@@ -103,3 +103,17 @@ def test_gossip_is_checked_before_it_is_published(data, margriet, answers, monke
     answers["judge"] = lambda prompt: "yes" if "heard of this NEWS" in prompt or "hedge" in prompt else None
     run.run(store.new_id())
     assert b"hedge" not in published(data) and not margriet.gossip()
+
+
+def test_nobody_is_named_as_accused(data, margriet, answers, monkeypatch):
+    url = "https://example.org/a"
+    monkeypatch.setattr(search, "news", lambda place: [{"title": "x", "url": url, "text": "x"}])
+    answers["gossip"] = json.dumps({"gossip": [{"text": "Nobbler Ltd was fined.", "url": url, "days": 2}]})
+    answers["diary"] = "They say Nobbler Ltd did it."
+    answers["diary-again"] = "It rained."
+    answers["judge"] = lambda prompt: (
+        "yes" if "heard of this NEWS" in prompt or "accused or suspected" in prompt and "Nobbler" in prompt else None
+    )
+    run.run(store.new_id())
+    assert not margriet.gossip() and b"Nobbler" not in published(data)
+    assert margriet.diary(margriet.today())[-1] == "It rained."

@@ -167,7 +167,7 @@ def test_a_candidate_whose_maker_died_has_failed(data):
 
 def test_a_portrait_comes_with_the_person_or_not_at_all(data, monkeypatch):
     out = io.BytesIO()
-    Image.effect_noise((800, 733), 90).convert("RGB").save(out, "PNG")
+    Image.effect_noise((800, 733), 20).convert("RGB").save(out, "PNG")
     asked = []
     monkeypatch.setattr(models, "portrait", lambda words: asked.append(words) or out.getvalue())
     ids = []

@@ -9,11 +9,11 @@ ANSWERS = {
     }),
     "day": "I mended a brown sail all morning and the kettle boiled dry.",
     "gossip": json.dumps({"gossip": []}),
-    "intro": "Monday\n\nDear friend,\n\nI mend sails by the canal and would like somebody to write to.\n\n"
+    "intro": "Dear friend,\n\nI mend sails by the canal and would like somebody to write to.\n\n"
     "What can you see from your window?\n\nWarmly,\n\nMargriet",
     "transcribe": "Dear Margriet,\n\nMy cat is called Pickle. How is the canal?\n\nYours,\nSam",
     "plan": json.dumps({"lookups": [], "remember": ["cat"]}),
-    "reply": "Monday\n\nDear Sam,\n\nThe canal is grey and full. Give Pickle a scratch from me.\n\n"
+    "reply": "Dear Sam,\n\nThe canal is grey and full. Give Pickle a scratch from me.\n\n"
     "Does Pickle like rain?\n\nWarmly,\n\nMargriet",
     "diary": "The rain came sideways. Sam wrote that the cat is called Pickle, and I laughed out loud in the shed.",
     "notes": json.dumps({"notes": "- ask after Pickle\n\nMy week\n- mended the brown sail", "facts": []}),

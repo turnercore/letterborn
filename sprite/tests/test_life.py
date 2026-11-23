@@ -52,7 +52,6 @@ def test_a_letter_is_answered_once(data, margriet):
     assert "Pickle" in margriet.read("letters/0001-in.md")
     reply = data / "outbox" / letter(margriet)["reply"]["payload"]["key"]
     assert (reply / "letter.pdf").read_bytes().startswith(b"%PDF") and (reply / "page-1.png").exists()
-    assert (reply / "0001-out.md").read_text() == margriet.read("letters/0001-out.md")
     page = (data / "public/margriet/index.html").read_text()
     assert "laughed out loud" in page and "1 letter received, 2 letters sent" in page
 
@@ -172,8 +171,10 @@ def test_paper_is_routed_held_at_the_cap_and_assigned_by_hand(data, margriet, an
     assert not letters.unsorted() and letter(margriet, "0002")["state"] == "transcribed"
     live()
     assert letter(margriet, "0002")["reply"]["status"] == "held"
+    drawn = letter(margriet, "0002")["reply"]["drawn"]
     live()
     assert letter(margriet, "0002")["reply"]["status"] == "held"
+    again = letter(margriet, "0002")["reply"]["drawn"]
     new = ["Sam Smit", "Markt 1", "1234 AB Amsterdam"]
     store.change_settings({"paper": {"monthly_cap": 2}, "owner": {"postal_address": new}})
     live()
@@ -183,6 +184,7 @@ def test_paper_is_routed_held_at_the_cap_and_assigned_by_hand(data, margriet, an
     words = document[0].get_textpage().get_text_bounded()
     document.close()
     assert "Markt 1" in words and street not in words, "the address it was held with"
+    assert drawn == again == letter(margriet, "0002")["reply"]["drawn"]
     kept = pals.archive("margriet")
     assert letters._paper_this_month() == 2 and (kept / "ledger.json").exists(), "archiving gives back no paper"
     for path in data.rglob("*"):
@@ -325,7 +327,7 @@ def test_three_is_full_and_archiving_makes_room(data, margriet):
 
 
 def test_a_failed_birth_leaves_nobody(data, answers):
-    answers["soul"] = json.dumps({"name": "Zoë", "soul": "x" * 200, "looks": ""})
+    answers["soul"] = json.dumps(json.loads(fake.ANSWERS["soul"]) | {"name": "Zoë"})
     with pytest.raises(models.ModelError):
         birth.birth("b1", PLACE)
     assert not pals.pals() and not list((data / "penpals").iterdir())
@@ -410,3 +412,51 @@ def test_the_judge_never_guesses(answers):
     answers["judge"] = "no, unless you count yes"
     with pytest.raises(models.ModelError):
         judge.decide("?", "x")
+
+
+def test_a_letter_can_be_drawn_the_same_again(data, margriet, answers, monkeypatch):
+    real, asked = letters.hand.render_letter, []
+    monkeypatch.setattr(letters.hand, "render_letter", lambda *a, **how: asked.append(how) or real(*a, **how))
+    answers["judge"] = lambda prompt: (
+        "wistful" if "What mood" in prompt else "looser than usual" if "How neat" in prompt else None
+    )
+    drop(data, "margriet/hello.txt")
+    live()
+    (how,), reply = asked, letter(margriet)["reply"]
+    assert how["bias"] < margriet.setup["hand"]["bias"] or how["bias"] == 0.6
+    assert reply["drawn"] == {k: how[k] for k in ("style", "bias", "variant", "seed")} | {"feeling": "wistful"}
+    assert type(how["seed"]) is int
+
+
+def test_the_date_is_in_the_plain_text_and_not_drawn(data, margriet):
+    drop(data, "margriet/hello.txt")
+    live()
+    reply = letter(margriet)["reply"]
+    drawn = margriet.read("letters/0001-out.md")
+    assert drawn.startswith("Dear Sam") and reply["date"] and reply["date"] not in drawn
+    assert (data / "outbox" / reply["payload"]["key"] / "0001-out.txt").read_text() == f"{reply['date']}\n\n{drawn}"
+
+
+def test_the_most_pages_is_the_owners_choice(data, margriet, monkeypatch):
+    for wrong in (0, 5, True, "2"):
+        with pytest.raises(ValueError):
+            store.change_settings({"letters": {"max_pages": wrong}})
+    assert store.setting("letters.max_pages") == 2
+    asked, real = [], models.think
+    monkeypatch.setattr(models, "think", lambda task, prompt, **how: asked.append((task, prompt)) or real(task, prompt, **how))
+    for most, words in ((2, "Between 120 and 340 words."), (1, "Between 120 and 170 words.")):
+        store.change_settings({"letters": {"max_pages": most}})
+        drop(data, f"margriet/{most}.txt")
+        live()
+        (prompt,) = [p for task, p in asked if task == "reply"]
+        assert words in prompt
+        asked.clear()
+
+
+def test_more_pages_than_the_owner_wants_is_too_long(data, margriet, answers):
+    store.change_settings({"letters": {"max_pages": 1}})
+    answers["reply"] = "Dear Sam,\n\n" + "a line\n\n" * 40 + "Margriet"
+    drop(data, "margriet/hello.txt")
+    live()
+    assert len(letter(margriet)["reply"]["payload"]["pages"]) == 1
+    assert "a line" not in margriet.read("letters/0001-out.md")
