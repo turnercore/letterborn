@@ -128,6 +128,9 @@ main() {
   if [ "$ping" ]; then
     say "Updating the daily ping"
     "$fly" machine update "$ping" -a "$app" --image "$image" --yes --skip-start
+    # Until it has been started once, an updated Machine does not follow its schedule.
+    # The run itself skips if another finished less than 12 hours ago.
+    "$fly" machine start "$ping" -a "$app"
   else
     say "Creating the daily ping"
     "$fly" machine run -a "$app" --name ping --schedule daily --restart no \
