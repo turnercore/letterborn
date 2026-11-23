@@ -54,11 +54,15 @@ Connectors are the secret store. A connector keeps a credential in the Fly org a
 |---|---|---|
 | AgentMail | Connector | Each pen pal's inbox: email in, email out. Polling only |
 | Exa | Connector (`/search`, `/contents` only) | Local news, and looking things up before a reply |
-| TypeSafeAI (Jev) | Connector (`/v1/systemone` only) | Yes/no, choice and score decisions: see "Jev" |
+| TypeSafeAI (Jev) | Connector (`/v1/systemone` only), optional | Yes/no, choice and score decisions: see "Jev" |
+| Pinecone | Connector, optional | Long-term memory: see "Memory" |
+| Box | Connector, optional, stretch | The shoebox: an archive of scans and reply PDFs |
 | OpenRouter | Connector, own key | One of the model providers |
 | Dropscan | Custom API connector (fixed token) | Scans of paper letters |
 | Pingen | Direct HTTPS, client credentials | Prints and posts paper replies. Tokens are short-lived, so a connector's single fixed token doesn't fit |
 | Open-Meteo | Direct HTTPS, no key | Weather |
+
+A model, AgentMail and Exa are required. Jev, Pinecone and Box are optional extras: an install without them still works, as described in their sections.
 
 Only the Pingen client id and secret and the owner's postal address sit on the Sprite, in a mode-600 file outside every pen pal's folder.
 
@@ -67,6 +71,7 @@ Only the Pingen client id and secret and the owner's postal address sit on the S
 As friendly as is reasonable in a week.
 
 - **Must ship: one pasted command.** It installs the Fly CLI if missing, signs in, asks for an app name, an admin password and a Sprites token, deploys the control app (one web Machine), creates the ping Machine, and prints the wizard's address.
+- The README carries a "Deploy to Fly.io" badge that links to these instructions. Fly has no real deploy button: the badge is only a link.
 - **If time allows: from the Fly dashboard.** Launch the public GitHub repo from the dashboard and set the two secrets there. The panel then shows the one command that adds the ping Machine.
 
 ## Wizard and control panel
@@ -78,7 +83,7 @@ Wizard, in order:
 1. **Welcome.** What you need and what it costs. Email-only is free; real post is about €15.
 2. **Their home.** One button creates the Sprite, installs the code and the handwriting model, starts the service and makes the URL public.
 3. **A mind.** Pick a model provider and sign in (see "Model providers"). A test call confirms it.
-4. **Connectors.** Paste keys for AgentMail, Exa and TypeSafeAI, each with a link to where the key comes from. The wizard creates each connector, grants it to the Sprite and runs a test call from inside the Sprite.
+4. **Connectors.** Paste keys for AgentMail and Exa, each with a link to where the key comes from. The wizard creates each connector, grants it to the Sprite and runs a test call from inside the Sprite. An "extras" section offers Jev, Pinecone and Box the same way; each can be skipped and added later from the panel.
 5. **Paper post, optional.** Dropscan scanbox number and token; Pingen credentials and your postal address. Sends a test letter to Pingen's staging and shows the address block to write on envelopes.
 6. **A pen pal is born.** A map: click anywhere, search a town, or Randomise (a real town of 5,000 to 300,000 people from GeoNames, weighted away from capitals). Shows the town, local time and tonight's weather, then progress while the Sprite generates the pen pal.
 7. **Their first letter.** The intro letter, in their hand, is shown and emailed to you. It carries a code; entering it confirms your address as the only one they answer.
@@ -137,14 +142,14 @@ On each ping:
 
 Then, for each pen pal that isn't paused:
 
-3. **Their day.** Fetch weather for their coordinates and local news from the last 3 days, in the local language too. Jev goes through each item and decides whether this person would have heard about it or cared. What survives updates `gossip.md` (at most 5 new items, each with expiry and source link; expired ones dropped). The model then writes a brief account of what happened to them today, consistent with their soul, the weather, their notes and recent diary.
+3. **Their day.** Fetch weather for their coordinates and local news from the last 3 days, in the local language too. Jev goes through each item and decides whether this person would have heard about it or cared. What survives updates `gossip.md` (at most 5 new items, each with expiry and source link; expired ones dropped). Jev also picks tonight's mood and how neat their handwriting is today, so the hand changes with the day. The model then writes a brief account of what happened to them today, consistent with their soul, the weather, the mood, their notes and recent diary.
 4. **Remember.** Load `SOUL.md`, the last 7 diary entries plus the summary, `notes.md`, `correspondent.md`, `gossip.md` and today's account.
 5. **Read the letters.** Scans and photos are transcribed exactly: spelling and line breaks kept, unreadable words marked `[?]`, nothing summarised or answered.
-6. **Answer each letter.** Oldest first, at most 2 a run. Before writing they may look things up (Exa) and reread their own files. The reply is a letter: date, greeting, body, sign-off. It answers what was asked, tells one small thing from their own week and one real thing from town, and asks one question. A check then looks for claims about the real world that have no source and claims about the owner that aren't in the owner's letters; if it finds any, the letter is rewritten once without them.
+6. **Answer each letter.** Oldest first, at most 2 a run. Before writing they may look things up (Exa), search their memory and reread their own files. The reply is a letter: date, greeting, body, sign-off. It answers what was asked, tells one small thing from their own week and one real thing from town, and asks one question. A check then looks for claims about the real world that have no source and claims about the owner that aren't in the owner's letters; if it finds any, the letter is rewritten once without them.
 7. **Write it by hand** (see "Handwriting").
 8. **Send it in kind.** A paper letter gets a paper reply if paper post is set up; otherwise, and for email, the reply goes by email. A letter is marked answered only after the send succeeds, so a failed run leaves it for the next one.
 9. **Diary and notes.** After all letters, they write a diary entry of about 200 words: their day, one real thing from town, and anything they read or wrote that struck them. **Feelings and facts**: the entry may quote the owner's letter and repeat what they said, the way a real diary would. The one limit is nothing sensitive: no secrets, passwords, account numbers, addresses or phone numbers. Jev checks the entry for those; a failing entry is rewritten once, and if it still fails it is saved but not published. `notes.md` and `correspondent.md` are updated with promises, questions, open threads and facts the owner stated. Never a guess.
-10. **Wrap up.** Rebuild the public pages, write the log, and check the delivery status of earlier paper replies.
+10. **Wrap up.** Store the day's letters, diary entry and gossip in memory, file scans and reply PDFs in the shoebox, rebuild the public pages, write the log, and check the delivery status of earlier paper replies.
 
 A run with no post still does steps 3, 4, 9 and 10, so their life carries on between letters.
 
@@ -153,11 +158,21 @@ A run with no post still does steps 3, 4, 9 and 10, so their life carries on bet
 Jev (TypeSafeAI's decision model) answers typed questions with probabilities. It is the pen pal's filter and judge, not their voice:
 
 - Would this person have heard of, or cared about, this news item?
+- What mood are they in tonight, given the weather, the day and their recent diary?
+- How neat is their handwriting today?
 - Which pen pal is this paper letter for, or none?
 - Does this reply claim something unsourced?
 - Does this diary entry contain something sensitive (a secret, password, account number, address or phone number)?
 
-Turner has more to say on Jev's role in the day simulation; this section is updated when he does.
+Without the Jev connector, the main model is asked the same questions.
+
+### Memory
+
+With the Pinecone connector, every letter both ways, every diary entry and every gossip item is stored, per pen pal. Before replying, a pen pal searches it for what the owner said before, so they can bring up something from weeks ago. Without Pinecone, they rely on `notes.md`, `correspondent.md`, the diary summary and rereading their files.
+
+### The shoebox
+
+With the Box connector, each scan of the owner's letter and each handwritten reply PDF is filed in a Box folder per pen pal. The folder is private; the owner may share it. It is an archive only: nothing is read back from it.
 
 ## Model providers
 
@@ -246,7 +261,7 @@ A static site on superzima behind Caddy, in its own repo.
 
 ## Scope control
 
-**Must ship:** the daily run with email both ways, paper in through Dropscan and live paper replies through Pingen; handwriting; the control app with wizard, panel and ping; Claude, Codex and OpenRouter; the AgentMail, Exa and Jev connectors; diary pages; one pen pal; the install command; the "Host your own" page; README; public AGPL repos.
+**Must ship:** the daily run with email both ways, paper in through Dropscan and live paper replies through Pingen; handwriting; the control app with wizard, panel and ping; Claude, Codex and OpenRouter; the AgentMail, Exa, Jev and Pinecone connectors; diary pages; one pen pal; the install command; the "Host your own" page; README; public AGPL repos.
 
 **Cut first if the week runs short**, in this order: Antigravity sign-in; pen pals two and three (the files stay multi-pen-pal, the panel allows one); the waitlist form (the teaser becomes a mailto link).
 
@@ -254,6 +269,7 @@ A static site on superzima behind Caddy, in its own repo.
 
 - Open inbox: a per-pen-pal switch that lets anyone email them. Email replies only, at most 5 a run, and strangers' letters never touch the diary or notes.
 - Best-of-3 handwriting: draw each line 3 times and keep the one a model reads back most accurately.
+- The Box shoebox.
 - Install from the Fly dashboard.
 - A Sprite checkpoint after each run.
 
@@ -269,12 +285,12 @@ Each of these changes the build if it fails.
 6. Exa's connector is available to the org ("availability varies during rollout"). Fallback: another search connector.
 7. Dropscan Basic has an API token, works as a Custom API connector, and accepts a `c/o` line.
 8. Pingen's staging accepts our PDF.
-9. Jev's request shape and limits.
+9. Jev's request shape and limits; which Pinecone and Box endpoints their connectors forward, and whether Pinecone can embed text itself.
 10. The handwriting port's speed on a Sprite.
 
 ## What Turner does
 
-- Hand over, through the private prompt: a Fly token and a Sprites token; keys for AgentMail, Exa, TypeSafeAI and OpenRouter; the Dropscan scanbox number and token; Pingen credentials.
+- Hand over, through the private prompt: a Fly token and a Sprites token; keys for AgentMail, Exa, TypeSafeAI, Pinecone and OpenRouter; a Box sign-in if the shoebox gets built; the Dropscan scanbox number and token; Pingen credentials.
 - Set Dropscan's workflow to "open, scan, destroy".
 - **Post a handwritten test letter to the scanbox on Tue 24 Nov**, opening "Dear friend". It lands in the unsorted pile and is assigned once a pen pal exists.
 - Sign in to Claude, ChatGPT and Google when the wizard is ready to test.
@@ -307,7 +323,9 @@ All decided by Turner on 23 Nov 2026 unless marked.
 | 13 | Licence: AGPL-3.0. The contest rules don't restrict licences |
 | 14 | Cut order if short: Antigravity, pen pals two and three, the waitlist form. Live paper replies are protected |
 | 15 | Install is one pasted command; the Fly dashboard path is a nice-to-have |
-| 16 | Jev is the filter and judge in the day simulation; Exa and AgentMail are the other connectors |
+| 16 | Jev is the filter and judge in the day simulation, and picks mood and handwriting neatness. AgentMail and Exa are the required connectors |
 | 17 | The day is simulated before letters are answered, and the diary is written after, from the day plus what they read and wrote |
 | 18 | Public diary: feelings and facts. It may quote the owner's letters; only sensitive things (secrets, passwords, account numbers, addresses, phone numbers) are kept out |
-| 19 | Cut from the original spec: Pushover, the settings copy on a volume, US mail options, the hosted-service design, best-of-3 draws as core (boss) |
+| 19 | Judges' connectors: Pinecone memory is must-ship, the Box shoebox is a stretch goal, Ollama Cloud is not built |
+| 20 | A model, AgentMail and Exa are required; Jev, Pinecone and Box are optional extras with fallbacks |
+| 21 | Cut from the original spec: Pushover, the settings copy on a volume, US mail options, the hosted-service design, best-of-3 draws as core (boss) |
