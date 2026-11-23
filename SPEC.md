@@ -226,7 +226,7 @@ Germany
 
 - The workflow for originals is "open, scan, destroy". Nothing is forwarded.
 - Each run lists new mailings, downloads the PDF and routes it by the salutation ("Dear Margriet"). Jev picks the pen pal; anything unclear goes to the unsorted pile. A `c/o Margriet` line is added to the block only if a test letter proves Dropscan delivers it.
-- **API access is by request** and may not come with the Basic plan. Turner asks Dropscan for it now. Fallback: the panel takes an uploaded scan PDF.
+- API access is by request and may not come with every plan. Turner's token works (checked 23 Nov). For an owner without it, the panel takes an uploaded scan PDF.
 - A scanbox knows who a letter is for, not who sent it, so anyone with the address could set off a paid reply. Paper replies have a monthly cap (default 8); past it they are held and shown in the panel.
 - Paper replies give the same block as the return address.
 - Post is taken Monday to Friday. Prices are Dropscan's own and change; the wizard links to their price list instead of quoting it.
@@ -244,7 +244,7 @@ Germany
 - The letter goes to the owner's stored postal address. The return address is the Dropscan block.
 - The page is laid out from Pingen's official layout guide and the template for the destination country, not from numbers copied here: the owner's address is typed in the template's address zone, the other reserved zones stay blank, and the handwriting starts below them.
 - The print cutoff depends on the destination. No weekend printing.
-- Develop against Pingen's staging, which is a separate account with its own credentials and prints nothing. Exact endpoints come from their API docs.
+- We have live Pingen credentials only (checked 23 Nov); staging is a separate account we don't have. So development creates letters with auto-send off, which prints nothing, and deletes them. A real send needs a go from the boss. Exact endpoints come from their API docs.
 
 ## 12. Diary pages
 
@@ -299,15 +299,14 @@ Each of these changes the build if it fails.
 4. Codex and OpenRouter can generate a portrait.
 5. The AgentMail connector can create and delete inboxes, handle attachments both ways, report sender checks on incoming mail, and take a 3-page letter under 6 MB.
 6. Exa's connector is available to the org ("availability varies during rollout"). Fallback: another search connector.
-7. Dropscan grants API access on the owner's plan and it works as a Custom API connector. Whether a `c/o` line is delivered.
+7. Dropscan's API works as a Custom API connector (the token itself works, checked 23 Nov). Whether a `c/o` line is delivered.
 8. Pingen's staging accepts our PDF, laid out from the official template.
 9. Jev's request shape and limits; which Pinecone and Box endpoints their connectors forward, and whether Pinecone can embed text itself.
 10. The handwriting port's speed on a Sprite.
 
 ## 17. What Turner does
 
-- Hand over, through the private prompt: a Fly token and a Sprites token; keys for AgentMail, Exa, TypeSafeAI, Pinecone and OpenRouter; a Box sign-in if the shoebox gets built; the Dropscan scanbox number and token; Pingen production credentials and the separate staging ones.
-- **Ask Dropscan for API access now**; it is given on request.
+- Hand over, through the private prompt: a Fly token and a Sprites token; keys for AgentMail, Exa, TypeSafeAI, Pinecone and OpenRouter; a Box sign-in if the shoebox gets built; the Dropscan scanbox number and token; Pingen credentials.
 - Set Dropscan's workflow to "open, scan, destroy".
 - Give the contact address the waitlist page shows for deletion requests.
 - **Post a handwritten test letter to the scanbox on Tue 24 Nov**, opening "Dear friend". It lands in the unsorted pile and is assigned once a pen pal exists.
