@@ -32,6 +32,10 @@ class WeightsMissing(RuntimeError):
     pass
 
 
+class LineUnfinished(RuntimeError):
+    """The model never reached the end of a line. Nothing was written."""
+
+
 def sigmoid(x):
     return 1 / (1 + np.exp(-x))
 
@@ -157,7 +161,7 @@ def draw_batch(weights, lines, style, bias, seeds):
             if not complete[row]:
                 drawn.append(move)
                 complete[row] = closing[row] and bool(move[2])
-            going.append(not complete[row] and len(drawn) < 40 * len(line) + 100)
+            going.append(not complete[row] and len(drawn) < 80 * len(line) + 100)
         rows = rows[going]
         if len(rows):
             pen.step(moves[going], rows)
@@ -212,6 +216,8 @@ def draw_lines(lines, style, bias, seed=None):
                     if best[i][0] is None or result[1] < best[i][1]:
                         best[i] = result
             todo = [i for i in todo if best[i][1] > SMEARED]
+    if any(score == np.inf for _, score in best):
+        raise LineUnfinished(f"a line was never drawn to its end in {ATTEMPTS} tries; use another seed or reword it")
     if todo:
         log.warning("%d of %d lines may be hard to read", len(todo), len(lines))
     return [strokes for strokes, _ in best]

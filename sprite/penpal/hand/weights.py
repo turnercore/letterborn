@@ -58,7 +58,7 @@ def build():
             arrays[name] = np.load(io.BytesIO(data), allow_pickle=False)
 
     WEIGHTS.parent.mkdir(parents=True, exist_ok=True)
-    partial = WEIGHTS.with_suffix(".partial")
+    partial = WEIGHTS.with_suffix(f".{os.getpid()}.partial")  # setup may be running twice
     with open(partial, "wb") as f:
         np.savez(f, **arrays)
     os.replace(partial, WEIGHTS)

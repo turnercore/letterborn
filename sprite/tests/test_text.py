@@ -17,6 +17,9 @@ from penpal.hand.text import ALPHABET, LINE_CHARS, normalise, wrap
         ("hello 😀👍🏽 there", "hello there"),
         ("Ζάκυνθος", "zakynthos"),
         ("one\r\ntwo\tthree\n\nfour\n", "one\ntwo three\n\nfour"),
+        ("⅓ cup, 1½ or 2 ⅔, 10² m²", "1 over 3 cup, 1 and half or 2 and 2 over 3, 10 squared m squared"),
+        ("＄12 and 21％", "12 dollars and 21 percent"),
+        ("one\u200btwo\x0bthree\u2028four it´s", "one two three\nfour it's"),
         ("\0\x07bell", "bell"),
     ],
 )
