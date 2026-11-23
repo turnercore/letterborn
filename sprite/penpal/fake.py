@@ -4,7 +4,7 @@ import json
 
 ANSWERS = {
     "soul": json.dumps({
-        "name": "Margriet", "looks": "A tall woman of sixty with wind-reddened cheeks and a grey plait.",
+        "name": "Margriet", "work": "mends sails", "line": "Mends sails and argues with the kettle.", "looks": "A tall woman of sixty with wind-reddened cheeks and a grey plait.",
         "soul": "You are Margriet, sixty-one, and you mend sails in a shed by the canal. " * 4,
     }),
     "day": "I mended a brown sail all morning and the kettle boiled dry.",

@@ -109,7 +109,7 @@ def _about(pal):
     work = pal.setup.get("work")
     return (
         f"{pal.slug}: {pal.setup['name']}, who lives in {pal.place['name']}, {pal.place['country']}"
-        f"{f', and works {work}' if work else ''}. The last letters to and from {pal.setup['name']}:\n"
+        f"{f', {work}' if work else ''}. The last letters to and from {pal.setup['name']}:\n"
         + "\n---\n".join(text[:1500] for text in list(filter(None, letters))[:4])
     )
 

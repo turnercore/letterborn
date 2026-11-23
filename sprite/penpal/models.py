@@ -5,6 +5,7 @@ import io
 import json
 import os
 import re
+import shutil
 import subprocess
 import tempfile
 import urllib.error
@@ -88,16 +89,23 @@ CODEX_OFF = (
 )
 
 
+def _codex_command(on=()):
+    command = [
+        "codex", "exec", "--skip-git-repo-check", "--ephemeral", "--ignore-user-config", "--ignore-rules",
+        "--sandbox", "read-only", "--color", "never", "-c", 'web_search="disabled"',
+    ]
+    for feature in CODEX_OFF:
+        if feature not in on:
+            command += ["-c", f"features.{feature}=false"]
+    return command
+
+
 def _codex(task, prompt, system, images, model):
     with tempfile.TemporaryDirectory() as folder:
         answer = Path(folder) / "answer.txt"
-        command = [
-            "codex", "exec", "--skip-git-repo-check", "--ephemeral", "--ignore-user-config", "--ignore-rules",
-            "--sandbox", "read-only", "--color", "never", "--output-last-message", str(answer),
-            "-c", 'web_search="disabled"', "-c", f"developer_instructions={json.dumps(system)}",
+        command = _codex_command() + [
+            "--output-last-message", str(answer), "-c", f"developer_instructions={json.dumps(system)}",
         ]
-        for feature in CODEX_OFF:
-            command += ["-c", f"features.{feature}=false"]
         if model:
             command += ["--model", model]
         for i, image in enumerate(images):
@@ -184,8 +192,9 @@ def think_json(task, prompt, keys, **more):
 
 def portrait(description):
     """PNG bytes, or None if the provider cannot make images."""
-    # shortcut: OpenRouter only; Codex can once someone has proved its image tool headless (SPEC, "To verify first" 4)
     chosen = store.settings()["provider"]
+    if chosen["name"] == "codex":
+        return _codex_portrait(description, chosen.get("model"))
     if chosen["name"] != "openrouter":
         return None
     reply = _openrouter_call({
@@ -194,11 +203,35 @@ def portrait(description):
     })
     try:
         image = base64.b64decode(reply["images"][0]["image_url"]["url"].split(",", 1)[1])
-        picture = Image.open(io.BytesIO(image)).convert("RGB")
-        picture.thumbnail((640, 640))
-        return png(picture)
-    except (LookupError, TypeError, ValueError, OSError) as error:
+    except (LookupError, TypeError, ValueError) as error:
         raise ModelError(f"portrait: {error!r}") from None
+    return _picture(image)
+
+
+def _picture(image):
+    try:
+        picture = Image.open(io.BytesIO(image)).convert("RGB")
+    except (ValueError, OSError, Image.DecompressionBombError) as error:
+        raise ModelError(f"portrait: {error!r}") from None
+    picture.thumbnail((640, 640))
+    return png(picture)
+
+
+def _codex_portrait(description, model):
+    """Codex leaves the pictures it makes in a folder named after the thread."""
+    command = _codex_command(on=("image_generation",)) + ["--json"]
+    done = _run([*command, *(["--model", model] if model else []), "-"], description)
+    thread = re.search(r'^\{"type":\s*"thread\.started",\s*"thread_id":\s*"([0-9a-f-]{8,64})"', done.stdout, re.M)
+    if not thread:
+        raise ModelError(f"codex ended with code {done.returncode}: {done.stderr[-300:]}")
+    folder = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex") / "generated_images" / thread[1]
+    try:
+        made = sorted(folder.glob("*.png"))
+        if not made:
+            raise ModelError("codex made no picture")
+        return _picture(made[-1].read_bytes())
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
 
 
 def test():

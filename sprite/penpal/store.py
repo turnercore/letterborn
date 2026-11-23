@@ -17,7 +17,7 @@ def data():
 
 
 def make_tree():
-    for name in ("penpals", "archive", "unsorted", "inbox", "outbox", "public", "runs", "births", "cache", "locks"):
+    for name in ("penpals", "candidates", "archive", "unsorted", "inbox", "outbox", "public", "runs", "births", "cache", "locks"):
         (data() / name).mkdir(parents=True, exist_ok=True)
     config = data() / "config"
     config.mkdir(mode=0o700, exist_ok=True)

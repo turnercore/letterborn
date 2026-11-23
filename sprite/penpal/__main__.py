@@ -67,7 +67,12 @@ def _place(args):
 def place(args):
     if args.search is not None:
         return {"places": world.search(args.search)}
-    found = _place(args)
+    return _seen(_place(args))
+
+
+def _seen(found):
+    """A place as it is right now."""
+    found = dict(found)
     found["local_time"] = world.local_now(found).isoformat(timespec="minutes")
     try:
         found["weather"] = world.weather_words(world.weather(found))
@@ -78,18 +83,41 @@ def place(args):
 
 def pal_create(args):
     birth.check_room()
-    found = _place(args)
+    if args.candidate:
+        folder, record = birth.candidate(args.candidate)
+        if record["state"] != "ready":
+            raise ValueError("that person is not ready")
+        if store.is_locked(folder / ".lock"):
+            raise ValueError("that person is already being born")
+        found = {key: value for key, value in record["place"].items() if key not in ("local_time", "weather")}
+    else:
+        found = _place(args)
     birth_id = store.new_id()
     if args.wait:
         with awake.awake(f"penpal-{birth_id}"):
-            return {"birth": birth_id, "place": found, "result": birth.birth(birth_id, found)}
-    detach("_birth", birth_id, json.dumps(found))
+            return {"birth": birth_id, "place": found, "result": birth.birth(birth_id, found, args.candidate)}
+    detach("_birth", birth_id, json.dumps(found), *([args.candidate] if args.candidate else []))
     return {"birth": birth_id, "place": found}
 
 
 def _birth(args):
     with awake.awake(f"penpal-{args.id}"):
-        return birth.birth(args.id, json.loads(args.place))
+        return birth.birth(args.id, json.loads(args.place), args.candidate)
+
+
+def pal_candidate(args):
+    if args.id:
+        return birth.shown(args.id)
+    candidate_id, lock = birth.new_candidate(_seen(_place(args)))
+    detach("_candidate", candidate_id, str(lock.fileno()), pass_fds=(lock.fileno(),))
+    return birth.shown(candidate_id)
+
+
+def _candidate(args):
+    os.set_inheritable(args.lock, False)
+    with awake.awake(f"penpal-{args.id}"):
+        birth.make_candidate(args.id)
+    return {"candidate": args.id}
 
 
 def pal_pause(args):
@@ -208,7 +236,7 @@ def parse():
     made.add_argument("--force", action="store_true", help="even if a run finished under 12 hours ago")
     made.add_argument("--wait", action="store_true", help="run in the foreground")
     command("status", status)
-    for words, do in (("place", place), ("pal create", pal_create)):
+    for words, do in (("place", place), ("pal create", pal_create), ("pal candidate", pal_candidate)):
         made = command(words, do)
         made.add_argument("--random", action="store_true")
         made.add_argument("--place", type=int, metavar="GEONAMES_ID")
@@ -217,7 +245,10 @@ def parse():
         made.add_argument("--name")
         if do is place:
             made.add_argument("--search")
+        elif do is pal_candidate:
+            made.add_argument("--id", help="the candidate to look at")
         else:
+            made.add_argument("--candidate", help="the one to bring to life")
             made.add_argument("--wait", action="store_true", help="stay until the pen pal is born")
     made = command("pal pause", pal_pause)
     made.add_argument("slug")
@@ -235,6 +266,10 @@ def parse():
     made = command("_birth", _birth)
     made.add_argument("id")
     made.add_argument("place")
+    made.add_argument("candidate", nargs="?")
+    made = command("_candidate", _candidate)
+    made.add_argument("id")
+    made.add_argument("lock", type=int)
     return parser.parse_args()
 
 
