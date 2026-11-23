@@ -130,7 +130,11 @@ def _births():
 def status(args):
     living, unsent = [], []
     for one in pals.pals():
-        entries = one.ledger()["letters"]
+        try:
+            entries = one.ledger()["letters"]
+        except ValueError:
+            living.append({"pal": one.slug, "name": one.setup["name"], "error": "their ledger cannot be read"})
+            continue
         states = [entry["state"] for entry in entries.values() if entry["kind"] != "intro"]
         living.append({
             "pal": one.slug, "name": one.setup["name"], "place": one.place, "paused": one.setup["paused"],

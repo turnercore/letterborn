@@ -25,11 +25,14 @@ class LetterError(Exception):
 # In
 
 
+def _has(pal, source):
+    return any(entry.get("source") == source for entry in pal.ledger()["letters"].values())
+
+
 def _seen(source):
-    for one in pals.pals():
-        if any(entry.get("source") == source for entry in one.ledger()["letters"].values()):
-            return True
-    return any(store.read_json(p)["source"] == source for p in (store.data() / "unsorted").glob("*/item.json"))
+    return any(_has(one, source) for one in pals.pals()) or any(
+        store.read_json(p)["source"] == source for p in (store.data() / "unsorted").glob("*/item.json")
+    )
 
 
 def receive(pal, source, kind, files, text=None):
@@ -49,7 +52,7 @@ def receive(pal, source, kind, files, text=None):
 
 def fetch(pal):
     for item in post.fetch(pal.slug):
-        if not _seen(item.source):
+        if not _has(pal, item.source):
             receive(pal, item.source, item.kind, item.files)
         item.done()
 
@@ -107,8 +110,7 @@ def assign(unsorted_id, slug):
 def _give(folder, pal):
     item = store.read_json(folder / "item.json")
     with store.locked(pal.lock_path, wait=5):
-        known = any(entry.get("source") == item["source"] for entry in pal.ledger()["letters"].values())
-        if not known:  # a run killed between these two steps has already given it
+        if not _has(pal, item["source"]):  # a run killed between these two steps has already given it
             receive(pal, item["source"], item["kind"], _scans(folder), item["text"])
         shutil.rmtree(folder)
 

@@ -1,0 +1,94 @@
+"""Nothing private reaches /data/public."""
+
+import pytest
+
+from penpal import models, pages, privacy, run, store
+
+pytestmark = pytest.mark.usefixtures("data")
+
+
+def published(root):
+    return b"\n".join(path.read_bytes() for path in (root / "public").rglob("*") if path.is_file())
+
+
+def test_only_the_diary_may_quote(data, margriet, answers):
+    marks = {}
+    for name in ("SOUL.md", "notes.md", "correspondent.md"):
+        marks[name] = f"MARK-{name[:4]}"
+        (margriet.dir / name).write_text(marks[name] + "\n")
+    marks["letter"] = "MARK-letter"
+    store.change_settings({
+        "owner": {"email": "mark-settings@example.org", "postal_address": ["Sam", "Mark-settings 12", "1234 AB Town"]},
+        "pingen": {"client_secret": "MARK-secret"},
+    })
+    (data / "inbox/margriet").mkdir()
+    (data / "inbox/margriet/a.txt").write_text(f"Dear Margriet,\n\n{marks['letter']} and my cat Pickle.\n\nSam")
+    answers["diary"] = "Sam wrote: my cat Pickle. <script>alert(1)</script>"
+    answers["reply"] = "MARK-reply\n\nDear Sam,\n\nHello.\n\nMargriet"
+    answers["notes"] = '{"notes": "MARK-note", "facts": []}'
+    run.run(store.new_id())
+
+    assert marks["letter"] in margriet.read("letters/0001-in.md") and "MARK-reply" in margriet.read("letters/0001-out.md")
+    public = published(data)
+    assert b"Sam wrote: my cat Pickle." in public and b"<script>alert" not in public
+    assert b"mark-" not in public.lower()
+    folder = data / "public/margriet"
+    assert {p.name for p in folder.iterdir()} == {"index.html", "signature.webp", "first-letter-1.webp"}
+    assert not any("MARK" in text for text in (p.read_text() for p in margriet.dir.glob("log/*.json")))
+
+
+@pytest.mark.parametrize("leak", [
+    "Call Sam on +31 6 1234 5678.", "Call Sam on 06-12345678.", "Call (555) 123-4567.", "IBAN NL91 ABNA 0417 1643 00.",
+    "Sam lives at Kerkstraat 12.", "kerkstraat  12", "sam@example.org", "The card is 4111 1111 1111 1111.",
+])
+def test_a_leaking_entry_is_saved_but_not_published(data, margriet, answers, leak):
+    store.change_settings({"owner": {"postal_address": ["Sam", "Kerkstraat 12", "1234 AB Town"]}})
+    answers["diary"] = answers["diary-again"] = f"A day. {leak}"
+    run.run(store.new_id())
+    assert margriet.diary(margriet.today())[-1] == f"A day. {leak}"
+    assert leak.encode() not in published(data) and b"A day." not in published(data)
+
+
+def test_a_leaking_entry_is_rewritten_once(data, margriet, answers):
+    answers["diary"], answers["diary-again"] = "The password is tulip.", "Sam told me something."
+    answers["judge"] = lambda prompt: "yes" if "tulip" in prompt and "sensitive" in prompt else None
+    run.run(store.new_id())
+    assert b"Sam told me something." in published(data) and b"tulip" not in published(data)
+
+
+def test_a_check_that_cannot_run_blocks_publishing(data, margriet, answers):
+    def judge(prompt):
+        if "something sensitive" in prompt:
+            raise models.ModelError("the judge is out")
+
+    answers["judge"], answers["diary"] = judge, "An innocent day."
+    record = run.run(store.new_id())
+    assert record["pals"] == {"margriet": "1 errors"}
+    assert margriet.diary(margriet.today())[-1] == "An innocent day."
+    assert b"An innocent day." not in published(data)
+
+
+def test_an_unchecked_intro_letter_is_not_shown(data, margriet):
+    entry = margriet.ledger()["letters"]["0000"]
+    del entry["public"]
+    margriet.save_letter("0000", entry)
+    pages.build()
+    assert not list((data / "public/margriet").glob("first-letter*"))
+
+
+def test_a_hand_made_entry_is_private(data, margriet):
+    (margriet.dir / "diary/2026-01-01.md").write_text("MARK without a header\n")
+    pages.build()
+    assert b"MARK" not in published(data)
+
+
+@pytest.mark.parametrize("fine", [
+    "We sat at table 12 until 23:30 on 23 November 2026.", "The war of 1914-1918, 3.2 mm of rain, 1200 sheep.",
+])
+def test_ordinary_numbers_are_fine(fine):
+    assert privacy.publishable(fine)
+
+
+def test_logs_are_scrubbed(data):
+    store.change_settings({"owner": {"email": "sam@example.org", "postal_address": ["Sam", "Kerkstraat 12"]}})
+    assert store.scrub("no route to KERKSTRAAT 12 for sam@example.org") == "no route to [private] for [private]"

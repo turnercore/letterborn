@@ -87,6 +87,8 @@ def is_locked(path):
     try:
         lock(path, wait=0).close()
         return False
+    except FileNotFoundError:
+        return False
     except Locked:
         return True
 

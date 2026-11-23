@@ -17,21 +17,29 @@ HOME = "https://penpal.elephanthand.com"
 
 
 def build():
+    """Rebuild everything. A pen pal whose page cannot be built keeps the one they had, and the error is raised at the end."""
+    failed = None
     with store.locked(store.data() / "locks" / "pages", wait=60):
         files = {"style.css": CSS.encode()}
-        living = pals.pals()
-        for pal in living:
-            files |= _pen_pal(pal)
-        files["index.html"] = _index(living).encode()
+        living, stuck = pals.pals(), []
         root = store.data() / "public"
+        for pal in living:
+            try:
+                files |= _pen_pal(pal)
+            except Exception as error:
+                failed = error
+                stuck.append(pal.slug)
+        files["index.html"] = _index(living).encode()
         for name, content in files.items():
             store.write(root / name, content)
         for path in sorted(root.rglob("*"), reverse=True):
             if path.is_dir():
                 if not any(path.iterdir()):
                     path.rmdir()
-            elif str(path.relative_to(root)) not in files:
+            elif str(path.relative_to(root)) not in files and path.relative_to(root).parts[0] not in stuck:
                 path.unlink()
+    if failed:
+        raise failed
 
 
 def _page(title, body):
@@ -113,7 +121,8 @@ def _pen_pal(pal):
     letter = ""
     if intro.get("public"):
         for i, page in enumerate(intro["reply"]["payload"]["pages"], 1):
-            shown = picture(page, f"first-letter-{i}.webp", 1200, f"{name}'s first letter, page {i}", "sheet")
+            words = f"It reads: {pal.read('letters/0000-out.md')}" if i == 1 else f"page {i}"
+            shown = picture(page, f"first-letter-{i}.webp", 1200, f"{name}'s first letter. {words}", "sheet")
             letter += f'<a href="/{slug}/first-letter-{i}.webp">{shown}</a>'
         letter = f'<section class="first"><h2>Their first letter</h2>{letter}</section>'
 
