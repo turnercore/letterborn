@@ -19,8 +19,6 @@ from .weights import WEIGHTS
 
 CODES = {char: i for i, char in enumerate(ALPHABET)}
 MIXTURES = 20
-# Fixed, so a seed gives the same lines however many CPUs draw them.
-BATCH = 4
 # A line scoring worse than this has probably garbled, and is drawn again.
 SMEARED = 13
 ATTEMPTS = 4
@@ -176,9 +174,10 @@ def draw_batch(weights, lines, style, bias, seeds):
     return results
 
 
-def draw_lines(lines, style, bias, seed=None):
+def draw_lines(lines, style, bias, seed=None, line_seeds={}):
     """Draw each line in parallel, redrawing only those that garbled.
 
+    line_seeds: {line number: seed} for lines that get a seed of their own.
     Returns one (n, 3) array of pen movements per line.
     """
     if not WEIGHTS.exists():
@@ -202,19 +201,17 @@ def draw_lines(lines, style, bias, seed=None):
         return pickle.loads(done.stdout)
 
     seeds = np.random.SeedSequence(seed).spawn(len(lines))
+    for i, own in line_seeds.items():
+        seeds[i] = np.random.SeedSequence(own)
     best = [(None, np.inf)] * len(lines)
     todo = sorted(range(len(lines)), key=lambda i: -len(lines[i]))
     with ThreadPoolExecutor(len(os.sched_getaffinity(0))) as pool:
         for _ in range(ATTEMPTS):
-            batches = [todo[i : i + BATCH] for i in range(0, len(todo), BATCH)]
-            jobs = [
-                ([lines[i] for i in batch], style, bias, [seeds[i].spawn(1)[0] for i in batch])
-                for batch in batches
-            ]
-            for batch, results in zip(batches, pool.map(run, jobs)):
-                for i, result in zip(batch, results):
-                    if best[i][0] is None or result[1] < best[i][1]:
-                        best[i] = result
+            # One line at a time: side by side, rounding lets each line change the others.
+            jobs = [([lines[i]], style, bias, [seeds[i].spawn(1)[0]]) for i in todo]
+            for i, (result,) in zip(todo, pool.map(run, jobs)):
+                if best[i][0] is None or result[1] < best[i][1]:
+                    best[i] = result
             todo = [i for i in todo if best[i][1] > SMEARED]
     if any(score == np.inf for _, score in best):
         raise LineUnfinished(f"a line was never drawn to its end in {ATTEMPTS} tries; use another seed or reword it")

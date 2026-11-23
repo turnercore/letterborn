@@ -22,7 +22,7 @@ WINDOW, POSTAGE, EDGE, CORNER = (22, 60, 85.5, 25.5), (20, 40, 89.5, 47.5), 5, (
 needs_weights = pytest.mark.skipif(not WEIGHTS.exists(), reason="handwriting weights not built")
 
 
-def scribble(lines, style, bias, seed):
+def scribble(lines, style, bias, seed, line_seeds={}):
     """Stands in for the model: zigzags, some of them far too wide or tall."""
     rng = np.random.default_rng(seed)
     drawn = []
@@ -216,7 +216,8 @@ def test_a_long_place_does_not_shrink_the_letter():
     "change",
     [
         {"style": 13}, {"bias": 0.5}, {"bias": float("nan")}, {"variant": "fax"}, {"variant": "paper"}, {"text": " 😀 "},
-        {"recipient": ADDRESS}, {"place": "Jiangyou"}, {"max_pages": 0}, {"max_pages": 5}, {"variant": "paper", "recipient": "Erika, Berlin"},
+        {"recipient": ADDRESS}, {"place": "Jiangyou"}, {"max_pages": 0}, {"max_pages": 5}, {"line_seeds": {1: 1}}, {"line_seeds": {-1: 1}},
+        {"variant": "paper", "recipient": "Erika, Berlin"},
         {"variant": "paper", "recipient": ["  "]}, {"variant": "paper", "recipient": ["Erika", "\u0378"]},
         {"variant": "paper", "recipient": ["line"] * 7}, {"variant": "paper", "recipient": ["W" * 60]},
     ],
@@ -230,6 +231,23 @@ def test_bad_requests(no_hand, tmp_path, change):
 def test_address_letters_missing_from_the_font():
     _, lines = layout.lay_out_address(["Große Straße", "Иван"])
     assert [text for text, _, _ in lines] == ["Große Straße", "Ivan"]
+
+
+@needs_weights
+def test_one_line_drawn_anew():
+    lines = ["Your letter came on Thursday, a little bent", "and I read it twice", "standing up in the hall", "Love,", "Jan"]
+    before = model.draw_lines(lines, 0, 0.8, 1)
+    after = model.draw_lines(lines, 0, 0.8, 1, {1: 5})
+    assert [np.array_equal(a, b) for a, b in zip(before, after)] == [True, False, True, True, True]
+    alone = model.draw_lines(lines[:1], 0, 0.8, 1)
+    assert np.array_equal(before[0], alone[0]), "a line depends on the lines drawn with it"
+
+
+def test_the_lines_come_back_in_drawing_order(fake_hand, tmp_path):
+    letter = render_letter(
+        "Dear friend,\n\nHello.\n\nLove,\nJan", tmp_path, style=0, bias=0.8, variant="paper", recipient=ADDRESS, place="Gypsy",
+    )
+    assert letter.lines == ["Gypsy", "Dear friend,", "Hello.", "Love,", "Jan"]
 
 
 @needs_weights
