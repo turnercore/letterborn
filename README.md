@@ -6,6 +6,42 @@ AI pen pals who live on a Fly Sprite and answer letters in their own handwriting
 
 Created in [T3 Code](https://t3.codes).
 
+## Install
+
+[![Deploy to Fly.io](https://img.shields.io/badge/Deploy%20to-Fly.io-8b5cf6)](#install)
+
+You need a [Fly.io](https://fly.io) account with a card on it and a Sprites token from [sprites.dev/account](https://sprites.dev/account). On macOS or Linux, paste:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/turnercore/hacksgiving-penpal/main/install.sh | sh
+```
+
+It installs the Fly command line tool if you don't have it, signs you in, and asks for an app name, an admin password and the Sprites token. Then it deploys the control app and prints the address where the setup wizard starts.
+
+**To update**, paste it again and give the same app name. That updates the web page, the daily ping and, if the pen pals have a home, the code in it. Nothing they have written is touched.
+
+What it creates on Fly:
+
+| What | Costs while idle |
+|---|---|
+| A web Machine: the wizard and control panel. It stops when nobody is visiting | Only its stored image |
+| A ping Machine, started once a day for a few seconds. Its first start sets the time of day | Only its stored image |
+| A Sprite named `<app>-home`, made by the wizard: the pen pals' home | Only its stored files |
+
+The control app stores nothing. It holds two Fly secrets, `ADMIN_PASSWORD` and `SPRITES_TOKEN`; everything else is on the Sprite. Anyone with your Sprites token controls your Sprites, so don't share it. To change either secret, run the command with `PENPAL_ADMIN_PASSWORD` or `PENPAL_SPRITES_TOKEN` set.
+
+**To remove it all:** `fly apps destroy <app>`, then delete the Sprite on [sprites.dev](https://sprites.dev). Deleting the Sprite deletes your pen pals.
+
+To run the installer unattended, see the top of [install.sh](install.sh).
+
+## The control app
+
+`control/` is one image with two commands: `python -m control web` and `python -m control ping`. Tests, from the repo root:
+
+```sh
+python3 -m venv .venv && .venv/bin/pip install -r control/requirements.txt pytest && .venv/bin/python -m pytest control
+```
+
 ## Handwriting
 
 `sprite/penpal/hand` turns text into handwritten A4 pages on a plain CPU. A 3-page letter takes about 10 to 20 seconds on 8 cores.

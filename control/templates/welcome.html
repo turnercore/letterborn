@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}Welcome to Pen Pal{% endblock %}
+{% block main %}
+<p class="step">Step 1 of 7</p>
+<h1>Welcome</h1>
+<p>You are about to get a pen pal: someone who lives in a real town, has their own day every day, and answers your letters by hand.</p>
+<h2>What you need</h2>
+<ul>
+  <li>This Fly account, with a card on it.</li>
+  <li>A mind for them: a Claude or ChatGPT subscription, or an OpenRouter key.</li>
+  <li>Free accounts at AgentMail (their inbox) and Exa (their local news).</li>
+  <li>Only for letters on paper: an account that scans your post and one that prints it.</li>
+</ul>
+<h2>What it costs</h2>
+<p>By email only, it can fit inside the free allowances. <a href="https://fly.io/pricing/">Fly's free plan</a> includes $5 of usage a month. Your model provider may charge for what they think and write.</p>
+<p>Real post is about €15, depending on the services you choose.</p>
+<p><a class="button" href="{{ url_for('their_home') }}">Find them a home</a></p>
+{% endblock %}
