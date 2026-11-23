@@ -206,7 +206,7 @@ def test_a_long_place_does_not_shrink_the_letter():
     for place in ("Jiangyou", "The hills on the eastern slopes of the mountains " * 4):
         spots = layout.lay_out(*sources, "paper", place)
         drawn = scribble([spot.text for spot in spots], 0, 0.8, 1)
-        drawn[0] = np.array([[9.0 * len(place), 0, 0], [1, 1, 0]])
+        drawn[0] = np.array([[0, 0, 0], [9.0 * len(place), 1, 0]])
         pages = layout.arrange(drawn, spots, np.random.default_rng(1))
         heights.append(np.ptp(pages[0][-1][:, 1]))
     assert heights[0] == pytest.approx(heights[1], rel=0.05)

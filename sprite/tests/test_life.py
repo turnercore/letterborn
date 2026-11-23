@@ -152,7 +152,10 @@ def test_paper_is_routed_held_at_the_cap_and_assigned_by_hand(data, margriet, an
     street = "Kerkstraat 12"
     store.change_settings({
         "owner": {"postal_address": ["Sam Smit", street, "1234 AB Amsterdam"]}, "paper": {"enabled": True, "monthly_cap": 1},
+        "letters": {"max_pages": 4},
     })
+    answers["reply"] = "Dear Sam,\n\n" + "a line\n\n" * 40 + "Margriet"
+
     def route(prompt):
         return "margriet" if "Which of PEOPLE" in prompt else None
 
@@ -176,12 +179,13 @@ def test_paper_is_routed_held_at_the_cap_and_assigned_by_hand(data, margriet, an
     assert letter(margriet, "0002")["reply"]["status"] == "held"
     again = letter(margriet, "0002")["reply"]["drawn"]
     new = ["Sam Smit", "Markt 1", "1234 AB Amsterdam"]
-    store.change_settings({"paper": {"monthly_cap": 2}, "owner": {"postal_address": new}})
+    store.change_settings({"paper": {"monthly_cap": 2}, "owner": {"postal_address": new}, "letters": {"max_pages": 1}})
     live()
     assert letter(margriet, "0002")["state"] == "sent" and len(outbox(data)) == 3
     key = letter(margriet, "0002")["reply"]["payload"]["key"]
     document = pypdfium2.PdfDocument(data / "outbox" / key / "letter.pdf")
     words = document[0].get_textpage().get_text_bounded()
+    assert len(document) == 3, "a letter already written keeps its pages"
     document.close()
     assert "Markt 1" in words and street not in words, "the address it was held with"
     assert drawn == again == letter(margriet, "0002")["reply"]["drawn"]
