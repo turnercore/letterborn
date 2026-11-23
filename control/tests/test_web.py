@@ -1,3 +1,5 @@
+from concurrent.futures import ThreadPoolExecutor
+
 import pytest
 
 from control.web import create_app
@@ -61,6 +63,21 @@ def test_everything_needs_the_password(client, home):
 def test_a_wrong_password_does_not_sign_in(client, password):
     assert client.post("/login", data={"password": password}, **HTTPS).status_code == 403
     assert client.get("/welcome", **HTTPS).location == "/login"
+
+
+def test_guesses_at_the_same_time_are_turned_away(client):
+    client.application.config["WRONG_PASSWORD_WAIT"] = 1
+    with ThreadPoolExecutor() as pool:
+        guess = lambda _: client.application.test_client().post("/login", data={"password": "x"}, **HTTPS)
+        codes = [reply.status_code for reply in pool.map(guess, range(4))]
+    assert sorted(codes) == [403, 429, 429, 429]
+
+
+def test_forms_on_other_sites_are_refused(client, home):
+    sign_in(client)
+    for origin, status in (("https://evil.example", 403), ("null", 403), ("https://localhost", 302)):
+        assert client.post("/home", headers={"Origin": origin}, **HTTPS).status_code == status
+    assert home.built == 1
 
 
 def test_cookie_is_locked_down(client):

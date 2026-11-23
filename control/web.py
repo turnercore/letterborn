@@ -8,8 +8,9 @@ import threading
 import time
 from datetime import timedelta
 from functools import wraps
+from urllib.parse import urlsplit
 
-from flask import Flask, flash, redirect, render_template, request, session, url_for
+from flask import Flask, abort, flash, redirect, render_template, request, session, url_for
 
 from .home import VERSION, CommandFailed, NotInstalled, from_environment
 from .sprites import SpritesError
@@ -40,6 +41,12 @@ def create_app(home=None):
         return app
 
     home = home or from_environment()
+
+    @app.before_request
+    def same_origin():
+        origin = request.headers.get("Origin")
+        if request.method == "POST" and origin and urlsplit(origin).netloc != request.host:
+            abort(403)
 
     @app.after_request
     def headers(response):
@@ -73,10 +80,16 @@ def create_app(home=None):
         if request.method != "POST":
             return render_template("login.html")
         given = request.form.get("password", "")
-        with login_lock:  # one guess at a time, and a second's wait for each wrong one
+        # One guess at a time, and a second's wait for each wrong one. Others are turned away
+        # at once, so that a flood of guesses cannot keep every thread waiting.
+        if not login_lock.acquire(blocking=False):
+            return render_template("login.html", error="Too many tries. Wait a moment."), 429
+        try:
             if not hmac.compare_digest(given.encode(), password.encode()):
                 time.sleep(app.config.get("WRONG_PASSWORD_WAIT", 1))
                 return render_template("login.html", error="That is not the password."), 403
+        finally:
+            login_lock.release()
         session.permanent = True
         session["owner"] = True
         return redirect(url_for("index"))

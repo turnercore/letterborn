@@ -59,12 +59,14 @@ class Sprites:
             raise
 
     def create(self, name):
-        """Create the Sprite, unless it is already there."""
+        """Create the Sprite. False if there already is one of that name."""
         try:
             self.request("POST", "/v1/sprites", body={"name": name})
         except SpritesError as error:
             if error.status != 409:
                 raise
+            return False
+        return True
 
     def make_public(self, name):
         self.request("PUT", f"/v1/sprites/{name}", body={"url_settings": {"auth": "public"}})

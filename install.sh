@@ -21,13 +21,14 @@ ask() { # ask QUESTION [hidden]
   if [ "${2:-}" ]; then
     trap 'stty echo </dev/tty; exit 130' INT TERM
     stty -echo </dev/tty
-    IFS= read -r answer </dev/tty
+    IFS= read -r answer </dev/tty || answer=
     stty echo </dev/tty
     trap - INT TERM
     printf '\n' >/dev/tty
   else
-    IFS= read -r answer </dev/tty
+    IFS= read -r answer </dev/tty || answer=
   fi
+  [ "$answer" ] || die "That needs an answer. Run the command again."
 }
 
 find_fly() {
@@ -42,8 +43,15 @@ machine_id() { # machine_id NAME, or nothing
     sed -n "s/^\"id\":\"\([0-9a-f]*\)\",\"name\":\"$1\".*/\1/p"
 }
 
+set_secret() { # set_secret NAME VALUE, through a pipe so that it is never on a command line
+  printf %s "$2" | "$fly" secrets set "$1=-" -a "$app" --stage >/dev/null
+}
+
 on_web() { # runs a command on the web Machine, which the visit wakes up
-  curl -fsS -o /dev/null --retry 8 --retry-all-errors "https://$app.fly.dev/login"
+  for _ in 1 2 3 4 5 6 7 8; do
+    ! curl -fsS -m 20 -o /dev/null "https://$app.fly.dev/login" 2>/dev/null || break
+    sleep 5
+  done
   "$fly" machine exec "$web" "python -m control $1" -a "$app" --timeout 60
 }
 
@@ -72,7 +80,9 @@ main() {
     die "\"$app\" will not do: 3 to 30 lower case letters, numbers and dashes, starting with a letter."
 
   if secrets=$("$fly" secrets list -a "$app" --json 2>/dev/null); then
-    if ! printf %s "$secrets" | grep -q '"SPRITES_TOKEN"' && "$fly" machine list -a "$app" -q | grep -q '[0-9a-f]'; then
+    # The image label below marks a Pen Pal. An app without Machines is one whose install stopped halfway.
+    machines=$("$fly" machine list -a "$app" --json) || die "Could not look at $app. Try again in a minute."
+    if printf %s "$machines" | grep -q '"id"' && ! printf %s "$machines" | grep -q ":penpal-[0-9]"; then
       die "You already have a Fly app called $app, and it is not a Pen Pal. Choose another name."
     fi
     say "Updating $app"
@@ -98,11 +108,8 @@ main() {
     printf 'header = "Authorization: Bearer %s"' "$token" |
       curl -fsS -o /dev/null -K - https://api.sprites.dev/v1/sprites || die "Sprites refused that token."
   fi
-  # Through a pipe, so that neither is ever on a command line.
-  {
-    [ -z "$password" ] || printf 'ADMIN_PASSWORD=%s\n' "$password"
-    [ -z "$token" ] || printf 'SPRITES_TOKEN=%s\n' "$token"
-  } | { [ -z "$password$token" ] || "$fly" secrets import -a "$app" --stage >/dev/null; }
+  [ -z "$password" ] || set_secret ADMIN_PASSWORD "$password"
+  [ -z "$token" ] || set_secret SPRITES_TOKEN "$token"
 
   source=${PENPAL_SOURCE:-}
   if [ -z "$source" ]; then

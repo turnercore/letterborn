@@ -61,6 +61,15 @@ def test_build_makes_a_public_home_and_can_be_repeated(fake, home):
     assert upload.extractfile("VERSION").read().decode() == f"{VERSION}\n"
 
 
+def test_build_leaves_someone_elses_sprite_alone(fake, home):
+    home.sprites.create(home.name)
+    fake.reply = says("", 1)  # it has no pen pal folder
+    with pytest.raises(CommandFailed, match="already a Sprite"):
+        home.build()
+    sprite = fake.sprites[home.name]
+    assert not sprite["public"] and not sprite["files"] and not sprite["services"]
+
+
 def test_state(fake, home):
     assert home.state() is None
     home.sprites.create(home.name)
@@ -121,3 +130,5 @@ def test_update_only_touches_an_out_of_date_home(fake, home):
     fake.reply = lambda argv: says("old\nidle\n0\nDone\n")(argv)
     assert cli.update(home)["home"] == "installing"
     assert fake.sprites["my-app-home"]["files"]
+    # Nothing is being installed and the old version is still there.
+    assert cli.report(home.state())["home"] == "failed"

@@ -5,6 +5,7 @@ set -euo pipefail
 
 base=/home/sprite/penpal
 cd "$base"
+trap 'exit 143' TERM
 exec 9>>lock
 flock -w 5 9 || exit 0 # another install is running
 exec >install.log 2>&1
@@ -28,10 +29,9 @@ python3 -m venv "$new/venv"
 echo "Fetching what the pen pals need"
 "$new/venv/bin/python" -m penpal setup
 
-old=$(readlink -f current || true)
+# The old version may still be in the middle of a run, so it is kept for a day from here.
+[ ! -e current ] || touch "$(readlink -f current)"
 ln -sfn "$new" current.new
 mv -T current.new current
-for dir in v-*; do # the old version may still be in the middle of a run
-  [ "$base/$dir" = "$new" ] || [ "$base/$dir" = "$old" ] || rm -rf "$dir"
-done
+find . -maxdepth 1 -name 'v-*' -mtime +0 -exec rm -rf {} +
 echo "Done"

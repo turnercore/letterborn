@@ -63,14 +63,19 @@ class Home:
     def build(self):
         """Create, repair or update the home. Returns while the code is still being installed."""
         run = self.sprites
-        run.create(self.name)
+        # Someone's own Sprite of this name must not be changed, let alone made public.
+        if not run.create(self.name) and run.exec(self.name, "test", "-d", BASE).code:
+            raise CommandFailed(
+                f"There is already a Sprite called {self.name}, and no pen pals live in it."
+                " Delete it on sprites.dev if you do not need it, then try again."
+            )
         run.write(self.name, f"{BASE}/upload.tar.gz", tarball())
         run.write(self.name, f"{BASE}/install.sh", (ROOT / "control/install-home.sh").read_bytes())
         self.check(
             "bash",
             "-c",
             "sudo mkdir -p /data/public && sudo chown sprite: /data /data/public"
-            f" && {{ setsid nohup bash {BASE}/install.sh </dev/null >/dev/null 2>&1 & }}",
+            f" && {{ setsid nohup timeout -k 30 1h bash {BASE}/install.sh </dev/null >/dev/null 2>&1 & }}",
         )
         # The system's Python and a fixed folder, so this never depends on the installed version.
         run.service(

@@ -36,7 +36,8 @@ def update(home):
 def report(state):
     if state is None:
         return {"home": "none"}
-    step = "installing" if state["installing"] else "failed" if state["failed"] else "ready"
+    ready = state["version"] == VERSION and not state["failed"]
+    step = "installing" if state["installing"] else "ready" if ready else "failed"
     return {"home": step, "version": state["version"], "log": state["log"]}
 
 
