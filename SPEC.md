@@ -282,9 +282,9 @@ A static site on superzima behind Caddy, in its own repo.
 
 ## 15. Scope control
 
-**Must ship:** the daily run with email both ways, paper in through Dropscan and live paper replies through Pingen; handwriting; the control app with wizard, panel and ping; Claude, Codex and OpenRouter; the AgentMail, Exa, Jev and Pinecone connectors; diary pages; one pen pal; the install command; the "Host your own" page; README; public AGPL repos; the edited demo video and the company news post.
+**Must ship:** the daily run with email both ways, paper in through Dropscan and live paper replies through Pingen; handwriting; the control app with wizard, panel and ping; Claude, Codex and OpenRouter; the AgentMail, Exa, Jev and Pinecone connectors; diary pages; up to three pen pals; the install command; the "Host your own" page; README; public AGPL repos; the edited demo video and the company news post.
 
-**Cut first if the week runs short**, in this order: the waitlist form (the teaser becomes a mailto link).
+**Cut first if the week runs short**: the waitlist form (the teaser becomes a mailto link).
 
 **Stretch, only if must-ship is done:**
 
