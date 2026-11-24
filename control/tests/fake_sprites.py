@@ -13,6 +13,8 @@ class FakeSprites(ThreadingHTTPServer):
         super().__init__(("127.0.0.1", 0), Handler)
         self.sprites = {}  # name -> {"public", "files", "services", "commands"}
         self.reply = lambda argv: b"\x03\x00"  # what exec answers
+        self.exec_status = 200
+        self.stdin = None  # of the last command: the query's say, and the body
         threading.Thread(target=self.serve_forever, daemon=True).start()
 
     @property
@@ -72,7 +74,8 @@ class Handler(BaseHTTPRequestHandler):
             case "POST", ["exec"]:
                 argv = [value for key, value in query if key == "cmd"]
                 sprite["commands"].append(argv)
-                return self.answer(200, fake.reply(argv))
+                fake.stdin = dict(query).get("stdin"), body
+                return self.answer(fake.exec_status, fake.reply(argv))
         self.answer(404, {"error": "no such endpoint"})
 
     do_GET = do_PUT = do_POST = handle_any

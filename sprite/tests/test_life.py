@@ -42,6 +42,8 @@ def test_a_letter_is_answered_once(data, margriet):
     assert margriet.setup["name"] == "Margriet" and margriet.slug == "margriet"
     for name in ("SOUL.md", "setup.json", "gossip.md", "notes.md", "correspondent.md", "signature.png", "weather.json"):
         assert (margriet.dir / name).exists(), name
+    with Image.open(margriet.dir / "signature.png") as signature:
+        assert signature.getchannel("A").getextrema()[0] == 0, "no paper behind the signature"
     assert margriet.setup["hand"]["style"] in letters.hand.RELIABLE_STYLES
     assert len(outbox(data)) == 1 and letter(margriet, "0000")["state"] == "sent"
 

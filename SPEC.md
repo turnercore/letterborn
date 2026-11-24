@@ -320,6 +320,7 @@ Each of these changes the build if it fails.
 8. Pingen's staging accepts our PDF, laid out from the official template.
 9. Jev's request shape and limits; which Pinecone and Box endpoints their connectors forward (Box must forward file downloads, or photos have no way in), and whether Pinecone can embed text itself.
    - **Jev, checked live from the dev Sprite, 24 Nov:** `POST /v1/systemone` takes `{model: "jev-latest", state, questions: {name: {type, instructions}}}`. A `noul` question answers with the chance of a yes; a `choice` question takes `criteria` (an object whose keys are the choices) and answers with a chance for each. Answers take 0.2 to 0.5 s. 20,000 tokens of state were fine; 60,000 were refused with 400, and the main model answers then.
+   - **Pinecone, checked live from the dev Sprite, 24 Nov:** it embeds text itself (`multilingual-e5-large`, so any language). The connector forwards an index's records (upsert, search, stats) and reading indexes and models; it refuses making an index, collections, assistants, and listing or deleting namespaces (403). So the wizard makes the index with the pasted key: `POST https://api.pinecone.io/indexes/create-for-model` with `{name: "letterborn", cloud: "aws", region: "us-east-1", embed: {model: "multilingual-e5-large", field_map: {text: "text"}}}` and the header `X-Pinecone-API-Version: 2025-10`. Each pen pal is a namespace, under their id. `SOUL.md`, notes and correspondent facts are never stored.
 10. The handwriting port's speed on a Sprite.
 
 ## 17. What Turner does
