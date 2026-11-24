@@ -1,6 +1,7 @@
 import pickle
 import re
 import subprocess
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -66,7 +67,7 @@ def ink(path):
     image = Image.open(path)
     assert image.size == (2480, 3508)
     assert image.info["dpi"] == pytest.approx((300, 300), abs=0.1)
-    return np.array(image.convert("L")) < 250
+    return np.array(image.convert("L")) < 215  # the paper's darkest shade is far lighter
 
 
 def box(x, y, width, height):
@@ -145,9 +146,9 @@ def test_cover_without_a_portrait(fake_hand, tmp_path):
     check_paper(render_letter(text, tmp_path, **how))
     grey = render_letter(text, tmp_path, **how, seed=1)
     assert pdf_pages(grey.pdf)[0][0][round(127 * MM) : round(150 * MM)].any(), "no signature"
-    assert np.ptp(np.array(Image.open(grey.pages[0]).convert("RGB")), axis=2).max() == 0
+    assert np.ptp(np.array(Image.open(grey.pages[0]).convert("RGB")), axis=2).max() < 20
     blue = render_letter(text, tmp_path, **how, seed=1, colour=True)
-    assert np.ptp(np.array(Image.open(blue.pages[0]).convert("RGB")), axis=2).max() > 20
+    assert np.ptp(np.array(Image.open(blue.pages[0]).convert("RGB")), axis=2).max() > 50
     check_paper(render_letter("One long line that nobody signs at its end.", tmp_path, **how))
 
 
@@ -158,6 +159,32 @@ def test_plain_variant_starts_at_the_top(fake_hand, tmp_path):
     assert ink(letter.pages[0])[: round(60 * MM)].any()
     assert [text for _, text in pdf_pages(letter.pdf)] == [""], "no cover, nothing typed"
     assert b"Helvetica" not in letter.pdf.read_bytes()
+
+
+def test_the_paper_is_textured_on_screen_only(fake_hand, tmp_path):
+    text = "Dear friend,\n\nHello.\n\nLove,\nJan"
+    for variant, how in (("plain", {}), ("paper", {"recipient": ADDRESS, "name": "Jan"})):
+        letter = render_letter(text, tmp_path / "a", style=0, bias=0.8, seed=1, variant=variant, **how)
+        bare = render_letter(text, tmp_path / "b", style=0, bias=0.8, seed=1, variant=variant, texture=False, **how)
+        assert letter.pdf.read_bytes() == bare.pdf.read_bytes()
+        with pypdfium2.PdfDocument(letter.pdf) as document:
+            assert all((page.render().to_numpy() == 255).mean() > 0.95 for page in document), "the PDF is not white"
+        foot = [np.array(Image.open(of.pages[0]).convert("RGB"))[-300:].astype(int) for of in (letter, bare)]
+        assert (foot[1] == 255).all() and len(np.unique(foot[0].reshape(-1, 3), axis=0)) > 1
+        assert (foot[0].min(axis=(0, 1)) > 220).all() and (foot[0][..., 0] > foot[0][..., 2]).all(), "not light and warm"
+        assert (ink(letter.pages[0]) == ink(bare.pages[0])).mean() > 0.999
+
+
+def test_the_texture_has_no_seams():
+    tile = np.array(layout.TEXTURE.convert("L")).astype(int)
+    for turned in (tile, tile.T):
+        steps = np.abs(np.diff(turned, axis=0)).mean(axis=1)
+        assert np.abs(turned[0] - turned[-1]).mean() <= steps.max()
+
+
+def test_the_texture_is_read_before_threads_share_it():
+    read = "from penpal.hand import layout; assert layout.TEXTURE.fp is None"
+    subprocess.run([sys.executable, "-c", read], check=True)
 
 
 def check_email(letter):

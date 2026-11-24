@@ -17,7 +17,7 @@ test = ["pytest"]
 include = ["penpal*"]
 
 [tool.setuptools.package-data]
-"penpal.hand" = ["fonts/*", "letterborn.json"]
+"penpal.hand" = ["fonts/*", "letterborn.json", "texture.png"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

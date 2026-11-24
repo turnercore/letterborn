@@ -230,7 +230,7 @@ def paint(person, place):
 def signature(name, setup):
     """Their name in their own hand, as a small transparent PNG."""
     with tempfile.TemporaryDirectory() as folder:
-        letter, _ = letters.draw(name, folder, style=setup["hand"]["style"], bias=setup["hand"]["bias"])
+        letter, _ = letters.draw(name, folder, style=setup["hand"]["style"], bias=setup["hand"]["bias"], texture=False)
         page = ImageOps.invert(Image.open(letter.pages[0]).convert("L"))
     page = page.crop(page.getbbox())
     ink = Image.new("RGBA", page.size, (24, 34, 92, 0))
