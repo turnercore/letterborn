@@ -1,6 +1,8 @@
 """python -m control web | ping | update | state"""
 
 import json
+import os
+import re
 import sys
 import time
 
@@ -8,11 +10,17 @@ from .home import VERSION, CommandFailed, NotInstalled, from_environment
 from .sprites import SpritesError
 
 
+def is_scheduled():
+    """False for the start the installer makes, right after it has built the image this runs from."""
+    built = re.search(r":penpal-(\d+)", os.environ.get("FLY_IMAGE_REF", ""))
+    return not built or time.time() - int(built[1]) > 1800
+
+
 def ping(home):
     """Start the daily run. Tried three times, because a run that has started is not started twice."""
     for wait in (15, 60, None):
         try:
-            return home.penpal("run")
+            return home.penpal("run", scheduled=is_scheduled())
         except NotInstalled:
             return {"skipped": "no pen pal home yet"}
         except (SpritesError, CommandFailed) as error:

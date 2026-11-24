@@ -1,0 +1,88 @@
+import type { Activity, Overview } from "@/lib/api"
+
+const DAY = 24 * 60 * 60 * 1000
+
+const format = (options: Intl.DateTimeFormatOptions) => {
+  const formatter = new Intl.DateTimeFormat("en-GB", options)
+  return (at: string | number) => formatter.format(new Date(at))
+}
+export const time = format({ hour: "2-digit", minute: "2-digit" })
+const longDay = format({ weekday: "long", day: "numeric", month: "long" })
+// A pen pal's own date, which has no time in it and must not shift with the reader's zone.
+const plainDate = format({ day: "numeric", month: "long", timeZone: "UTC" })
+
+export function day(at: string | number, now = Date.now()) {
+  const midnight = (moment: number) => new Date(moment).setHours(0, 0, 0, 0)
+  const ago = Math.round((midnight(now) - midnight(new Date(at).getTime())) / DAY)
+  return ago === 0 ? "Today" : ago === 1 ? "Yesterday" : longDay(at)
+}
+
+export const when = (at: string) => `${day(at).replace("Today", "today").replace("Yesterday", "yesterday")} at ${time(at)}`
+export const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
+/** "letter 3"; number 0000 is the pen pal's own first letter. */
+export const letter = (number: string) => (Number(number) ? `letter ${Number(number)}` : "the first letter")
+
+/** What goes out: their answer, or the letter they begin with. */
+const mail = (who: string, number: string) => (Number(number) ? `${who}’s reply to ${letter(number)}` : `${who}’s first letter`)
+
+/** Fly starts the ping once a day, at about the same minute. */
+export function nextRun(lastPing: string, now = Date.now()) {
+  const last = new Date(lastPing).getTime()
+  return last + Math.max(1, Math.ceil((now - last) / DAY)) * DAY
+}
+
+export function say({ kind, name, letter: number, channel, date }: Activity) {
+  const who = name ?? "A pen pal"
+  const which = number ? letter(number) : "a letter"
+  const reply = mail(who, number ?? "0")
+  switch (kind) {
+    case "arrived":
+      return name ? `A letter came for ${name}${channel === "paper" ? ", on paper" : channel ? `, by ${channel}` : ""}` : "A letter came that names nobody here"
+    case "read":
+      return `${who} read ${which}`
+    case "answered":
+      return number && !Number(number) ? `${who} wrote the first letter` : `${who} answered ${which}`
+    case "sent":
+      return channel === "paper" ? `${reply} went to the printer` : `${reply} went out by email`
+    case "handed":
+      return `${reply} was handed to the post`
+    case "diary":
+      return `${who} wrote the diary${date ? ` for ${plainDate(date)}` : ""}`
+    case "born":
+      return `${who} came to life`
+    default:
+      return `${who}: ${kind}`
+  }
+}
+
+export type Need = { text: string; detail?: string | null; link?: [string, string] }
+
+/** What the owner has to look at, most urgent first. */
+export function needs({ home, version, status, problem }: Overview, now = Date.now()): Need[] {
+  const found: Need[] = []
+  const name = (slug: string) => status?.pals.find((pal) => pal.pal === slug)?.name ?? slug
+  if (home?.failed) found.push({ text: "The last update of their home did not finish", link: ["/home", "See why"] })
+  else if (home && !home.installing && home.version !== version)
+    found.push({ text: "Their home is on an older version", link: ["/home", "Update it"] })
+  if (home && !home.public) found.push({ text: "The diary cannot be seen by anybody else", link: ["/home", "Repair it"] })
+  if (problem) found.push({ text: "The status could not be read", detail: problem })
+  if (!status) return found
+  for (const pal of status.pals) {
+    if (pal.error) found.push({ text: `${pal.name}’s letters cannot be shown`, detail: pal.error })
+    for (const one of pal.problems ?? []) found.push({ text: `${pal.name} had trouble with ${letter(one.letter)}`, detail: one.error })
+  }
+  for (const [channel, items] of [["on paper", status.held_paper], ["by email", status.unsent_email]] as const)
+    for (const one of items)
+      found.push({
+        text: `${mail(name(one.pal), one.letter)}, ${channel}, ${one.status === "failed" ? "could not be sent" : "has not been sent"}`,
+        detail: one.reason,
+      })
+  if (status.unsorted.length)
+    found.push({ text: `${count(status.unsorted.length, "letter names", "letters name")} nobody who lives here`, detail: "They are kept, unanswered, until you say who they are for." })
+  for (const birth of status.births)
+    if (birth.error && now - new Date(birth.started).getTime() < 3 * DAY) found.push({ text: `${birth.name ?? "A pen pal"} could not be brought to life`, detail: birth.error })
+  if (status.last_run?.errors) found.push({ text: `The last run had ${count(status.last_run.errors, "error")}`, link: ["#last-run", "See what it did"] })
+  if (status.last_ping && now - new Date(status.last_ping).getTime() > 1.1 * DAY)
+    found.push({ text: "The daily ping is late", detail: `It last came ${when(status.last_ping)}. You can run the day yourself below.` })
+  return found
+}

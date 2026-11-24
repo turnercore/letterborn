@@ -6,4 +6,6 @@
 **/.venv
 **/*.egg-info
 **/build
+**/node_modules
+control/static
 sprite/penpal/hand/weights

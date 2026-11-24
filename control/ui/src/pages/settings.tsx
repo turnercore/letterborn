@@ -1,0 +1,154 @@
+import { useState, type FormEvent } from "react"
+
+import { Problem } from "@/components/notice"
+import { Page } from "@/components/page"
+import { Waking } from "@/components/waking"
+import { Button } from "@/components/ui/button"
+import { Field, FieldContent, FieldDescription, FieldGroup, FieldLabel, FieldLegend, FieldSet } from "@/components/ui/field"
+import { Input } from "@/components/ui/input"
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
+import { Switch } from "@/components/ui/switch"
+import { api, type Settings } from "@/lib/api"
+import { useAction, useLoad } from "@/lib/use-load"
+
+const PROVIDERS = [
+  ["claude", "Claude", "Your Claude subscription"],
+  ["codex", "ChatGPT", "Your ChatGPT subscription, through Codex"],
+  ["openrouter", "OpenRouter", "An OpenRouter key; you pay for what they think and write"],
+]
+const PAGES = ["1", "2", "3", "4"]
+
+export function SettingsPage() {
+  const { data, error, load, setData } = useLoad<Settings>("settings")
+  return (
+    <Page title="Settings">
+      {data ? (
+        <Form settings={data} saved={setData} />
+      ) : error ? (
+        <div className="flex max-w-prose flex-col items-start gap-5">
+          <Problem title="The settings could not be read">{error.message}</Problem>
+          <Button onClick={load}>Try again</Button>
+        </div>
+      ) : (
+        <Waking />
+      )}
+    </Page>
+  )
+}
+
+function Form({ settings, saved }: { settings: Settings; saved: (now: Settings) => void }) {
+  const { busy, error, act } = useAction()
+  const [done, setDone] = useState(false)
+  const [provider, setProvider] = useState(settings.provider.name)
+  const [model, setModel] = useState(settings.provider.model ?? "")
+  const [image, setImage] = useState(settings.provider.image_model ?? "")
+  const [pages, setPages] = useState(String(settings.letters.max_pages))
+  const [paper, setPaper] = useState(settings.paper.enabled)
+  const [cap, setCap] = useState(String(settings.paper.monthly_cap))
+  const [colour, setColour] = useState(!!settings.paper.colour)
+  const ready = !!settings.pingen?.client_id && !!settings.owner?.postal_address
+  const choices = PROVIDERS.some(([name]) => name === provider) ? PROVIDERS : [...PROVIDERS, [provider, provider, "Set from outside the panel"]]
+
+  const save = (event: FormEvent) => {
+    event.preventDefault()
+    setDone(false)
+    act(async () => {
+      const now = await api<Settings>("settings", {
+        provider: { name: provider, model: model.trim() || null, image_model: image.trim() || null },
+        letters: { max_pages: Number(pages) },
+        paper: { enabled: paper, monthly_cap: Number(cap), colour },
+      })
+      saved(now)
+      setDone(true)
+    })
+  }
+  return (
+    <form className="flex max-w-2xl flex-col gap-12" onSubmit={save} onChange={() => setDone(false)}>
+      <FieldSet>
+        <FieldLegend>Their mind</FieldLegend>
+        <FieldDescription>Who thinks and writes for them. Choosing here does not sign you in to it.</FieldDescription>
+        <RadioGroup value={provider} onValueChange={setProvider} aria-label="Provider">
+          {choices.map(([name, title, text]) => (
+            <Field key={name} orientation="horizontal">
+              <RadioGroupItem value={name} id={`provider-${name}`} />
+              <FieldContent>
+                <FieldLabel htmlFor={`provider-${name}`}>{title}</FieldLabel>
+                <FieldDescription>{text}</FieldDescription>
+              </FieldContent>
+            </Field>
+          ))}
+        </RadioGroup>
+        <FieldGroup className="mt-3">
+          <Field>
+            <FieldLabel htmlFor="model">Model</FieldLabel>
+            <Input id="model" value={model} maxLength={500} autoComplete="off" spellCheck={false} onChange={(event) => setModel(event.target.value)} aria-describedby="model-help" />
+            <FieldDescription id="model-help">Leave it empty for the provider’s own default.</FieldDescription>
+          </Field>
+          {provider === "openrouter" && (
+            <Field>
+              <FieldLabel htmlFor="image">Model for portraits</FieldLabel>
+              <Input id="image" value={image} maxLength={500} autoComplete="off" spellCheck={false} onChange={(event) => setImage(event.target.value)} aria-describedby="image-help" />
+              <FieldDescription id="image-help">Leave it empty for the usual one.</FieldDescription>
+            </Field>
+          )}
+        </FieldGroup>
+      </FieldSet>
+
+      <FieldSet>
+        <FieldLegend>Their letters</FieldLegend>
+        <Field>
+          <FieldLabel id="pages">Most pages in a reply</FieldLabel>
+          <RadioGroup value={pages} onValueChange={setPages} aria-labelledby="pages" aria-describedby="pages-help" className="flex gap-6">
+            {PAGES.map((n) => (
+              <Field key={n} orientation="horizontal" className="w-auto">
+                <RadioGroupItem value={n} id={`pages-${n}`} />
+                <FieldLabel htmlFor={`pages-${n}`}>{n}</FieldLabel>
+              </Field>
+            ))}
+          </RadioGroup>
+          <FieldDescription id="pages-help">By email and on paper. Paper is printed on both sides, and more pages can cost more postage.</FieldDescription>
+        </Field>
+      </FieldSet>
+
+      <FieldSet>
+        <FieldLegend>Letters on paper</FieldLegend>
+        <FieldGroup>
+          <Field orientation="horizontal" data-disabled={!ready && !paper}>
+            <FieldContent>
+              <FieldLabel htmlFor="paper">Answer on paper</FieldLabel>
+              <FieldDescription id="paper-help">
+                {ready ? "Replies to letters that came on paper are printed and posted to you." : "Paper post is not set up: it needs your postal address and a Pingen account."}
+              </FieldDescription>
+            </FieldContent>
+            <Switch id="paper" checked={paper} disabled={!ready && !paper} onCheckedChange={(on) => { setPaper(on); setDone(false) }} aria-describedby="paper-help" />
+          </Field>
+          <Field>
+            <FieldLabel htmlFor="cap">Most paper replies in a month</FieldLabel>
+            <Input id="cap" type="number" inputMode="numeric" min={0} max={100} step={1} required className="max-w-28" value={cap} onChange={(event) => setCap(event.target.value)} aria-describedby="cap-help" />
+            <FieldDescription id="cap-help">From 0 to 100, for all pen pals together.</FieldDescription>
+          </Field>
+          <Field orientation="horizontal">
+            <FieldContent>
+              <FieldLabel htmlFor="colour">Print in colour</FieldLabel>
+              <FieldDescription id="colour-help">
+                Blue ink and the portrait in colour. It raises the postage of the whole letter: a two-page letter to Sweden cost €2.47 instead of €2.11 on
+                24 November 2026.
+              </FieldDescription>
+            </FieldContent>
+            <Switch id="colour" checked={colour} onCheckedChange={(on) => { setColour(on); setDone(false) }} aria-describedby="colour-help" />
+          </Field>
+        </FieldGroup>
+      </FieldSet>
+
+      <div className="flex flex-col items-start gap-4">
+        {error && <Problem title="Nothing was changed">{error}</Problem>}
+        <div className="flex items-center gap-4">
+          <Button type="submit" disabled={busy}>
+            {busy ? "Saving" : "Save settings"}
+          </Button>
+          <p role="status">{done && "Saved. The next run uses them."}</p>
+        </div>
+      </div>
+    </form>
+  )
+}

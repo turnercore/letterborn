@@ -88,9 +88,9 @@ class Home:
         )
         run.make_public(self.name)
 
-    def exec(self, script, *args):
+    def exec(self, script, *args, stdin=b""):
         """Run a script on the Sprite, if this app made it. Another must not be read, changed or made public."""
-        result = self.sprites.exec(self.name, "bash", "-c", script, self.app, *args)
+        result = self.sprites.exec(self.name, "bash", "-c", script, self.app, *args, stdin=stdin)
         if result.code == NOT_OURS:
             whose = (
                 f"It is the home of another Letterborn app, {result.stdout}."
@@ -104,10 +104,14 @@ class Home:
             )
         return result
 
-    def penpal(self, *args):
-        """Run `python -m penpal <args>` on the Sprite and return the JSON it prints."""
+    def penpal(self, *args, stdin=b"", scheduled=False):
+        """Run `python -m penpal <args>` on the Sprite and return the JSON it prints.
+
+        `scheduled` marks the daily ping, as against the owner's "run now".
+        """
+        ping = "export PENPAL_PING=1\n" if scheduled else ""
         try:
-            output = self.check(PENPAL, *args)
+            output = self.check(ping + PENPAL, *args, stdin=stdin)
         except SpritesError as error:
             if error.status == 404:
                 raise NotInstalled from None
@@ -117,12 +121,16 @@ class Home:
         except ValueError:
             raise CommandFailed(f"penpal {args[0]} did not print JSON: {output[-500:]}") from None
 
-    def check(self, script, *args):
-        result = self.exec(script, *args)
+    def check(self, script, *args, stdin=b""):
+        result = self.exec(script, *args, stdin=stdin)
         if result.code == NOT_INSTALLED:
             raise NotInstalled
         if result.code:
-            raise CommandFailed((result.stderr.strip() or result.stdout.strip())[-1000:])
+            try:
+                message = json.loads(result.stdout)["error"]
+            except (ValueError, TypeError, KeyError):
+                message = result.stderr.strip() or result.stdout.strip()
+            raise CommandFailed(message[-1000:])
         return result.stdout
 
 

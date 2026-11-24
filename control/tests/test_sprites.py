@@ -1,12 +1,13 @@
 import io
 import subprocess
 import tarfile
+import time
 
 import pytest
 
 from control import __main__ as cli
 from control.home import BASE, OURS, VERSION, CommandFailed, Home, NotInstalled, from_environment
-from control.sprites import Sprites, SpritesError, parse_exec
+from control.sprites import SpriteDown, Sprites, SpritesError, parse_exec
 
 from .fake_sprites import TOKEN, FakeSprites
 
@@ -167,3 +168,56 @@ def test_only_this_apps_own_home_is_touched(fake, tmp_path, marker):
 def test_a_new_home_says_whose_it_is(fake, home):
     home.build()
     assert fake.sprites["letterborn"]["files"][f"{BASE}/app"] == b"my-app"
+
+
+@pytest.mark.parametrize("status", [502, 503, 504])
+def test_a_sprite_that_does_not_start_is_told_apart(fake, home, status):
+    home.sprites.create(home.name)
+    fake.exec_status = status
+    with pytest.raises(SpriteDown, match=f"Sprite {home.name}, is not answering.*Fly support"):
+        home.state()
+    fake.exec_status = 500
+    with pytest.raises(SpritesError) as error:
+        home.state()
+    assert not isinstance(error.value, SpriteDown)
+
+
+def test_a_sprite_that_never_answers_is_down(fake):
+    sprites = Sprites(TOKEN, fake.url)
+    sprites.create("x")
+    fake.reply = lambda argv: time.sleep(1) or b"\x03\x00"
+    with pytest.raises(SpriteDown, match="no answer in 0.2 seconds"):
+        sprites.exec("x", "sleep", timeout=0.2)
+
+
+def test_standard_input_reaches_the_command(fake, home):
+    home.sprites.create(home.name)
+    fake.reply = says("{}")
+    home.penpal("settings", "set", stdin=b'{"a": 1}')
+    assert fake.stdin == ("true", b'{"a": 1}')
+    home.penpal("status")
+    assert fake.stdin == (None, b"")
+
+
+def test_errors_from_the_cli_come_from_its_json(fake, home):
+    home.sprites.create(home.name)
+    fake.reply = lambda argv: b'\x01{"error": "provider.name is not valid"}\x02Traceback\x03\x01'
+    with pytest.raises(CommandFailed, match="^provider.name is not valid$"):
+        home.penpal("settings", "set")
+
+
+@pytest.mark.parametrize("age, scheduled", [(60, False), (7200, True), (None, True)])
+def test_the_installers_start_is_not_the_daily_ping(monkeypatch, age, scheduled):
+    built = "" if age is None else f"registry.fly.io/x-penpal-1:penpal-{int(time.time()) - age}@sha256:0"
+    monkeypatch.setenv("FLY_IMAGE_REF", built)
+    assert cli.is_scheduled() is scheduled
+
+
+def test_only_the_daily_ping_is_marked(fake, home):
+    home.sprites.create(home.name)
+    fake.reply = says("{}")
+    home.penpal("run", "--force")
+    home.penpal("run", scheduled=True)
+    by_hand, ping = fake.sprites[home.name]["commands"]
+    assert "PENPAL_PING" not in by_hand[2] and ping[2] == f"export PENPAL_PING=1\n{by_hand[2]}"
+    assert by_hand[-2:] == ["run", "--force"] and ping[-1] == "run"
