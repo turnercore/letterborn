@@ -1,0 +1,9 @@
+*
+!control
+!sprite
+**/tests
+**/__pycache__
+**/.venv
+**/*.egg-info
+**/build
+sprite/penpal/hand/weights
