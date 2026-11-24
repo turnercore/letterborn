@@ -1,8 +1,8 @@
 """The public diary: static pages in /data/public, made only from what is named here.
 
-A pen pal's page reads: from setup.json the name, place and birthday; the weather; gossip.md; the diary blocks marked
-published, one line of them for card.json; the intro letter's pages and their strokes if it passed the privacy check;
-portrait, signature and its strokes, and map; and two counts from the ledger. Nothing else is opened.
+A pen pal's page reads: from setup.json the name, work, place and birthday; the weather; gossip.md; the diary blocks marked
+published, one line of them for card.json; the intro letter's pages, their strokes and its words if it passed the privacy
+check; portrait, signature and its strokes, and map; and two counts from the ledger. Nothing else is opened.
 """
 
 import io
@@ -18,13 +18,15 @@ from PIL import Image
 from . import hand, pal as pals, store, world
 
 HOME = "https://letterborn.elephanthand.com"
+WEB = Path(__file__).parent / "web"
 
 
 def build():
     """Rebuild everything. A pen pal whose page cannot be built keeps the one they had, and the error is raised at the end."""
     failed = None
     with store.locked(store.data() / "locks" / "pages", wait=60):
-        files = {"style.css": CSS.encode(), "paper.png": (Path(hand.__file__).parent / "texture.png").read_bytes()}
+        files = {path.name: path.read_bytes() for path in WEB.iterdir() if path.suffix != ".txt"}
+        files["paper.png"] = (Path(hand.__file__).parent / "texture.png").read_bytes()
         living, stuck = pals.pals(), []
         root = store.data() / "public"
         for pal in living:
@@ -33,7 +35,7 @@ def build():
             except Exception as error:
                 failed = error
                 stuck.append(pal.slug)
-        files["index.html"] = _index(living).encode()
+        files["index.html"] = _index(living, {p.slug: _signed(p, files, p.slug in stuck) for p in living}).encode()
         cards = [content for name, content in files.items() if name.endswith("/card.json")]
         if cards:
             files["card.json"] = max(cards, key=lambda card: json.loads(card)["date"])
@@ -52,10 +54,34 @@ def build():
 def _page(title, body):
     return (
         f'<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><title>{escape(title)}</title>'
-        '<meta name="viewport" content="width=device-width, initial-scale=1">'
-        '<link rel="stylesheet" href="/style.css"></head>\n<body>\n'
-        f'{body}\n<footer><a href="{HOME}">Run your own pen pal</a></footer>\n{CLOCK}</body></html>\n'
+        '<meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#223277">'
+        '<link rel="preload" href="/besley.woff2" as="font" type="font/woff2" crossorigin>'
+        '<link rel="stylesheet" href="/style.css"><script src="/pen.js" defer></script></head>\n<body>\n'
+        f'{WORN}{body}\n<footer><p>Their letters, their days and this page are written by Letterborn. '
+        f'<a href="{HOME}">Run your own pen pal</a></p></footer>\n</body></html>\n'
     )
+
+
+# Rubber on paper: the ink of a postmark and of a date does not take everywhere.
+WORN = """<svg width="0" height="0" class="away" aria-hidden="true"><filter id="worn"><feTurbulence type="fractalNoise"
+baseFrequency="0.55" numOctaves="3" seed="4"/><feColorMatrix values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -6 4.5"/>
+<feComposite in="SourceGraphic" operator="in"/></filter></svg>
+"""
+NAV = f'<nav><a class="name" href="{HOME}"><img src="/letterborn.svg" width="146" height="28" alt="Letterborn"></a></nav>'
+
+
+def _stamp(portrait, name, place, days):
+    """Their portrait as a postage stamp, cancelled with the town and the days they have lived."""
+    waves = "".join(
+        f'<path d="M{50 + (46 * 46 - (y - 50) ** 2) ** 0.5:.1f} {y}q12 -8 24 0t24 0t24 0t24 0"/>' for y in (26, 38, 50, 62, 74)
+    )
+    size = 11 if len(place) <= 14 else 8
+    return f"""<div class="franking"><div class="lick"><div class="stamp">{portrait or f'<b aria-hidden="true">{escape(name[0])}</b>'}</div></div>
+<svg class="postmark" viewBox="0 0 180 100" role="img" aria-label="Postmark: {escape(place)}, {_count(days, 'day')} lived">
+<g fill="none" stroke="currentColor" stroke-width="2"><circle cx="50" cy="50" r="46"/><circle cx="50" cy="50" r="29"/>{waves}</g>
+<path id="ring" fill="none" d="M50 50m-34.5 0a34.5 34.5 0 1 1 69 0a34.5 34.5 0 1 1 -69 0"/>
+<g fill="currentColor" text-anchor="middle"><text font-size="{size}"><textPath href="#ring" startOffset="25%">{escape(place)}</textPath></text>
+<text x="50" y="51" font-size="22">{days}</text><text x="50" y="64" font-size="10">{'day' if days == 1 else 'days'}</text></g></svg></div>"""
 
 
 def _webp(path, width):
@@ -79,13 +105,33 @@ def _strokes(path):
         pass
 
 
-def _index(living):
-    cards = "\n".join(
-        f'<li><a href="/{p.slug}/"><img src="/{p.slug}/signature.webp" alt="{escape(p.setup["name"])}">'
-        f'<span>{escape(p.place["name"])}, {escape(p.place["country"])}</span></a></li>' for p in living
+def _index(living, signed):
+    envelopes = "\n".join(
+        f"""<li><a class="envelope" href="/{p.slug}/"><div><h2>{signed[p.slug][0]}</h2>
+<p class="where">{escape(p.place["name"])}, {escape(p.place["country"])}</p><p>{_clock(p.place)} there now</p></div>
+<div class="franking"><div class="lick"><div class="stamp">{signed[p.slug][1]}</div></div></div></a></li>"""
+        for p in living if p.slug in signed
     )
-    body = f'<ul class="pals">{cards}</ul>' if living else "<p>Nobody lives here yet.</p>"
-    return _page("Pen pals", f'<main class="index"><h1>Pen pals</h1>{body}</main>')
+    body = f'<ul class="pals">{envelopes}</ul>' if envelopes else "<p>Nobody lives here yet.</p>"
+    return _page("Pen pals", f'<header class="lining">{NAV}</header>\n<main class="index"><h1>Pen pals</h1>{body}</main>')
+
+
+def _signed(pal, files, stuck):
+    """Their signature and what is on their stamp, of the pictures on their page. One that is stuck has last time's."""
+    def picture(file, alt, kind):
+        at = f"{pal.slug}/{file}"
+        there = at in files or stuck and (store.data() / "public" / at).exists()
+        return f'<img class="{kind}" src="/{at}" alt="{alt}">' if there else ""
+
+    name = escape(pal.setup["name"])
+    return picture("signature.webp", name, "signature") or name, picture("portrait.webp", "", "portrait") or f"<b>{name[0]}</b>"
+
+
+def _pulled(text):
+    """One sentence of a long entry, to set large beside it: the longest of the short ones, but never how it begins."""
+    said = [s.strip() for s in re.split(r"(?<=[.?!])\s+", " ".join(text.split()))]
+    short = [s for s in said[1:] if 35 <= len(s) <= 90 and not set(s) & set("\"“”‘") and s[0].isupper()]
+    return max(short, key=len) if len(text.split()) > 90 and short else ""
 
 
 def _clock(place):
@@ -124,221 +170,71 @@ def _pen_pal(pal):
     if card:
         files[f"{slug}/card.json"] = json.dumps(card).encode()
     portrait = picture("portrait.png", "portrait.webp", 640, f"Portrait of {name}", "portrait")
-    signature = picture("signature.png", "signature.webp", 900, name, "signature signed" if portrait else "signature")
+    signature = picture("signature.png", "signature.webp", 900, name, "signature") or escape(name)
     town = picture("map.png", "map.webp", 480, f"Map of {place['name']}", "map")
+    postcard = f"""<figure class="postcard"><div>{town}<b aria-hidden="true">{escape(place["name"])}</b></div><figcaption>{escape(place["country"])}
+<small>Map © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors</small></figcaption></figure>""" if town else ""
     weather = store.read_json(pal.dir / "weather.json")
     sky = ""
     if weather:
         day = datetime.fromisoformat(weather["at"]).astimezone(ZoneInfo(place["timezone"])).date()
         age = (date.fromisoformat(pal.today()) - day).days
-        sky = f"<p>{escape(weather['day'].capitalize())}, {weather['low']} to {weather['high']} °C" + (
-            "</p>" if not age else f" on {day}</p>"
-        )
+        sky = f"{weather['day'].capitalize()}, {weather['low']} to {weather['high']} °C" + (f" on {_words(day)}." if age else ".")
     ledger = pal.ledger()["letters"]
     received = sum(entry["kind"] != "intro" for entry in ledger.values())
     sent = sum(entry["state"] == "sent" for entry in ledger.values())
-    counts = f"{_count(received, 'letter')} received, {_count(sent, 'letter')} sent, {_count(pal.days_lived(), 'day')} lived"
+    days = pal.days_lived()
 
     entries = []
     for day in reversed(pal.diary_dates()):
         blocks = pal.diary(day, published_only=True)
         if blocks:
-            paragraphs = "".join(f"<p>{escape(p)}</p>" for b in blocks for p in b.split("\n\n") if p.strip())
+            paragraphs = [f"<p>{escape(p)}</p>" for b in blocks for p in b.split("\n\n") if p.strip()]
+            pulled = _pulled(" ".join(blocks))
+            if pulled:
+                paragraphs.insert((len(paragraphs) + 1) // 2, f'<p class="pulled" aria-hidden="true">{escape(pulled)}</p>')
             words = date.fromisoformat(day)
             entries.append(
-                f'<article><h3><time datetime="{day}">{words.day} {words:%b}</time></h3><div>{paragraphs}</div></article>'
+                f'<article class="sheet"><h3><time datetime="{day}"><span>{words:%A} </span><b>{words.day}</b>'
+                f'<span> {words:%B} {words.year}</span></time></h3>{"".join(paragraphs)}</article>'
             )
-    diary = "\n".join(entries) or "<article><h3></h3><div><p>The diary is still empty.</p></div></article>"
+    diary = "\n".join(entries) or '<article class="sheet"><p>The diary is still empty.</p></article>'
 
     gossip = "".join(
         f'<li>{escape(text)} <a href="{escape(url)}" rel="nofollow noopener">Source</a></li>' for text, _, url in pal.gossip()
     )
-    heard = f"<section><h2>Heard in town</h2><ul>{gossip}</ul></section>" if gossip else ""
+    heard = f'<aside><h2>Heard in town</h2><ul class="heard">{gossip}</ul></aside>' if gossip else ""
 
     intro = ledger.get("0000", {})
     letter = ""
     if intro.get("public") and not intro["reply"].get("unfit"):
+        sheets = ""
         for i, page in enumerate(intro["reply"]["payload"]["pages"], 1):
-            words = f"It reads: {pal.read('letters/0000-out.md')}" if i == 1 else f"page {i}"
-            shown = picture(page, f"first-letter-{i}.webp", 1200, f"{name}'s first letter. {words}", "sheet")
-            letter += f'<a href="/{slug}/first-letter-{i}.webp">{shown}</a>'
-        letter = f'<section class="first"><h2>Their first letter</h2>{letter}</section>'
+            shown = picture(page, f"first-letter-{i}.webp", 1200, f"{name}'s first letter, page {i}. Its words are below.", "sheet")
+            sheets += f'<a href="/{slug}/first-letter-{i}.webp">{shown}</a>'
+        words = "".join(f"<p>{escape(p)}</p>" for p in pal.read("letters/0000-out.md").split("\n\n") if p.strip())
+        letter = f"""<section class="first"><div><h2>The first letter {escape(name)} ever wrote</h2>
+<button type="button" class="pen" hidden>Replay writing</button></div>
+<div class="sheets">{sheets}</div><details><summary>Read it as plain text</summary><div class="typed">{words}</div></details></section>"""
 
     files[f"{slug}/index.html"] = _page(
         f"{name}, {where}",
-        f"""<header>
-<div class="who">{portrait}<h1>{signature}</h1></div>
-<div class="place">{town}<p class="where">{escape(where)}</p><p>{_clock(place)} there now</p>{sky}
-{'<p class="credit">Map © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors</p>' if town else ''}</div>
+        f"""<header><div class="lining">{NAV}</div>
+<div class="envelope"><div><h1>{signature}</h1><p class="work">{escape(pal.setup.get("work", ""))}</p>
+<p class="where">{escape(where)}</p></div>
+{_stamp(portrait, name, place["name"], days)}<p class="air" aria-hidden="true">By air mail<br>Par avion</p></div>
+<div class="there"><div><p class="now">It is {_clock(place)} in {escape(place["name"])}.</p><p>{escape(sky)}</p>
+<p class="counts">{_count(received, 'letter')} received, {_count(sent, 'letter')} sent, {_count(days, 'day')} lived.</p></div>{postcard}</div>
 </header>
-<main><section class="diary"><h2>Diary</h2>{diary}</section>
-<aside><p class="counts">{counts}</p>{heard}{letter}</aside></main>
-{WRITING}""",
+<main>{letter}
+<div class="journal{' alone' if not heard else ''}"><section class="diary"><h2>Diary</h2>{diary}</section>{heard}</div></main>""",
     ).encode()
     return files
 
 
+def _words(day):
+    return f"{day.day} {day:%B}"
+
+
 def _count(n, thing):
     return f"{n} {thing}{'' if n == 1 else 's'}"
-
-
-CLOCK = """<script>
-for (const t of document.querySelectorAll("time[data-zone]"))
-  t.textContent = new Date().toLocaleTimeString("en-GB", {timeZone: t.dataset.zone, hour: "2-digit", minute: "2-digit"});
-</script>"""
-
-# Their signature and first letter are written as you watch. Any trouble, and the picture is simply there.
-# The drawing is as letterborn.elephanthand.com does it (public/site.js in letterborn-site).
-WRITING = """<script>
-const still = matchMedia("(prefers-reduced-motion: reduce)");
-let enough = false;
-let asked, written;  // one hand writes: each waits for the one before, in the order of the page
-for (const img of document.querySelectorAll("img[data-strokes]")) still.matches ? show(img) : wait(img);
-
-addEventListener("enough", () => enough = true);
-
-function show(img) { img.removeAttribute("data-strokes"); }  // the style sheet hides it while it has this
-
-function wait(img) {
-  const strokes = fetch(img.dataset.strokes).then((answer) => answer.json());
-  const here = asked = Promise.allSettled([asked]).then(() => strokes);
-  here.catch(() => show(img));
-  const seen = new IntersectionObserver(async (changes) => {
-    if (!changes[changes.length - 1].isIntersecting) return;
-    seen.disconnect();
-    const begun = performance.now();
-    try {
-      const page = await here;
-      if (!enough && !still.matches && performance.now() - begun < 3000) write(img, page);
-    } catch {}
-    show(img);
-  });
-  seen.observe(img);
-}
-
-function write(img, {size, pen_width, ink: colour, strokes}) {
-  const canvas = document.createElement("canvas");
-  canvas.className = img.className;
-  canvas.setAttribute("role", "img");
-  canvas.setAttribute("aria-label", img.alt);
-  const width = img.clientWidth, scale = (width * Math.min(devicePixelRatio, 2)) / size[0];
-  canvas.width = size[0] * scale;
-  canvas.height = size[1] * scale;
-  canvas.style.width = `${width}px`;
-  const ink = canvas.getContext("2d");
-  ink.scale(scale, scale);
-  Object.assign(ink, {strokeStyle: `rgb(${colour})`, lineWidth: pen_width, lineCap: "round"});
-  const turn = written;
-  let finish;
-  written = new Promise((resolve) => finish = resolve);
-  const button = Object.assign(document.createElement("button"), {type: "button", textContent: "Show it all"});
-  let done = false, stroke = 0, point = 0, budget = 0, time = 0, before;
-  const end = () => {
-    done = true;
-    away.disconnect();
-    if (document.activeElement === button) canvas.closest("a").focus({preventScroll: true});
-    button.remove();
-    finish();
-  };
-  const stop = () => {
-    end();
-    canvas.replaceWith(img);
-  };
-  const away = new IntersectionObserver((changes) => changes[changes.length - 1].isIntersecting || stop());  // do not keep the next waiting
-  const tick = () => {
-    if (done) return;
-    try {
-      const now = performance.now();
-      const step = Math.min((now - (before ?? now)) / 1000, 0.25);  // a hidden tab picks up where it left off
-      before = now;
-      time += step;
-      budget += 150 * Math.exp(0.3 * time) * step;  // points: a hand's pace at first, then ever faster
-      ink.beginPath();
-      while (budget > 0 && stroke < strokes.length) {
-        const p = strokes[stroke];
-        const b = p[point], a = p[point - 1] ?? b, c = p[point + 1] ?? b, d = p[point + 2] ?? c;
-        ink.moveTo(...b);  // Catmull-Rom, as the hand draws it; 0.01 because a canvas skips a dot of no length
-        ink.bezierCurveTo(b[0] + (c[0] - a[0]) / 6, b[1] + (c[1] - a[1]) / 6, c[0] - (d[0] - b[0]) / 6, c[1] - (d[1] - b[1]) / 6, c[0] + 0.01, c[1]);
-        budget--;
-        if (++point > p.length - 2) {
-          const next = strokes[++stroke]?.[(point = 0)];
-          budget -= next ? 4 + Math.min(Math.hypot(next[0] - c[0], next[1] - c[1]), 60) / 2 : 0;  // the pen in the air
-        }
-      }
-      ink.stroke();
-      if (stroke < strokes.length) return requestAnimationFrame(tick);
-    } catch {
-      return stop();
-    }
-    end();  // the drawing stays: it is sharper than the picture
-  };
-  img.replaceWith(canvas);
-  canvas.closest("a")?.after(button);
-  away.observe(canvas);
-  button.addEventListener("click", () => dispatchEvent(new Event("enough")));
-  addEventListener("enough", () => done || stop());
-  still.addEventListener("change", stop, {once: true});
-  addEventListener("resize", () => canvas.clientWidth === width || stop());  // the drawing has one size
-  for (const event of ["beforeprint", "pagehide"]) addEventListener(event, stop, {once: true});
-  Promise.resolve(turn).then(() => requestAnimationFrame(tick));
-}
-</script>"""
-
-# An exercise book in airmail blue: ruled lines, a red margin with the dates in it, and their own hand as the headline.
-CSS = """\
-:root { --paper: #eaf0f8; --sheet: #fbfdff; --ink: #18225c; --faint: #4f5a86; --rule: #cbd8ec; --margin: #d9808a; --line: 2rem;
-  --gutter: 5.5rem; }
-* { box-sizing: border-box; }
-body { margin: 0 auto; padding: 2.5rem 1.5rem 4rem; max-width: 72rem; background: var(--paper); color: var(--ink);
-  font: 1.125rem/1.78 Charter, "Bitstream Charter", "Sitka Text", Cambria, serif; }
-a { color: inherit; text-underline-offset: .2em; }
-a:focus-visible { outline: 3px solid var(--margin); outline-offset: 3px; }
-h1, h2, h3, p, ul { margin: 0; font-weight: 400; }
-img, canvas { max-width: 100%; height: auto; display: block; }
-@media (scripting: enabled) and (prefers-reduced-motion: no-preference) {
-  [data-strokes] { animation: ink .3s 4s both; }  /* if the writing has not begun by then */
-  @keyframes ink { from { opacity: 0; } }
-}
-@media print { [data-strokes] { animation: none; } }
-header { display: flex; flex-wrap: wrap; gap: 2rem 3rem; justify-content: space-between; align-items: center; margin-bottom: 3rem; }
-.who { display: flex; flex-wrap: wrap; align-items: center; gap: 2rem; flex: 1 1 22rem; }
-.signature { width: min(26rem, 100%); max-height: 13rem; object-fit: contain; object-position: left; }
-.signed { width: min(15rem, 70%); margin: -5.5rem 0 0 min(7rem, 30%); /* ink runs off the picture; the halo keeps it readable on a dark one */
-  filter: drop-shadow(0 0 1px var(--sheet)) drop-shadow(0 0 2px var(--sheet)) drop-shadow(0 0 5px var(--sheet)); }
-.who:has(.signed) { display: block; }
-.portrait { width: 15rem; border: .5rem solid var(--sheet); rotate: -1.5deg; }
-.place { width: 17rem; font-size: 1rem; line-height: 1.5; }
-.map { border: .4rem solid var(--sheet); margin-bottom: .75rem; }
-.where { font-size: 1.25rem; line-height: 1.3; }
-.credit, .credit a { font-size: .8rem; color: var(--faint); }
-main { display: grid; grid-template-columns: minmax(0, 1fr) 17rem; gap: 3rem; align-items: start; }
-h2 { font-size: 1.25rem; line-height: 1.3; margin-bottom: .75rem; }
-.diary { background: var(--sheet); position: relative; padding-bottom: var(--line); }
-.diary h2 { padding: 1rem 1.5rem 1rem calc(var(--gutter) + 1.25rem); margin: 0; }
-.diary::before { content: ""; position: absolute; inset: 0 auto 0 var(--gutter); width: 1px; background: var(--margin); }
-article { display: grid; grid-template-columns: var(--gutter) minmax(0, 1fr); padding-bottom: var(--line); line-height: var(--line);
-  background: repeating-linear-gradient(transparent 0 calc(var(--line) - 1px), var(--rule) calc(var(--line) - 1px) var(--line)); }
-article h3 { font-size: 1rem; line-height: var(--line); padding-right: .9rem; text-align: right; color: var(--faint); }
-article div { padding: 0 1.5rem 0 1.25rem; max-width: 42rem; }
-article p + p { text-indent: 1.5rem; }
-aside { display: grid; gap: 2.25rem; font-size: 1rem; line-height: 1.5; }
-aside ul { padding: 0; list-style: none; display: grid; gap: .75rem; }
-aside li a { color: var(--faint); }
-.first a { display: block; margin-bottom: 2rem; }
-.first button { display: block; height: 2rem; margin-top: -2rem; /* between two pages, so nothing moves when it goes */ border: 0; padding: 0; background: none; color: inherit; font: inherit; text-decoration: underline; cursor: pointer; }
-.sheet { background: white url(/paper.png) 0 0 / 20.65%; box-shadow: 0 1px 0 var(--rule), 3px 4px 0 #d5e0f0; }
-.index { display: block; }
-.index h1 { font-size: 2rem; margin-bottom: 2rem; }
-.pals { display: grid; gap: 2.5rem; padding: 0; list-style: none; }
-.pals img { max-height: 8rem; max-width: min(24rem, 100%); width: auto; }
-footer { margin-top: 4rem; }
-@media (max-width: 52rem) {
-  :root { --gutter: 3.6rem; }
-  body { padding: 1.25rem 1rem 3rem; }
-  main { grid-template-columns: minmax(0, 1fr); }
-  .place, .map { width: 100%; }
-  article div, .diary h2 { padding-left: .9rem; padding-right: .9rem; }
-  .diary h2 { padding-left: calc(var(--gutter) + .9rem); }
-  article h3 { padding-right: .5rem; font-size: .9rem; }
-}
-"""
