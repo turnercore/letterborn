@@ -65,7 +65,7 @@ def sign_in(client, password="correct hörse"):
 def test_everything_needs_the_password(client, home):
     rules = [rule for rule in client.application.url_map.iter_rules() if rule.rule.startswith("/api/")]
     calls = [
-        (method, re.sub("<.*?>", "x", rule.rule.removeprefix("/api/")))
+        (method, re.sub("<any.*?>", "release", re.sub("<(?!any).*?>", "x", rule.rule.removeprefix("/api/"))))
         for rule in rules for method in rule.methods & {"GET", "POST"}
         if rule.endpoint not in ("login", "logout")
     ]
@@ -200,19 +200,66 @@ def test_a_missing_key_is_said(client, home, body):
     assert client.post("/api/connect/nothing", json={"key": "k"}, **HTTPS).status_code == 404
 
 
-@pytest.mark.parametrize("path", ["..%2f..", "a/..", "x/0001/secret.json", "x/0001/page-1.svg", "X/0001", "x/1"])
+@pytest.mark.parametrize("path", [
+    "penpals/x/SOUL.md", "penpals/x/letters/0001-out/letter.json", "penpals/x/letters/0001-out/page-1.svg",
+    "penpals/x/letters/..%2f0001-out/page-1.png", "penpals/..%2fx/letters/0001-in-1.png", "penpals/..",
+    "penpals/x/letters/0001-out/../page-1.png", "penpals/-x", "unsorted/a/x.pdf", "unsorted/a/1.json", "unsorted/..%2fa/1.png",
+])
 def test_only_letters_are_shown(client, home, path):
     sign_in(client)
-    home.pages = home.page = lambda *args: pytest.fail("looked for it")
-    assert client.get(f"/api/letters/{path}", **HTTPS).status_code == 404
+    home.file = home.penpal = lambda *args: pytest.fail("looked for it")
+    assert client.get(f"/api/{path}", **HTTPS).status_code == 404
 
 
-def test_a_letter_is_shown_as_its_pages(client, home):
+@pytest.mark.parametrize("path, kind", [
+    ("penpals/x/letters/0000-out/page-1.png", "image/png"), ("penpals/x/letters/0002-in-1.jpg", "image/jpeg"),
+    ("unsorted/ab-1/1.pdf", "application/pdf"),
+])
+def test_a_page_is_shown(client, home, path, kind):
     sign_in(client)
-    home.pages, home.page = lambda *args: ["page-1.png"], lambda *args: b"png"
-    assert client.get("/api/letters/x/0000", **HTTPS).json == {"pages": ["/api/letters/x/0000/page-1.png"]}
-    reply = client.get("/api/letters/x/0000/page-1.png", **HTTPS)
-    assert reply.data == b"png" and reply.mimetype == "image/png"
+    asked = []
+    home.file = lambda path: asked.append(path) or (4, iter([b"pa", b"ge"]))
+    reply = client.get(f"/api/{path}", **HTTPS)
+    assert reply.data == b"page" and reply.mimetype == kind and reply.headers["Content-Length"] == "4"
+    ours = path.endswith("-out/page-1.png")  # and may be kept a while; what came in may not
+    assert reply.headers["Cache-Control"] == ("private, max-age=600" if ours else "no-store")
+    assert reply.headers.get("Content-Disposition") == ("attachment" if kind.endswith("pdf") else None)
+    assert asked == [f"/data/{path}"]
+
+
+@pytest.mark.parametrize(
+    "path, body, command",
+    [
+        ("pause", {"paused": True}, ("pal", "pause", "x")),
+        ("pause", {"paused": False}, ("pal", "pause", "x", "--off")),
+        ("archive", {}, ("pal", "archive", "x")),
+        ("soul", {}, ("pal", "soul", "x")),
+        ("letters/0002/release", {}, ("letter", "release", "x", "0002")),
+        ("letters/0002/redraw", {}, ("letter", "redraw", "x", "0002")),
+    ],
+)
+def test_the_owner_looks_after_a_pen_pal(client, home, path, body, command):
+    sign_in(client)
+    assert client.post(f"/api/penpals/x/{path}", json=body, **HTTPS).status_code == 200
+    assert home.calls == [command]
+
+
+def test_a_soul_travels_on_standard_input_and_is_never_kept(client, home):
+    sign_in(client)
+    reply = client.post("/api/penpals/x/soul/change", json={"soul": "A söul"}, **HTTPS)
+    assert home.calls == [("pal", "soul", "x", "--set")] and home.stdin.decode() == "A söul"
+    assert reply.headers["Cache-Control"] == "no-store"
+    assert client.post("/api/penpals/x/soul/change", json={"soul": " "}, **HTTPS).status_code == 400
+    assert client.get("/api/penpals/x/soul", **HTTPS).status_code in (404, 405)
+
+
+def test_post_for_nobody_is_given_to_somebody(client, home):
+    sign_in(client)
+    client.post("/api/unsorted/ab/assign", json={"pal": "x"}, **HTTPS)
+    assert home.calls == [("unsorted", "assign", "ab", "x")]
+    for pal in ("", "--x", "a/b", None):
+        assert client.post("/api/unsorted/ab/assign", json={"pal": pal}, **HTTPS).status_code in (400, 404)
+    assert len(home.calls) == 1
 
 
 @pytest.mark.parametrize(
