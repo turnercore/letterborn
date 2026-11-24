@@ -117,6 +117,8 @@ export type Settings = {
   pingen?: { client_id?: string }
 }
 
+export type PaperTest = { ok: boolean; pingen: { ok: boolean; message: string }; dropscan: { ok: boolean; message: string; begun: string | null } }
+
 export type Setup = { settings: Settings; status: Status; sprite: string }
 
 export type Place = { id: number; name: string; country: string; lat: number; lon: number; population: number; local_time?: string; weather?: string | null }

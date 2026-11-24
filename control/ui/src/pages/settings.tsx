@@ -9,7 +9,7 @@ import { Field, FieldContent, FieldDescription, FieldGroup, FieldLabel, FieldLeg
 import { Input } from "@/components/ui/input"
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import { Switch } from "@/components/ui/switch"
-import { api, type Settings } from "@/lib/api"
+import { api, type PaperTest, type Settings } from "@/lib/api"
 import { useAction, useLoad } from "@/lib/use-load"
 import { PROVIDERS } from "@/lib/words"
 
@@ -66,6 +66,10 @@ function Form({ settings, saved }: { settings: Settings; saved: (now: Settings) 
     event.preventDefault()
     setDone(false)
     act(async () => {
+      if (paper && !settings.paper.enabled) {
+        const { pingen } = await api<PaperTest>("paper/test", {})
+        if (!pingen.ok) throw new Error(pingen.message)
+      }
       const now = await api<Settings>("settings", changed(settings, {
         provider: { name: provider, model: model.trim() || null, image_model: image.trim() || null },
         letters: { max_pages: Number(pages) },

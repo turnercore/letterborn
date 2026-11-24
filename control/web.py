@@ -224,6 +224,16 @@ def create_app(home=None):
         changes = {"pingen": {"client_id": client_id, "client_secret": client_secret}}
         return jsonify(home.penpal("settings", "set", stdin=json.dumps(changes).encode()))
 
+    @app.post("/api/paper/test")
+    @private
+    def test_paper():
+        return jsonify(home.penpal("paper", "test", timeout=50))
+
+    @app.post("/api/post/begin")
+    @private
+    def begin_post():
+        return jsonify(home.penpal("post", "begin", timeout=50))
+
     @app.get("/api/places")
     @private
     def places():

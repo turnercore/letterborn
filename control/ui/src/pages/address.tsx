@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
 import { Switch } from "@/components/ui/switch"
 import { Textarea } from "@/components/ui/textarea"
-import { api, type Settings, type Setup } from "@/lib/api"
+import { api, type PaperTest, type Settings, type Setup } from "@/lib/api"
 import { go } from "@/lib/router"
 import { useAction } from "@/lib/use-load"
 
@@ -44,7 +44,12 @@ function Address({ setup: { settings, status }, saved }: { setup: Setup; saved: 
       if (paper) {
         if (token) saved(await api<Settings>("connect/dropscan", { key: token, scanbox: number }))
         if (secret || client !== settings.pingen?.client_id) saved(await api<Settings>("pingen", { client_id: client, client_secret: secret }))
-        if (!had) saved(await api<Settings>("settings", { paper: { enabled: true } }))
+        const { dropscan, pingen } = await api<PaperTest>("paper/test", {})
+        // What is in the scanbox before this is old post, and is never answered.
+        if (dropscan.ok && !dropscan.begun) await api("post/begin", {})
+        const wrong = [dropscan, pingen].filter((one) => !one.ok).map((one) => one.message)
+        if (wrong.length) throw new Error(wrong.join(" "))
+        if (!had || !dropscan.begun) saved(await api<Settings>("settings", { paper: { enabled: true } }))
       }
       go(living ? "/settings" : "/birth")
     })
@@ -161,7 +166,7 @@ function Address({ setup: { settings, status }, saved }: { setup: Setup; saved: 
                   </span>
                 ))}
               </address>
-              <p className="text-muted-foreground">Your name as Dropscan knows it. Say inside who the letter is for.</p>
+              <p className="text-muted-foreground">Your name as Dropscan knows it. Say inside who the letter is for. Post that is in your scanbox already stays unread.</p>
             </div>
           </FieldGroup>
         )}

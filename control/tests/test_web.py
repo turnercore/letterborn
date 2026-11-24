@@ -140,6 +140,8 @@ def test_settings_travel_on_standard_input(client, home):
         ("place", {}, ("place", "--random")),
         ("candidates/ab/pick", {}, ("pal", "create", "--candidate=ab")),
         ("place", {"id": 5}, ("place", "--place=5")),
+        ("paper/test", {}, ("paper", "test")),
+        ("post/begin", {}, ("post", "begin")),
         ("owner/confirm", {"code": " --x "}, ("owner", "confirm", "--", "--x")),
     ],
 )
