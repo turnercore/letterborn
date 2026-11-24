@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react"
 
 import { Link } from "@/components/link"
+import { Minds, Painters } from "@/components/minds"
 import { Problem } from "@/components/notice"
 import { Page } from "@/components/page"
 import { Waking } from "@/components/waking"
@@ -11,7 +12,7 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import { Switch } from "@/components/ui/switch"
 import { api, type PaperTest, type Settings } from "@/lib/api"
 import { useAction, useLoad } from "@/lib/use-load"
-import { PROVIDERS } from "@/lib/words"
+import { paints } from "@/lib/words"
 
 const PAGES = ["1", "2", "3", "4"]
 
@@ -49,14 +50,14 @@ function Form({ settings, saved }: { settings: Settings; saved: (now: Settings) 
   const [done, setDone] = useState(false)
   const [provider, setProvider] = useState(settings.provider.name)
   const [model, setModel] = useState(settings.provider.model ?? "")
-  const [image, setImage] = useState(settings.provider.image_model ?? "")
+  const [image, setImage] = useState(settings.portrait?.model ?? "")
+  const [painter, setPainter] = useState(settings.portrait?.provider ?? "")
   const [pages, setPages] = useState(String(settings.letters.max_pages))
   const [paper, setPaper] = useState(settings.paper.enabled)
   const [cap, setCap] = useState(String(settings.paper.monthly_cap))
   const [colour, setColour] = useState(!!settings.paper.colour)
   const [each, setEach] = useState(!!settings.house?.penpals_write_each_other)
   const ready = !!settings.pingen?.client_id && !!settings.owner?.postal_address
-  const choices = PROVIDERS.some(([name]) => name === provider) ? PROVIDERS : [...PROVIDERS, [provider, provider, "Set from outside the panel"]]
 
   // A model belongs to its provider.
   const choose = (name: string) => {
@@ -74,7 +75,8 @@ function Form({ settings, saved }: { settings: Settings; saved: (now: Settings) 
         if (!dropscan.begun) throw new Error("Paper post is not set up to the end. Save the paper part of Your address again.")
       }
       const now = await api<Settings>("settings", changed(settings, {
-        provider: { name: provider, model: model.trim() || null, image_model: image.trim() || null },
+        provider: { name: provider, model: model.trim() || null },
+        ...(settings.portrait && { portrait: { provider: painter || null, model: image.trim() || null } }),
         letters: { max_pages: Number(pages) },
         paper: { enabled: paper, monthly_cap: Number(cap), colour },
         ...(settings.house && { house: { penpals_write_each_other: each } }),
@@ -90,32 +92,30 @@ function Form({ settings, saved }: { settings: Settings; saved: (now: Settings) 
         <FieldDescription>
           Who thinks and writes for them. Choosing here does not sign you in to it; <Link href="/mind" className="underline">their mind</Link> does.
         </FieldDescription>
-        <RadioGroup value={provider} onValueChange={choose} aria-label="Provider">
-          {choices.map(([name, title, text]) => (
-            <Field key={name} orientation="horizontal">
-              <RadioGroupItem value={name} id={`provider-${name}`} />
-              <FieldContent>
-                <FieldLabel htmlFor={`provider-${name}`}>{title}</FieldLabel>
-                <FieldDescription>{text}</FieldDescription>
-              </FieldContent>
-            </Field>
-          ))}
-        </RadioGroup>
+        <Minds settings={settings} value={provider} onChange={choose} keysOnly />
         <FieldGroup className="mt-3">
           <Field>
             <FieldLabel htmlFor="model">Model</FieldLabel>
             <Input id="model" value={model} maxLength={500} autoComplete="off" spellCheck={false} onChange={(event) => setModel(event.target.value)} aria-describedby="model-help" />
-            <FieldDescription id="model-help">Leave it empty for the provider’s own default.</FieldDescription>
+            <FieldDescription id="model-help">Leave it empty for the provider’s own default.{provider === "deepseek" && " Your letters come as pictures, which only deepseek-flash can read."}</FieldDescription>
           </Field>
-          {provider === "openrouter" && (
-            <Field>
+        </FieldGroup>
+      </FieldSet>
+
+      {settings.portrait && (
+        <FieldSet>
+          <FieldLegend>Their portraits</FieldLegend>
+          <FieldDescription>Who paints those born from now on. It need not be who writes.</FieldDescription>
+          <Painters settings={settings} mind={provider} value={painter} onChange={(name) => { setPainter(name); setImage(""); setDone(false) }} keysOnly />
+          {(painter || paints(provider)) && (
+            <Field className="mt-3">
               <FieldLabel htmlFor="image">Model for portraits</FieldLabel>
               <Input id="image" value={image} maxLength={500} autoComplete="off" spellCheck={false} onChange={(event) => setImage(event.target.value)} aria-describedby="image-help" />
               <FieldDescription id="image-help">Leave it empty for the usual one.</FieldDescription>
             </Field>
           )}
-        </FieldGroup>
-      </FieldSet>
+        </FieldSet>
+      )}
 
       <FieldSet>
         <FieldLegend>Their letters</FieldLegend>

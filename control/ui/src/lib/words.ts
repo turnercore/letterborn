@@ -1,4 +1,4 @@
-import type { Activity, Overview } from "@/lib/api"
+import type { Activity, Overview, Settings } from "@/lib/api"
 
 const DAY = 24 * 60 * 60 * 1000
 
@@ -18,11 +18,28 @@ export function day(at: string | number, now = Date.now()) {
 }
 
 export const when = (at: string) => `${day(at).replace("Today", "today").replace("Yesterday", "yesterday")} at ${time(at)}`
-export const PROVIDERS = [
+export const SUBSCRIPTIONS = [
   ["claude", "Claude", "Your Claude subscription"],
   ["codex", "ChatGPT", "Your ChatGPT subscription, through Codex"],
-  ["openrouter", "OpenRouter", "An OpenRouter key; you pay for what they think and write"],
 ]
+export const KEYS = [
+  ["openrouter", "OpenRouter", "One key for the models of many makers", "openrouter.ai/settings/keys"],
+  ["openai", "OpenAI", "A key from OpenAI, apart from a ChatGPT subscription", "platform.openai.com/api-keys"],
+  ["gemini", "Gemini", "A key from Google AI Studio", "aistudio.google.com/apikey"],
+  ["deepseek", "DeepSeek", "A key from DeepSeek, which writes but does not paint", "platform.deepseek.com/api_keys"],
+]
+export const PROVIDERS = [...SUBSCRIPTIONS, ...KEYS]
+export const PAINTERS = [
+  ["gemini", "Nano Banana", "Google’s painter, with a Gemini key"],
+  ["openrouter", "Nano Banana, through OpenRouter", "The same painter, with an OpenRouter key"],
+  ["openai", "OpenAI", "With an OpenAI key"],
+  ["codex", "ChatGPT", "With your ChatGPT subscription, through Codex"],
+]
+export const paints = (name: string) => PAINTERS.some(([painter]) => painter === name)
+
+/** Whether it has the key it needs, if it needs one. */
+export const hasKey = (settings: Settings, name: string) =>
+  name === "openrouter" ? !!settings.provider.base_url : !KEYS.some(([key]) => key === name) || !!settings[name as "openai" | "gemini" | "deepseek"]?.connector
 
 export const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 /** "letter 3"; number 0000 is the pen pal's own first letter. */

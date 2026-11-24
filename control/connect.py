@@ -15,7 +15,6 @@ from typing import NamedTuple
 from .sprites import SpritesError
 
 GATEWAY = "https://api.sprites.dev/v1/gateway"
-DROPSCAN = "https://api.dropscan.de/v1"
 PINECONE = "https://api.pinecone.io"
 OPENROUTER = "https://openrouter.ai/api/v1/key"
 PINGEN = "https://identity.pingen.com/auth/access-tokens"
@@ -44,10 +43,24 @@ class Service(NamedTuple):
     test: str  # the path to call
     body: dict | None = None  # posted, if there is one
     tail: str = ""  # the Sprite's settings want this after the address
+    base: str = ""  # of an API that Fly knows nothing about, which takes its key as a bearer token
+    costs: bool = False  # what the Sprite may call there costs money, so the key is tried on something else
 
 
 SERVICES = {
-    "openrouter": Service("OpenRouter", "provider.base_url", ("/v1/chat/completions",), "/v1/chat/completions", None, "/v1"),
+    "openrouter": Service("OpenRouter", "provider.base_url", ("/v1/chat/completions",), "", tail="/v1", costs=True),
+    # Two of them paint as well. The path to call is a free one, which the Sprite itself may not.
+    "openai": Service(
+        "OpenAI", "openai.connector", ("/chat/completions", "/images/generations"), "/models",
+        base="https://api.openai.com/v1", costs=True,
+    ),
+    "gemini": Service(
+        "Gemini", "gemini.connector", ("/chat/completions", "/images/generations"), "/models",
+        base="https://generativelanguage.googleapis.com/v1beta/openai", costs=True,
+    ),
+    "deepseek": Service(
+        "DeepSeek", "deepseek.connector", ("/chat/completions",), "/models", base="https://api.deepseek.com/v1", costs=True,
+    ),
     "agentmail": Service("AgentMail", "agentmail.connector", ("/v0/auth/me",), "/v0/auth/me"),
     "exa": Service("Exa", "exa.connector", ("/search", "/contents"), "/search", {"query": "town news", "numResults": 1}),
     "typesafe": Service(
@@ -58,7 +71,9 @@ SERVICES = {
     "pinecone": Service(
         "Pinecone", "pinecone.connector", ("/indexes/letterborn", "/indexes/letterborn/*"), "/indexes/letterborn",
     ),
-    "dropscan": Service("Dropscan", "dropscan.connector", ("/mailings", "/mailings/*"), "/mailings"),
+    "dropscan": Service(
+        "Dropscan", "dropscan.connector", ("/mailings", "/mailings/*"), "/mailings", base="https://api.dropscan.de/v1",
+    ),
 }
 
 # Signed in to instead of given a key. Nothing in Box is ever removed or changed, and these are all the paths in use.
@@ -95,13 +110,13 @@ def replace(home, service, key, scanbox):
     try:
         address = f"{GATEWAY}/{connection['provider']}/{connection['id']}"
         changes = change(chosen.setting, address + chosen.tail)
-        if service == "openrouter":
-            pass  # its one endpoint costs money, so the key was checked instead
+        if chosen.costs:
+            pass
         elif service == "agentmail":
             changes["agentmail"]["inbox"] = limit_to_inbox(home, connection, address)
         elif service == "dropscan":
             changes["dropscan"]["scanbox"] = scanbox
-            try_out(home, chosen, f"{address}/mailings?" + urllib.parse.urlencode({"scanbox_id": scanbox}))
+            try_out(home, chosen, address + test_path(chosen, scanbox))
         else:
             try_out(home, chosen, address + chosen.test)
     except Exception:
@@ -112,6 +127,10 @@ def replace(home, service, key, scanbox):
     saved = home.penpal("settings", "set", stdin=json.dumps(changes).encode())
     forget(home, settings, chosen, connection["id"])
     return saved
+
+
+def test_path(chosen, scanbox):
+    return chosen.test + ("?" + urllib.parse.urlencode({"scanbox_id": scanbox}) if scanbox else "")
 
 
 def change(setting, value):
@@ -128,15 +147,15 @@ def make(home, service, chosen, key, scanbox):
     policy = {"name_prefix": home.name, "allowed_endpoints": list(chosen.endpoints)}
     before = {known["id"] for known in home.sprites.connections()}
     try:
-        if service == "dropscan":
+        if chosen.base:
             body = {
-                "name": f"{home.name} Dropscan", "base_api_url": DROPSCAN, "access_token": key,
+                "name": f"{home.name} {chosen.name}", "base_api_url": chosen.base, "access_token": key,
                 "auth_method": "header", "auth_header_prefix": "Bearer", "access_policy": policy,
-                "test_url": f"{DROPSCAN}/mailings?" + urllib.parse.urlencode({"scanbox_id": scanbox}),
+                "test_url": chosen.base + test_path(chosen, scanbox),
             }
             # Its name is taken by the one before, whose token this one would overwrite.
             if home.sprites.test_custom(body).get("status") != "ok":
-                raise Refused("Dropscan did not accept that token and scanbox number.")
+                raise Refused(f"{chosen.name} did not accept that {'token and scanbox number' if scanbox else 'key'}.")
             connection = home.sprites.connect_custom(body)
         else:
             connection = home.sprites.connect_key({"provider": service, "api_key": key, "access_policy": policy})

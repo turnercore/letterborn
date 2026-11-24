@@ -157,21 +157,31 @@ def test_a_key_to_more_than_an_inbox_is_refused(home, inbox):
 
 def test_dropscan_and_openrouter(home):
     connect(home, "dropscan", "token", "12345")
-    assert home.sprites.tested["base_api_url"] == module.DROPSCAN and home.tried[0][0].endswith("/mailings?scanbox_id=12345")
+    assert home.sprites.tested["test_url"] == "https://api.dropscan.de/v1/mailings?scanbox_id=12345" and home.tried[0][0].endswith("/mailings?scanbox_id=12345")
     assert home.settings["dropscan"] == {"connector": f"{GATEWAY}/custom_api/id0", "scanbox": "12345"}
     connect(home, "openrouter", "key")
     assert home.settings["provider"]["base_url"] == f"{GATEWAY}/openrouter/id1/v1"
 
 
-@pytest.mark.parametrize("service, key", [("dropscan", "bad"), ("openrouter", "k")])
+@pytest.mark.parametrize("service, key", [("dropscan", "bad"), ("openrouter", "k"), ("gemini", "bad")])
 def test_a_bad_key_is_found_before_the_old_one_goes(home, monkeypatch, service, key):
     def answer(request, *args, **kwargs):
         raise urllib.error.HTTPError(request.full_url, 401, "", {}, io.BytesIO())
 
     monkeypatch.setattr(module.urllib.request, "urlopen", answer)
     with pytest.raises(Refused, match="did not accept"):
-        connect(home, service, key, "12345")
+        connect(home, service, key, "12345" if service == "dropscan" else None)
     assert not home.sprites.known
+
+
+@pytest.mark.parametrize("service, paints", [("openai", True), ("gemini", True), ("deepseek", False)])
+def test_a_key_that_costs_money_is_tried_on_something_free(home, service, paints):
+    connect(home, service, "key")
+    [connection] = home.sprites.known.values()
+    assert home.sprites.tested["test_url"].endswith("/models") and not home.tried
+    allowed = connection["access_policy"]["allowed_endpoints"]
+    assert allowed == ["/chat/completions", *(["/images/generations"] if paints else [])]
+    assert home.settings[service] == {"connector": f"{GATEWAY}/custom_api/id0"}
 
 
 @pytest.mark.parametrize("code, refused", [(401, "did not accept"), (409, None), (500, "error 500")])
