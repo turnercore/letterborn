@@ -204,6 +204,7 @@ def _give(folder, pal):
         if new:
             receive(pal, item["source"], item["kind"], _scans(folder), item["text"])
         shutil.rmtree(folder)
+        shutil.rmtree(_shown(folder.name), ignore_errors=True)
         return new
 
 
@@ -233,10 +234,14 @@ def page_images(files):
     return pages
 
 
+def _shown(name):
+    return store.data() / "cache" / f"pages-{name}"
+
+
 def shown(name, files):
     """Scans and photos as images a browser can show. They are made once, and kept."""
     files = [file for file in files if file.suffix.lower() not in TEXT]
-    kept = store.data() / "cache" / f"pages-{name}"
+    kept = _shown(name)
     if files and not kept.exists():
         with tempfile.TemporaryDirectory(dir=kept.parent) as folder:
             made = Path(folder) / "pages"
@@ -244,8 +249,9 @@ def shown(name, files):
                 store.write(made / f"{i:02}.jpg", page)
             try:
                 made.rename(kept)
-            except OSError:  # somebody else has just made them
-                pass
+            except OSError:
+                if not kept.exists():  # or somebody else has just made them
+                    raise
     return [str(page) for page in sorted(kept.glob("*.jpg"))]
 
 

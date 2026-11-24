@@ -378,3 +378,4 @@ def test_a_letter_from_the_owner_as_pages(data, margriet):
     letters._set_down(item)
     pile = letters.unsorted()[0].name
     assert len(penpal("unsorted", "pages", pile)[1]["pages"]) == 2 and penpal("unsorted", "pages", "..")[0] == 1
+    assert penpal("unsorted", "assign", pile, "margriet")[0] == 0 and not list((data / "cache").glob(f"pages-{pile}"))
