@@ -197,18 +197,28 @@ def rounded(points):
     return np.vstack([np.stack(steps, axis=1).reshape(-1, 2), points[-1:]])
 
 
-def test_the_strokes_draw_the_page(fake_hand, tmp_path):
+def test_the_strokes_are_those_drawn(fake_hand, tmp_path, monkeypatch):
+    drawn, arrange = [], layout.arrange
+    monkeypatch.setattr(layout, "arrange", lambda *args: drawn.append(arrange(*args)) or drawn[-1])
     for variant, how in (("plain", {}), ("paper", {"recipient": ADDRESS, "name": "Jan", "place": "Delft, Netherlands"})):
         letter = render_letter(SAMPLE, tmp_path, style=0, bias=0.8, seed=1, variant=variant, max_pages=4, **how)
-        assert len(letter.pages) > 1
-        for path in letter.pages:
+        assert len(letter.pages) == len(drawn[-1]) > 1
+        for path, strokes in zip(letter.pages, drawn[-1]):
             page = json.loads(path.with_suffix(".json").read_text())
             assert (page["size"], page["pen_width"], tuple(page["ink"])) == (
                 [210, 297], layout.PEN_WIDTH, layout.BLUE if variant == "plain" else layout.BLACK)
-            strokes = [rounded(np.array(stroke)) for stroke in page["strokes"]]
-            layout.draw_png(tmp_path / "again.png", strokes, page["ink"], layout.TEXTURE)
-            first, again = ink(path), ink(tmp_path / "again.png")
-            assert (first & again).sum() > 0.95 * (first | again).sum()
+            assert len(page["strokes"]) == len(strokes)
+            for kept, stroke in zip(page["strokes"], strokes):
+                assert np.allclose(rounded(np.array(kept)), stroke, atol=0.01)
+
+
+def test_short_strokes_are_kept_whole(tmp_path):
+    raw = [np.array([[3, 1], [3, 5], [7, 5], [8, 2], [9, 4]][:n], float) for n in (1, 2, 3, 4, 5)]
+    layout.save_strokes(tmp_path / "page-1.json", [layout.smooth(stroke) for stroke in raw], layout.BLUE)
+    kept = json.loads((tmp_path / "page-1.json").read_text())["strokes"]
+    assert [len(stroke) for stroke in kept] == [1, 2, 3, 4, 5]
+    for points, stroke in zip(kept, raw):
+        assert np.allclose(rounded(np.array(points)), layout.smooth(stroke), atol=0.01)
 
 
 def check_email(letter):
