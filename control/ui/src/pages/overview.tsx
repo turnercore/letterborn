@@ -274,40 +274,45 @@ const SPANS = [
 ] as const
 
 function Tokens({ usage }: { usage: NonNullable<Status["usage"]> }) {
-  const number = (value: number | null | undefined) => (value ?? null) === null ? "–" : value!.toLocaleString("en")
+  const number = (value: number | null | undefined) => value == null ? "–" : value.toLocaleString("en")
   const last = usage.last_run
   return (
     <Slip title="Token usage" id="tokens" className="md:col-span-3">
-      <p>{last ? `The last run made ${count(last.calls ?? 0, "call")} and wrote ${number(last.output)} tokens.` : "Nothing has been counted yet."}</p>
+      <p>{last?.output != null ? `The last run wrote ${number(last.output)} tokens.` : "The last run has not been counted."}</p>
       {(last || usage.month || usage.total) && (
         <More name="By kind">
-          <table className="mt-2 w-full max-w-2xl text-sm tabular-nums sm:text-base">
-            <thead>
-              <tr>
-                <td />
-                {SPANS.map(([key, title]) => (
-                  <th key={key} scope="col" className="py-2 pl-2 text-right font-semibold">
-                    {title}
+          <div className="overflow-x-auto">
+            <table className="mt-2 w-full max-w-2xl text-sm tabular-nums sm:text-base">
+              <caption className="sr-only">Token usage by kind</caption>
+              <thead>
+                <tr>
+                  <th scope="col">
+                    <span className="sr-only">Kind</span>
                   </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {KINDS.map(([kind, title]) => (
-                <tr key={kind} className="border-t border-input">
-                  <th scope="row" className="py-2 text-left font-normal">
-                    {title}
-                  </th>
-                  {SPANS.map(([key]) => (
-                    <td key={key} className="py-2 pl-2 text-right">
-                      {number(usage[key]?.[kind])}
-                    </td>
+                  {SPANS.map(([key, title]) => (
+                    <th key={key} scope="col" className="py-2 pl-2 text-right font-semibold">
+                      {title}
+                    </th>
                   ))}
                 </tr>
-              ))}
-            </tbody>
-          </table>
-          <p className="mt-3 max-w-prose text-muted-foreground">As the providers counted them. Portraits are pictures, calls are questions asked; the rest are tokens.</p>
+              </thead>
+              <tbody>
+                {KINDS.map(([kind, title]) => (
+                  <tr key={kind} className="border-t border-input">
+                    <th scope="row" className="py-2 text-left font-normal">
+                      {title}
+                    </th>
+                    {SPANS.map(([key]) => (
+                      <td key={key} className="py-2 pl-2 text-right">
+                        {number(usage[key]?.[kind])}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="mt-3 max-w-prose text-muted-foreground">As the providers counted them. Cached read is input they still had from before. Portraits are pictures, and calls are questions asked; the rest are tokens.</p>
         </More>
       )}
     </Slip>
