@@ -35,7 +35,9 @@ def test_only_the_diary_may_quote(data, margriet, answers):
     assert b"Sam wrote: my cat Pickle." in public and b"<script>alert" not in public
     assert b"mark-" not in public.lower()
     folder = data / "public/margriet"
-    assert {p.name for p in folder.iterdir()} == {"index.html", "card.json", "signature.webp", "first-letter-1.webp"}
+    assert {p.name for p in folder.iterdir()} == {
+        "index.html", "card.json", "signature.webp", "signature.json", "first-letter-1.webp", "first-letter-1.json",
+    }
     assert not any("MARK" in text for text in (p.read_text() for p in margriet.dir.glob("log/*.json")))
 
 
@@ -76,6 +78,23 @@ def test_an_unchecked_intro_letter_is_not_shown(data, margriet):
     margriet.save_letter("0000", entry)
     pages.build()
     assert not list((data / "public/margriet").glob("first-letter*"))
+
+
+def test_only_whole_strokes_are_public_and_nothing_else_in_the_file(data, margriet):
+    public, page = data / "public/margriet", margriet.dir / "letters/0000-out/page-1.json"
+    drawn = json.loads(page.read_text())
+    assert json.loads((public / "first-letter-1.json").read_text()) == drawn
+    page.write_text(json.dumps(drawn | {"note": "MARK"}))
+    pages.build()
+    assert json.loads((public / "first-letter-1.json").read_text()) == drawn
+    assert (public / "index.html").read_text().count("data-strokes=") == 2
+    (margriet.dir / "signature.json").unlink()
+    broken = [{"strokes": []}, {"strokes": [[]]}, {"size": [0, 0]}, {"size": None}]
+    for text in ['{"size": [1', "[]", "{}", *(json.dumps(drawn | change) for change in broken)]:
+        page.write_text(text)
+        pages.build()
+        assert "data-strokes=" not in (public / "index.html").read_text(), text
+        assert not list(public.glob("first-letter-*.json")) and not (public / "signature.json").exists()
 
 
 def test_a_hand_made_entry_is_private(data, margriet):

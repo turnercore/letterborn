@@ -1,8 +1,8 @@
 """The public diary: static pages in /data/public, made only from what is named here.
 
 A pen pal's page reads: from setup.json the name, place and birthday; the weather; gossip.md; the diary blocks marked
-published, one line of them for card.json; the intro letter's pages if it passed the privacy check; portrait, signature
-and map; and two counts from the ledger. Nothing else is opened.
+published, one line of them for card.json; the intro letter's pages and their strokes if it passed the privacy check;
+portrait, signature and its strokes, and map; and two counts from the ledger. Nothing else is opened.
 """
 
 import io
@@ -10,11 +10,12 @@ import json
 import re
 from datetime import date, datetime
 from html import escape
+from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from PIL import Image
 
-from . import pal as pals, store, world
+from . import hand, pal as pals, store, world
 
 HOME = "https://letterborn.elephanthand.com"
 
@@ -23,7 +24,7 @@ def build():
     """Rebuild everything. A pen pal whose page cannot be built keeps the one they had, and the error is raised at the end."""
     failed = None
     with store.locked(store.data() / "locks" / "pages", wait=60):
-        files = {"style.css": CSS.encode()}
+        files = {"style.css": CSS.encode(), "paper.png": (Path(hand.__file__).parent / "texture.png").read_bytes()}
         living, stuck = pals.pals(), []
         root = store.data() / "public"
         for pal in living:
@@ -66,6 +67,18 @@ def _webp(path, width):
         return out.getvalue(), image.size
 
 
+def _strokes(path):
+    """The pen's movements in a stroke file and nothing else it may hold, or None: the page then shows the picture."""
+    try:
+        drawn = json.loads(path.read_text())
+        kept = {key: drawn[key] for key in ("size", "pen_width", "ink", "strokes")}
+        width, height = kept["size"]
+        if width > 0 and height > 0 and kept["strokes"] and all(kept["strokes"]):
+            return json.dumps(kept, separators=(",", ":")).encode()
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+
+
 def _index(living):
     cards = "\n".join(
         f'<li><a href="/{p.slug}/"><img src="/{p.slug}/signature.webp" alt="{escape(p.setup["name"])}">'
@@ -100,7 +113,12 @@ def _pen_pal(pal):
         if not path.exists():
             return ""
         files[f"{slug}/{target}"], (w, h) = _webp(path, width)
-        return f'<img class="{kind}" src="/{slug}/{target}" width="{w}" height="{h}" alt="{escape(alt)}">'
+        written = ""
+        if kind.startswith(("signature", "sheet")) and (drawn := _strokes(path.with_suffix(".json"))):
+            strokes = f"{slug}/{target}".replace(".webp", ".json")
+            files[strokes] = drawn
+            written = f' data-strokes="/{strokes}"'
+        return f'<img class="{kind}" src="/{slug}/{target}" width="{w}" height="{h}" alt="{escape(alt)}"{written}>'
 
     card = _card(pal)
     if card:
@@ -154,7 +172,8 @@ def _pen_pal(pal):
 {'<p class="credit">Map © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors</p>' if town else ''}</div>
 </header>
 <main><section class="diary"><h2>Diary</h2>{diary}</section>
-<aside><p class="counts">{counts}</p>{heard}{letter}</aside></main>""",
+<aside><p class="counts">{counts}</p>{heard}{letter}</aside></main>
+{WRITING}""",
     ).encode()
     return files
 
@@ -168,6 +187,103 @@ for (const t of document.querySelectorAll("time[data-zone]"))
   t.textContent = new Date().toLocaleTimeString("en-GB", {timeZone: t.dataset.zone, hour: "2-digit", minute: "2-digit"});
 </script>"""
 
+# Their signature and first letter are written as you watch. Any trouble, and the picture is simply there.
+# The drawing is as letterborn.elephanthand.com does it (public/site.js in letterborn-site).
+WRITING = """<script>
+const still = matchMedia("(prefers-reduced-motion: reduce)");
+let enough = false;
+let asked, written;  // one hand writes: each waits for the one before, in the order of the page
+for (const img of document.querySelectorAll("img[data-strokes]")) still.matches ? show(img) : wait(img);
+
+addEventListener("enough", () => enough = true);
+
+function show(img) { img.removeAttribute("data-strokes"); }  // the style sheet hides it while it has this
+
+function wait(img) {
+  const strokes = fetch(img.dataset.strokes).then((answer) => answer.json());
+  const here = asked = Promise.allSettled([asked]).then(() => strokes);
+  here.catch(() => show(img));
+  const seen = new IntersectionObserver(async (changes) => {
+    if (!changes[changes.length - 1].isIntersecting) return;
+    seen.disconnect();
+    const begun = performance.now();
+    try {
+      const page = await here;
+      if (!enough && !still.matches && performance.now() - begun < 3000) write(img, page);
+    } catch {}
+    show(img);
+  });
+  seen.observe(img);
+}
+
+function write(img, {size, pen_width, ink: colour, strokes}) {
+  const canvas = document.createElement("canvas");
+  canvas.className = img.className;
+  canvas.setAttribute("role", "img");
+  canvas.setAttribute("aria-label", img.alt);
+  const width = img.clientWidth, scale = (width * Math.min(devicePixelRatio, 2)) / size[0];
+  canvas.width = size[0] * scale;
+  canvas.height = size[1] * scale;
+  canvas.style.width = `${width}px`;
+  const ink = canvas.getContext("2d");
+  ink.scale(scale, scale);
+  Object.assign(ink, {strokeStyle: `rgb(${colour})`, lineWidth: pen_width, lineCap: "round"});
+  const turn = written;
+  let finish;
+  written = new Promise((resolve) => finish = resolve);
+  const button = Object.assign(document.createElement("button"), {type: "button", textContent: "Show it all"});
+  let done = false, stroke = 0, point = 0, budget = 0, time = 0, before;
+  const end = () => {
+    done = true;
+    away.disconnect();
+    if (document.activeElement === button) canvas.closest("a").focus({preventScroll: true});
+    button.remove();
+    finish();
+  };
+  const stop = () => {
+    end();
+    canvas.replaceWith(img);
+  };
+  const away = new IntersectionObserver((changes) => changes[changes.length - 1].isIntersecting || stop());  // do not keep the next waiting
+  const tick = () => {
+    if (done) return;
+    try {
+      const now = performance.now();
+      const step = Math.min((now - (before ?? now)) / 1000, 0.25);  // a hidden tab picks up where it left off
+      before = now;
+      time += step;
+      budget += 150 * Math.exp(0.3 * time) * step;  // points: a hand's pace at first, then ever faster
+      ink.beginPath();
+      while (budget > 0 && stroke < strokes.length) {
+        const p = strokes[stroke];
+        const b = p[point], a = p[point - 1] ?? b, c = p[point + 1] ?? b, d = p[point + 2] ?? c;
+        ink.moveTo(...b);  // Catmull-Rom, as the hand draws it; 0.01 because a canvas skips a dot of no length
+        ink.bezierCurveTo(b[0] + (c[0] - a[0]) / 6, b[1] + (c[1] - a[1]) / 6, c[0] - (d[0] - b[0]) / 6, c[1] - (d[1] - b[1]) / 6, c[0] + 0.01, c[1]);
+        budget--;
+        if (++point > p.length - 2) {
+          const next = strokes[++stroke]?.[(point = 0)];
+          budget -= next ? 4 + Math.min(Math.hypot(next[0] - c[0], next[1] - c[1]), 60) / 2 : 0;  // the pen in the air
+        }
+      }
+      ink.stroke();
+      if (stroke < strokes.length) return requestAnimationFrame(tick);
+    } catch {
+      return stop();
+    }
+    end();  // the drawing stays: it is sharper than the picture
+  };
+  img.replaceWith(canvas);
+  canvas.closest("a")?.after(button);
+  away.observe(canvas);
+  button.addEventListener("click", () => dispatchEvent(new Event("enough")));
+  addEventListener("enough", () => done || stop());
+  still.addEventListener("change", stop, {once: true});
+  addEventListener("resize", () => canvas.clientWidth === width || stop());  // the drawing has one size
+  for (const event of ["beforeprint", "pagehide"]) addEventListener(event, stop, {once: true});
+  Promise.resolve(turn).then(() => requestAnimationFrame(tick));
+}
+</script>"""
+
 # An exercise book in airmail blue: ruled lines, a red margin with the dates in it, and their own hand as the headline.
 CSS = """\
 :root { --paper: #eaf0f8; --sheet: #fbfdff; --ink: #18225c; --faint: #4f5a86; --rule: #cbd8ec; --margin: #d9808a; --line: 2rem;
@@ -178,7 +294,12 @@ body { margin: 0 auto; padding: 2.5rem 1.5rem 4rem; max-width: 72rem; background
 a { color: inherit; text-underline-offset: .2em; }
 a:focus-visible { outline: 3px solid var(--margin); outline-offset: 3px; }
 h1, h2, h3, p, ul { margin: 0; font-weight: 400; }
-img { max-width: 100%; height: auto; display: block; }
+img, canvas { max-width: 100%; height: auto; display: block; }
+@media (scripting: enabled) and (prefers-reduced-motion: no-preference) {
+  [data-strokes] { animation: ink .3s 4s both; }  /* if the writing has not begun by then */
+  @keyframes ink { from { opacity: 0; } }
+}
+@media print { [data-strokes] { animation: none; } }
 header { display: flex; flex-wrap: wrap; gap: 2rem 3rem; justify-content: space-between; align-items: center; margin-bottom: 3rem; }
 .who { display: flex; flex-wrap: wrap; align-items: center; gap: 2rem; flex: 1 1 22rem; }
 .signature { width: min(26rem, 100%); max-height: 13rem; object-fit: contain; object-position: left; }
@@ -203,8 +324,9 @@ article p + p { text-indent: 1.5rem; }
 aside { display: grid; gap: 2.25rem; font-size: 1rem; line-height: 1.5; }
 aside ul { padding: 0; list-style: none; display: grid; gap: .75rem; }
 aside li a { color: var(--faint); }
-.first a { display: block; margin-bottom: 1rem; }
-.sheet { background: white; box-shadow: 0 1px 0 var(--rule), 3px 4px 0 #d5e0f0; }
+.first a { display: block; margin-bottom: 2rem; }
+.first button { display: block; height: 2rem; margin-top: -2rem; /* between two pages, so nothing moves when it goes */ border: 0; padding: 0; background: none; color: inherit; font: inherit; text-decoration: underline; cursor: pointer; }
+.sheet { background: white url(/paper.png) 0 0 / 20.65%; box-shadow: 0 1px 0 var(--rule), 3px 4px 0 #d5e0f0; }
 .index { display: block; }
 .index h1 { font-size: 2rem; margin-bottom: 2rem; }
 .pals { display: grid; gap: 2.5rem; padding: 0; list-style: none; }
