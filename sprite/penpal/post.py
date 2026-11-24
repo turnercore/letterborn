@@ -1,4 +1,4 @@
-"""The post, in and out. Email goes through AgentMail; this is the seam Dropscan and Pingen go behind.
+"""The post, in and out. Email goes through AgentMail, photos come in through Box; this is the seam Dropscan and Pingen go behind.
 
 Files stand in for whatever is not set up: post dropped in /data/inbox is the post in, and replies land in /data/outbox.
 """
@@ -9,7 +9,7 @@ import shutil
 from pathlib import Path
 from typing import Callable, NamedTuple
 
-from . import agentmail, store
+from . import agentmail, box, store
 
 
 class SendFailed(Exception):
@@ -33,8 +33,17 @@ def fetch():
     and one in a folder named after a pen pal is in their thread.
     """
     yield from _dropped()
-    if agentmail.ready():
-        yield from agentmail.fetch()
+    problems = []
+    for where in (agentmail, box):  # one that is down does not hold up the other
+        try:
+            if where.ready():
+                yield from where.fetch()
+        except Exception as error:
+            problems.append(error)
+    if len(problems) > 1:
+        raise RuntimeError("; ".join(f"{type(error).__name__}: {error}" for error in problems))
+    if problems:
+        raise problems[0]
 
 
 def _dropped():
