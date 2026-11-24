@@ -1,5 +1,6 @@
 """One pen pal's day: what they heard, how it went, what they remember, and what goes in the diary."""
 
+import random
 import re
 from datetime import date, timedelta
 
@@ -132,11 +133,20 @@ def mood(pal, weather):
     return feeling, round(min(0.95, max(0.6, pal.setup["hand"]["bias"] + NEATNESS[neat])), 3)
 
 
+EVENTFUL = 20  # days, on average, between two on which life takes a turn
+TURN = """\
+Today something happened that is more than the everyday: such as a family milestone, a neighbour closing the shop, a shake-up at work, \
+or, seldom, the death of a friend. Let it be what happens to people like you in your town, or come from what is heard there, and \
+follow from your notes and your diary; never a second one soon after another. Plain and unresolved, as life is: no coincidence, \
+no secret revealed, no melodrama. """
+
+
 def live(pal, context, feeling):
     """A brief account of what happened to them today. It is never shown to anyone as it is."""
+    turn = TURN if pal.days_lived() > 7 and random.randrange(EVENTFUL) == 0 else ""
     return models.think(
         "day",
-        f"{context}\n\nYou feel {feeling} tonight. Say briefly, in the first person, what happened to you today: 80 to 150 "
+        f"{context}\n\nYou feel {feeling} tonight. {turn}Say briefly, in the first person, what happened to you today: 80 to 150 "
         "words, small and particular, in keeping with who you are, your work and this day of the week, your notes and the last days: a place in town "
         "you went to, something you did with your hands, words you had with somebody, something left undone. If your "
         f"diary already has an entry for today, carry on from it. Invent only your own small life.\n\n{CRAFT}",

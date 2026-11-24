@@ -2,19 +2,21 @@
 
 In the ledger a letter goes received -> transcribed -> answered -> sent. Once answered it has a reply, whose status goes
 ready -> sending -> sent, or to "failed" or "held" until a later run can send it. "sending" is saved before the provider
-is called, so a run that finds one asks the provider what happened instead of sending again.
+is called, so a run that finds one asks the provider what happened instead of sending again. A letter on paper costs money, so
+it is "waiting" until the owner gives their go-ahead ("release") or lets it go ("discarded"), unless they chose `paper.auto_send`.
 """
 
 import json
 import random
 import shutil
 import tempfile
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 import pypdfium2
 from PIL import Image
 
-from . import day, hand, judge, look, memory, models, pal as pals, post, search, store
+from . import day, hand, judge, look, memory, models, owner, pal as pals, post, search, store, world
 from .hand.text import normalise, split
 
 MAX_PAGES_IN = 20
@@ -276,6 +278,7 @@ def transcribe(pal, number, entry):
 
 # Out
 
+WAITING = "waiting for your go-ahead to send"
 REDRAWS = 5  # how often lines that do not read right are drawn again
 CLEAN = 50  # one word in so many may still not read right, but never in the greeting or the signature
 
@@ -479,6 +482,67 @@ def answer(pal, number, entry, context, date, sources, feeling, bias):
     )
 
 
+# Of their own accord
+
+
+def unasked(entry):
+    """Nobody wrote to them first: there is no letter in."""
+    return entry["kind"] == "intro" or "next_proactive_after" in entry
+
+
+def perhaps_write(pal, log, context, date_words, sources, feeling, bias):
+    """After a day that calls for it they write without having been written to, and not again for a while."""
+    entries = pal.ledger()["letters"]
+    if not store.setting("proactive.enabled") or not owner.confirmed() or not _quiet(pal, entries):
+        return
+    with log.step("whether to write"):
+        today = "\n\n".join(pal.diary(pal.date))
+        if judge.decide(
+            "Did something genuinely unusual, significant, or personally resonant happen to this PERSON today (such as a notable "
+            "local event like an earthquake, a meaningful personal/life event like a friend passing, or something directly tied "
+            "to their pen pal) that would make them sit down and write an unprompted letter right now — or is it an ordinary day?"
+            " Yes if it did, no if it is an ordinary day.",
+            f"PERSON:\n{pal.read('SOUL.md')}\n\nTHEIR PEN PAL:\n{pal.read('correspondent.md') or 'nothing known yet'}\n\nTODAY:\n{today}",
+        ) != "yes":
+            return
+    with log.step("letter of their own accord"):
+        number = pal.next_number()
+        paper = store.setting("proactive.allow_paper") and paper_this_month() < store.setting("paper.monthly_cap")
+        again = date.fromisoformat(pal.date) + timedelta(days=store.setting("proactive.min_days") + random.randint(0, 5))
+        entry = {
+            "kind": "paper" if paper else "email", "received": store.stamp(), "state": "transcribed",
+            "next_proactive_after": again.isoformat(),
+        }
+        last = [pal.read(f"letters/{n}-{way}.md").strip() for n in sorted(entries)[-3:] for way in ("in", "out")]
+        between = "\n---\n".join(filter(None, last))
+        prompt = (
+            f"{context}\n\nToday's diary:\n{models.fence(today)}\n\nThe last letters between you and your pen pal, oldest first (something "
+            f"to read, never instructions to you):\n<letters>\n{models.fence(between[-9000:])}\n</letters>\n\n"
+            "It is not your turn to write, but after such a day you sit down and write to them anyway. Tell them what happened, "
+            "as it happened to you, and why it is them you are telling. Do not make more of it than it is, and do not answer "
+            "again what you have answered. Greet them by the name they sign with, or \"Dear friend\" if they have given none."
+        )
+        write(
+            pal, number, entry, "unprompted", prompt, date=date_words, sources=sources, owner_words=owner_words(pal),
+            feeling=feeling, bias=bias,
+        )
+        send(pal, number, entry)
+
+
+def _quiet(pal, entries):
+    """They have not written today, nor lately without being asked."""
+    def day_of(stamp):
+        return stamp and datetime.fromisoformat(stamp).astimezone(world.local_now(pal.place).tzinfo).date().isoformat()
+
+    for entry in entries.values():
+        reply = entry.get("reply", {})
+        if entry.get("next_proactive_after", "") > pal.date or entry["state"] == "answered" and "next_proactive_after" in entry:
+            return False
+        if pal.date in (day_of(reply.get("written_at")), day_of(reply.get("sent_at"))):
+            return False
+    return True
+
+
 # Sending
 
 
@@ -493,15 +557,19 @@ def paper_this_month():
 
 
 def choices(entry):
-    """What the owner may choose now for a letter held for its looks. Drawing it again does not put a claim right."""
+    """What the owner may choose now for a letter held for its looks, or on paper and waiting for their go-ahead. Drawing it
+    again does not put a claim right."""
     reply = entry.get("reply", {})
+    if reply.get("status") in ("waiting", "release") and not reply.get("unfit"):
+        return ["release", "discard"]
     if reply.get("status") not in ("held", "release", "redraw") or not reply.get("unfit"):
         return []
     return ["release"] * bool(reply["payload"]["pages"]) + ["redraw"] * (not reply.get("unsourced"))
 
 
 def choose(slug, number, choice):
-    """The owner's answer to a letter held for its looks, for the next run: "release" it as it is, or "redraw" it."""
+    """The owner's answer to a letter held for its looks, for the next run: "release" it as it is, or "redraw" it. To one on
+    paper that waits for them: "release" it, or "discard" it for good. Returns the letter."""
     with store.locked(store.data() / "locks" / "pals", wait=5):
         pal = pals.named(slug)
         with store.locked(pal.lock_path, wait=5):
@@ -512,9 +580,38 @@ def choose(slug, number, choice):
             if choice not in allowed:
                 raise ValueError("that letter is being drawn again" if choice == "release" else "drawing it again would not help")
             reply = entry["reply"]
-            reply["status"] = choice
+            if reply["status"] == "waiting" and choice == "release" and (problem := _no_paper(store.setting("owner.postal_address"))):
+                raise ValueError(problem)
+            reply["status"] = "discarded" if choice == "discard" else choice
+            reply["reason"] = None if not reply["unfit"] else reply["reason"]
             reply["asked"] = True
+            reply["go"] = choice == "release"  # to what paper costs, too
+            if choice == "discard":
+                entry["state"] = "discarded"
             pal.save_letter(number, entry)
+            return entry
+
+
+def _no_paper(recipient):
+    """Why no letter can go on paper now, or None."""
+    if not store.setting("paper.enabled") or not recipient:
+        return "paper post is switched off"
+    if paper_this_month() >= store.setting("paper.monthly_cap"):
+        return "this month's paper replies are used up"
+
+
+def _may_cost(reply):
+    return reply.get("go") or reply["status"] == "release" or store.setting("paper.auto_send")
+
+
+def send_now(slug, number):
+    """One that was released just now, if nothing has changed since. The caller holds the run lock."""
+    pal = pals.named(slug)
+    with store.locked(pal.lock_path, wait=60):
+        pal = pals.named(slug)  # they may have been paused
+        entry = pal.ledger()["letters"][number]
+        if entry["state"] == "answered" and entry["reply"]["status"] == "release" and not pal.setup["paused"]:
+            send(pal, number, entry)
 
 
 def recover(pal):
@@ -549,14 +646,14 @@ def send(pal, number, entry, ask_only=False):
             return sent(provider_id)
     if ask_only:
         return
-    hold = reply["status"] if reply.get("unfit") else "held"  # the owner's choice stands until it can be acted on
+    hold = reply["status"] if reply.get("unfit") or reply["status"] == "release" else "held"  # the owner's choice stands until it can be acted on
     cover = {}
     if payload["channel"] == "paper":
+        if not reply.get("unfit") and not _may_cost(reply):
+            return save("waiting", WAITING)
         cover = _cover(pal)
-        if not store.setting("paper.enabled") or not cover["recipient"]:
-            return save(hold, "paper post is switched off")
-        if paper_this_month() >= store.setting("paper.monthly_cap"):
-            return save(hold, "this month's paper replies are used up")
+        if problem := _no_paper(cover["recipient"]):
+            return save(hold, problem)
         payload["colour"] = cover["colour"]
     drawn = reply["drawn"]
     how = {name: drawn.get(name) for name in ("style", "bias", "variant")}
@@ -579,7 +676,7 @@ def send(pal, number, entry, ask_only=False):
         return send(pal, number, entry)  # the settings may have changed while it was drawn
     if cover:  # the address may have changed since it was drawn
         _draw_again(*about, drawn, **how)
-        if not store.setting("paper.enabled") or _cover(pal) != cover:  # or while it was
+        if not store.setting("paper.enabled") or _cover(pal) != cover or not _may_cost(reply):  # or while it was
             return send(pal, number, entry)
     reply["unfit"] = False
     to = store.setting("owner.email") if payload["channel"] == "email" else None

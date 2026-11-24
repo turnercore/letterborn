@@ -268,7 +268,7 @@ def test_status_tells_what_happened(data, margriet, monkeypatch):
     assert one["totals"] | {"last_in": 0, "last_out": 0} == {
         "received": 2, "replied": 1, "waiting": 1, "by_email": 1, "by_paper": 0, "diary_entries": 1, "last_in": 0, "last_out": 0,
     }
-    assert status["paper"] == {"enabled": False, "sent_this_month": 0, "cap": 8}
+    assert status["paper"] == {"enabled": False, "sent_this_month": 0, "cap": 8, "auto_send": False}
     happened = [(one["kind"], one["letter"]) for one in recent]
     assert happened.count(("arrived", "0001")) == happened.count(("sent", "0001")) == happened.count(("answered", "0001")) == 1
     assert ("read", "0002") in happened and ("born", None) in happened and ("arrived", "0000") not in happened

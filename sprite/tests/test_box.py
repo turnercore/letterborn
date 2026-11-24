@@ -389,7 +389,7 @@ def test_a_run_files_the_first_letter(account, margriet):
 @pytest.mark.parametrize("paper_on, state", [(False, "sent"), (True, "answered")])
 def test_a_photo_just_dropped_in_box_is_read_answered_by_hand_and_back_in_box(account, inbox, margriet, answers, data, paper_on, state):
     if paper_on:  # no letter may be posted this month: the answer waits, and is in Box all the same
-        store.change_settings({"owner": {"postal_address": ["Sam", "Markt 1"]}, "paper": {"enabled": True, "monthly_cap": 0}})
+        store.change_settings({"owner": {"postal_address": ["Sam", "Markt 1"]}, "paper": {"enabled": True, "monthly_cap": 0, "auto_send": True}})
     answers["judge"] = lambda prompt: "margriet" if "Which of PEOPLE" in prompt else None
     account.put(inbox, "IMG_1.jpg", JPEG, minutes=0)
     before = margriet.diary(margriet.today())

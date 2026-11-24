@@ -40,7 +40,8 @@ def _written(pal):
     for path in pal.dir.glob("letters/*.md"):
         found = re.fullmatch(r"(\d+)-(in|out)", path.stem)
         entry = ledger.get(found[1], {}) if found else {}
-        stopped = found and found[2] == "out" and entry.get("state") != "sent" and entry.get("reply", {}).get("unfit")
+        unfit = entry.get("state") != "sent" and entry.get("reply", {}).get("unfit")
+        stopped = found and found[2] == "out" and (unfit or entry.get("state") == "discarded")
         if found and not stopped:
             letters[path.stem] = path.read_text("utf-8")
     return letters | {path.stem: path.read_text("utf-8") for path in pal.dir.glob("diary/????-??-??.md")}
