@@ -6,7 +6,7 @@ import os
 import subprocess
 import sys
 
-from . import awake, birth, letters, models, pages, pal as pals, run, store, world
+from . import awake, birth, letters, models, owner, pages, pal as pals, run, store, world
 
 
 def detach(*arguments, pass_fds=()):
@@ -214,6 +214,7 @@ def status(args):
         "last_run": store.read_json(records[-1]) if records else None, "births": _births(),
         "held_paper": [reply for reply in unsent if reply["channel"] == "paper"],
         "unsent_email": [reply for reply in unsent if reply["channel"] == "email"], "unsorted": pile,
+        "owner": {"email_confirmed": bool(owner.confirmed())},
     }
 
 
@@ -224,6 +225,10 @@ def settings_get(args):
 def settings_set(args):
     store.change_settings(json.load(sys.stdin))
     return store.masked_settings()
+
+
+def owner_confirm(args):
+    return {"confirmed": owner.confirm(args.code)}
 
 
 def provider_test(args):
@@ -283,6 +288,7 @@ def parse():
     command("settings get", settings_get)
     command("settings set", settings_set, 'merge {"section": {"key": value}} from standard input')
     command("provider test", provider_test)
+    command("owner confirm", owner_confirm, "the code in their first email, so that mail from them is answered").add_argument("code")
     made = command("_run", _run)
     made.add_argument("id")
     made.add_argument("lock", type=int)

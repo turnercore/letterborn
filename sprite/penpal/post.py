@@ -1,6 +1,6 @@
-"""The post, in and out. This is the seam AgentMail, Dropscan and Pingen go behind.
+"""The post, in and out. Email goes through AgentMail; this is the seam Dropscan and Pingen go behind.
 
-Until then files stand in for them: post dropped in /data/inbox is the post in, and replies land in /data/outbox.
+Files stand in for whatever is not set up: post dropped in /data/inbox is the post in, and replies land in /data/outbox.
 """
 
 import json
@@ -9,7 +9,7 @@ import shutil
 from pathlib import Path
 from typing import Callable, NamedTuple
 
-from . import store
+from . import agentmail, store
 
 
 class SendFailed(Exception):
@@ -31,6 +31,12 @@ def fetch():
     Drop a file in, or a folder of files for a letter of several. A PDF is a paper scan; anything else came by email,
     and one in a folder named after a pen pal is in their thread.
     """
+    yield from _dropped()
+    if agentmail.ready():
+        yield from agentmail.fetch()
+
+
+def _dropped():
     folder = store.data() / "inbox"
     items = []
     for entry in sorted(folder.iterdir()):
@@ -64,6 +70,8 @@ def send(payload, folder):
     payload: key (idempotency), channel ("email" or "paper"), to, subject, in_reply_to (the source of the letter it
     answers, or None), and text, pdf and pages as paths in `folder`; `colour`, for paper, says how to print it.
     """
+    if payload["channel"] == "email" and agentmail.ready():
+        return agentmail.send(payload, folder)
     partial = _out(payload).with_name(f".{payload['key']}.partial")
     shutil.rmtree(partial, ignore_errors=True)
     partial.mkdir(parents=True)
@@ -76,6 +84,8 @@ def send(payload, folder):
 
 def find(payload):
     """Did this payload get sent? The provider's id, or None if it certainly did not. Raises if that is unknown."""
+    if payload["channel"] == "email" and agentmail.ready():
+        return agentmail.find(payload)
     return f"outbox:{payload['key']}" if _out(payload).exists() else None
 
 
