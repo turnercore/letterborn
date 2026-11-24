@@ -268,12 +268,13 @@ def draw_cover(canvas, cover, ink):
         points = np.vstack(cover.signature)
         start, extent = points.min(axis=0), np.maximum(np.ptp(points, axis=0), 1)
         most = (SIGNED[0] * width, SIGNED[1] * height) if cover.portrait else SIGNATURE_MOST
-        scale = min(most / extent)
+        scale = min((np.array(most) - COVER_PEN) / extent)
         if cover.portrait:  # in its bottom right corner
             corner = np.array([left + 0.97 * width, bottom - 4]) - extent * scale
             px = image.width / width
-            under = (*((corner - (left, PORTRAIT_TOP)) * px), *((corner + extent * scale - (left, PORTRAIT_TOP)) * px))
-            dark = np.mean(image.convert("L").crop(tuple(map(round, under)))) < 160
+            start_px = np.floor((corner - (left, PORTRAIT_TOP)) * px)
+            end_px = np.ceil((corner + extent * scale - (left, PORTRAIT_TOP)) * px)
+            dark = np.mean(image.convert("L").crop((*start_px, *end_px))) < 160
             signed = (255, 255, 255) if dark else ink
         else:
             signed = ink

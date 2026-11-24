@@ -1,4 +1,5 @@
 import pickle
+import re
 import subprocess
 from pathlib import Path
 
@@ -130,10 +131,12 @@ def test_cover_portrait(fake_hand, tmp_path, size, shade):
         assert "Łódź" in document[0].get_textpage().get_text_bounded()
     blue = (cover[:, :, 2] - cover[:, :, 0] > 10).nonzero() if shade == 240 else (np.ptp(cover, axis=2) > 200).nonzero()
     top, bottom, left, right = (f(axis) / 4 * 25.4 / 72 for axis in blue for f in (np.min, np.max))
-    assert top > 88.5 and bottom < 240 and abs(left + right - 210) < 1 and max(bottom - top, right - left) <= 111
+    assert abs(top - 122) < 0.5 and abs(left + right - 210) < 1
+    assert bottom - top < 101.5 and right - left < 110.5 and (bottom - top > 100.5 or right - left > 109.5)
     inside = cover[blue[0].min() : blue[0].max(), blue[1].min() : blue[1].max()]
     signature = (inside.min(axis=2) > 250) if shade == 20 else (inside.max(axis=2) < 120)
     assert signature.any() and not signature[: len(signature) // 2].any(), "not signed at the bottom"
+    assert not signature[:, : round(signature.shape[1] * 0.5)].any(), "the signature is too wide"
 
 
 def test_cover_without_a_portrait(fake_hand, tmp_path):
@@ -191,8 +194,9 @@ def prose(words):
 
 @pytest.mark.parametrize("variant", hand.WORDS_PER_PAGE)
 @pytest.mark.parametrize("max_pages", [1, 2, 3, 4])
-def test_words_per_page_fit(variant, max_pages):
-    text = normalise(prose(max_pages * hand.WORDS_PER_PAGE[variant]))
+@pytest.mark.parametrize("longer", ["", "s"])  # the sample's words are short, at 4 letters
+def test_words_per_page_fit(variant, max_pages, longer):
+    text = normalise(re.sub(r"\w+", rf"\g<0>{longer}", prose(max_pages * hand.WORDS_PER_PAGE[variant])))
     spots = layout.lay_out(*split(text), variant, "Jiangyou, Sichuan" if variant == "paper" else None)
     assert layout.count_pages(spots) <= max_pages
     assert spots[-1].baseline > 0.5 * layout.PAGE_H, "most of the last page is blank"

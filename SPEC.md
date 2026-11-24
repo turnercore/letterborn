@@ -94,6 +94,7 @@ Wizard, in order:
 
 Control panel, after setup:
 
+- It opens on an overview of what is happening inside. Per pen pal: letters received, replied to and still waiting, the intro letter not counted; replies by email and on paper; days lived; diary entries; last letter in and last reply out. For the house: what the last run did, step by step in plain words, when the next one is, paper replies this month against the cap, and what needs the owner. Below it, recent activity, newest first: a letter arrived, was read, answered, sent or handed to the post, a diary day was written. It comes from the ledger and run records already on the Sprite and shows nothing of a soul.
 - Up to 3 pen pals, each with status, last run, the letters both ways as page images, a link to the diary page, pause and archive.
 - Add a pen pal (step 6 again). Archiving keeps the files, removes the diary page and frees the slot. No two pen pals share a first name, archived ones included, because letters find them by name.
 - The unsorted pile: letters, paper or email, that named no pen pal, to assign by hand. An assigned letter is answered on the next run.
@@ -385,3 +386,5 @@ All decided by Turner on 23 Nov 2026 unless marked.
 | 40 | Letters carry no handwritten date (Turner) |
 | 41 | Colour printing is a control panel setting, off by default; the first real letter goes in colour (Turner) |
 | 42 | The product is called Letterborn, at letterborn.elephanthand.com, in the repo `turnercore/letterborn`; the people are still pen pals. Its name is handwritten on the cover (Turner) |
+| 43 | The control panel opens on an overview of what is happening inside, such as how many letters each pen pal has received and replied to (Turner) |
+| 44 | Letters shown on a screen (email, diary page, panel, site) have one subtle warm paper texture behind the ink. Printed letters and their PDFs stay plain white (Turner) |
