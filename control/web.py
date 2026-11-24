@@ -19,6 +19,7 @@ from flask import Flask, Response, abort, jsonify, request, send_from_directory,
 from . import codex
 from .connect import SERVICES, Refused, boxes, check_pingen, connect, take_box
 from .home import VERSION, CommandFailed, NotInstalled, from_environment
+from .postbox import ASLEEP, Postbox
 from .sprites import SpriteDown, SpritesError
 
 PAGES = ("/", "/login", "/welcome", "/home", "/mind", "/connectors", "/address", "/birth", "/letter", "/settings", "/unsorted", "/penpals/<name>")
@@ -50,11 +51,13 @@ def create_app(home=None):
         return app
 
     home = home or from_environment()
+    postbox = Postbox(home)
 
     @app.before_request
     def same_origin():
         origin = request.headers.get("Origin")
-        if request.method == "POST" and origin and urlsplit(origin).netloc != request.host:
+        # The postbox has a check of its own.
+        if request.method == "POST" and request.endpoint != "open_mail" and origin and urlsplit(origin).netloc != request.host:
             abort(403)
 
     @app.after_request
@@ -409,6 +412,31 @@ def create_app(home=None):
     def assign(item):
         [pal] = given("pal")
         return jsonify(home.penpal("unsorted", "assign", name_in_path(item), name_in_path(pal)))
+
+    # For visitors of the public diaries, who are nobody here: no session, and no word about what went wrong.
+    @app.route("/open-mail/<slug>", methods=["POST", "OPTIONS"])
+    def open_mail(slug):
+        try:
+            diary = postbox.origin()
+        except SpritesError as error:
+            print(f"postbox: {error}", flush=True)
+            return jsonify(error=ASLEEP), 503
+        if not diary or request.headers.get("Origin") != diary:
+            abort(403)
+        if request.method == "OPTIONS":
+            response = Response(status=204)
+            response.headers["Access-Control-Allow-Methods"] = "POST"
+            response.headers["Access-Control-Allow-Headers"] = "Content-Type"
+            response.headers["Access-Control-Max-Age"] = "86400"
+        else:
+            # Fly's proxy sets this header itself, whatever the visitor sent.
+            address = request.headers.get("Fly-Client-IP") or request.remote_addr or ""
+            status, answer = postbox.take(name_in_path(slug), request.get_json(silent=True), address)
+            response = jsonify(answer)
+            response.status_code = status
+        response.headers["Access-Control-Allow-Origin"] = diary
+        response.headers["Vary"] = "Origin"
+        return response
 
     @app.get("/api/settings")
     @private

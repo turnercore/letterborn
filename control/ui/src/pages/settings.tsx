@@ -61,6 +61,9 @@ function Form({ settings, saved }: { settings: Settings; saved: (now: Settings) 
   const [cap, setCap] = useState(String(settings.paper.monthly_cap))
   const [colour, setColour] = useState(!!settings.paper.colour)
   const [each, setEach] = useState(!!settings.house?.penpals_write_each_other)
+  const [open, setOpen] = useState(!!settings.house?.open_letters)
+  const [daily, setDaily] = useState(String(settings.house?.open_letters_daily_cap ?? 20))
+  const postbox = settings.house?.open_letters !== undefined
   const ready = !!settings.pingen?.client_id && !!settings.owner?.postal_address
 
   // A model belongs to its provider.
@@ -83,7 +86,13 @@ function Form({ settings, saved }: { settings: Settings; saved: (now: Settings) 
         ...(settings.portrait && { portrait: { provider: painter || null, model: image.trim() || null } }),
         letters: { max_pages: Number(pages) },
         paper: { enabled: paper, monthly_cap: Number(cap), colour },
-        ...(settings.house && { house: { penpals_write_each_other: each } }),
+        ...(settings.house && {
+          house: {
+            penpals_write_each_other: each,
+            // The public pages send the postcards here.
+            ...(postbox && { open_letters: open, open_letters_daily_cap: Number(daily), ...(open && { open_letters_url: location.origin }) }),
+          },
+        }),
       }))
       saved(now)
       setDone(true)
@@ -145,6 +154,31 @@ function Form({ settings, saved }: { settings: Settings; saved: (now: Settings) 
           </Field>
         )}
       </FieldSet>
+
+      {postbox && (
+        <FieldSet>
+          <FieldLegend>Open postbox</FieldLegend>
+          <FieldGroup>
+            <Field orientation="horizontal">
+              <FieldContent>
+                <FieldLabel htmlFor="open">Accept open letters (public postbox)</FieldLabel>
+                <FieldDescription id="open-help">
+                  Anyone who reads a public diary can write a pen pal a few lines there, and gets a postcard by hand back at once. Each one is thought and
+                  written with your subscription or key. They see nothing of your letters and remember nothing of theirs.
+                </FieldDescription>
+              </FieldContent>
+              <Switch id="open" checked={open} onCheckedChange={(on) => { setOpen(on); setDone(false) }} aria-describedby="open-help" />
+            </Field>
+            {open && (
+              <Field>
+                <FieldLabel htmlFor="daily">Most postcards in a day</FieldLabel>
+                <Input id="daily" type="number" inputMode="numeric" min={1} max={100} step={1} required className="max-w-28" value={daily} onChange={(event) => setDaily(event.target.value)} aria-describedby="daily-help" />
+                <FieldDescription id="daily-help">From 1 to 100, for all pen pals together.</FieldDescription>
+              </Field>
+            )}
+          </FieldGroup>
+        </FieldSet>
+      )}
 
       <FieldSet>
         <FieldLegend>Keys and addresses</FieldLegend>
