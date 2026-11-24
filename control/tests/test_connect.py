@@ -163,7 +163,7 @@ def test_dropscan_and_openrouter(home):
     assert home.settings["provider"]["base_url"] == f"{GATEWAY}/openrouter/id1/v1"
 
 
-@pytest.mark.parametrize("service, key", [("dropscan", "bad"), ("openrouter", "k"), ("gemini", "bad")])
+@pytest.mark.parametrize("service, key", [("dropscan", "bad"), ("openrouter", "k"), ("deepseek", "bad")])
 def test_a_bad_key_is_found_before_the_old_one_goes(home, monkeypatch, service, key):
     def answer(request, *args, **kwargs):
         raise urllib.error.HTTPError(request.full_url, 401, "", {}, io.BytesIO())
@@ -174,17 +174,18 @@ def test_a_bad_key_is_found_before_the_old_one_goes(home, monkeypatch, service, 
     assert not home.sprites.known
 
 
-@pytest.mark.parametrize("service, paths, auth", [
-    ("openai", ["/chat/completions", "/images/generations"], {"auth_method": "header", "auth_header_prefix": "Bearer"}),
-    ("gemini", ["/models/*"], {"auth_method": "custom_header", "auth_custom_header_name": "x-goog-api-key"}),
-    ("deepseek", ["/chat/completions"], {"auth_method": "header", "auth_header_prefix": "Bearer"}),
-])
-def test_a_key_that_costs_money_is_tried_on_something_free(home, service, paths, auth):
+def test_gemini_is_tried_by_the_sprite(home):
+    connect(home, "gemini", "key")
+    assert home.tried == [(f"{GATEWAY}/gemini/id0/v1beta/models",)]
+    assert home.settings["gemini"] == {"connector": f"{GATEWAY}/gemini/id0/v1beta"}
+
+
+@pytest.mark.parametrize("service, paths", [("openai", ["/chat/completions", "/images/generations"]), ("deepseek", ["/chat/completions"])])
+def test_a_key_that_costs_money_is_tried_on_something_free(home, service, paths):
     connect(home, service, "key")
     [connection] = home.sprites.known.values()
     assert home.sprites.tested["test_url"].endswith("/models") and not home.tried
     assert connection["access_policy"]["allowed_endpoints"] == paths
-    assert {key: value for key, value in home.sprites.tested.items() if key.startswith("auth_")} == auth
     assert home.settings[service] == {"connector": f"{GATEWAY}/custom_api/id0"}
 
 

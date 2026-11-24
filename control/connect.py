@@ -43,22 +43,18 @@ class Service(NamedTuple):
     test: str  # the path to call
     body: dict | None = None  # posted, if there is one
     tail: str = ""  # the Sprite's settings want this after the address
-    base: str = ""  # of an API that Fly's own connector, if any, does not open far enough
-    header: str = ""  # the key goes here, and not as a bearer token
+    base: str = ""  # of an API that takes a bearer token and that Fly's own connector, if any, does not open far enough
     costs: bool = False  # what the Sprite may call there costs money, so the key is tried on something else
 
 
 SERVICES = {
     "openrouter": Service("OpenRouter", "provider.base_url", ("/v1/chat/completions",), "", tail="/v1", costs=True),
-    # Fly's own OpenAI does not paint, and its Gemini takes 8 MB at most. The path to call is a free one.
+    # Fly's own OpenAI does not paint. The path to call is a free one, which the Sprite itself may not.
     "openai": Service(
         "OpenAI", "openai.connector", ("/chat/completions", "/images/generations"), "/models",
         base="https://api.openai.com/v1", costs=True,
     ),
-    "gemini": Service(
-        "Gemini", "gemini.connector", ("/models/*",), "/models",
-        base="https://generativelanguage.googleapis.com/v1beta", header="x-goog-api-key", costs=True,
-    ),
+    "gemini": Service("Gemini", "gemini.connector", ("/v1beta/models", "/v1beta/models/*"), "/v1beta/models", tail="/v1beta"),
     "deepseek": Service(
         "DeepSeek", "deepseek.connector", ("/chat/completions",), "/models", base="https://api.deepseek.com/v1", costs=True,
     ),
@@ -151,9 +147,8 @@ def make(home, service, chosen, key, scanbox):
         if chosen.base:
             body = {
                 "name": f"{home.name} {chosen.name}", "base_api_url": chosen.base, "access_token": key,
-                "access_policy": policy, "test_url": chosen.base + test_path(chosen, scanbox),
-                **({"auth_method": "custom_header", "auth_custom_header_name": chosen.header} if chosen.header
-                   else {"auth_method": "header", "auth_header_prefix": "Bearer"}),
+                "auth_method": "header", "auth_header_prefix": "Bearer", "access_policy": policy,
+                "test_url": chosen.base + test_path(chosen, scanbox),
             }
             # Its name is taken by the one before, whose token this one would overwrite.
             if home.sprites.test_custom(body).get("status") != "ok":
