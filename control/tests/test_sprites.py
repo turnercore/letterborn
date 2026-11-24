@@ -4,7 +4,7 @@ import tarfile
 import pytest
 
 from control import __main__ as cli
-from control.home import BASE, VERSION, CommandFailed, Home, NotInstalled
+from control.home import BASE, VERSION, CommandFailed, Home, NotInstalled, from_environment
 from control.sprites import Sprites, SpritesError, parse_exec
 
 from .fake_sprites import TOKEN, FakeSprites
@@ -20,7 +20,7 @@ def fake():
 
 @pytest.fixture
 def home(fake):
-    return Home("my-app", Sprites(TOKEN, fake.url))
+    return Home("my-app-home", Sprites(TOKEN, fake.url))
 
 
 def says(stdout, code=0):
@@ -132,3 +132,12 @@ def test_update_only_touches_an_out_of_date_home(fake, home):
     assert fake.sprites["my-app-home"]["files"]
     # Nothing is being installed and the old version is still there.
     assert cli.report(home.state())["home"] == "failed"
+
+
+def test_the_home_is_named_after_the_app_unless_told_otherwise(monkeypatch):
+    monkeypatch.setenv("FLY_APP_NAME", "my-app")
+    monkeypatch.setenv("SPRITES_TOKEN", TOKEN)
+    monkeypatch.delenv("SPRITE_NAME", raising=False)
+    assert from_environment().name == "my-app-home"
+    monkeypatch.setenv("SPRITE_NAME", "my-app-home-2")
+    assert from_environment().name == "my-app-home-2"

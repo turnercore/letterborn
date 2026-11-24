@@ -1,4 +1,4 @@
-"""The pen pals' home: one Sprite, named after the Fly app, with the sprite/ code on it."""
+"""The pen pals' home: one Sprite, by default named after the Fly app, with the sprite/ code on it."""
 
 import io
 import json
@@ -38,8 +38,8 @@ class CommandFailed(Exception):
 
 
 class Home:
-    def __init__(self, app, sprites):
-        self.name = f"{app}-home"
+    def __init__(self, name, sprites):
+        self.name = name
         self.sprites = sprites
 
     def state(self):
@@ -120,4 +120,6 @@ def tarball():
 
 
 def from_environment():
-    return Home(os.environ["FLY_APP_NAME"], Sprites(os.environ["SPRITES_TOKEN"]))
+    # SPRITE_NAME is a Fly secret to set by hand, for an owner whose first Sprite is beyond repair.
+    name = os.environ.get("SPRITE_NAME") or f"{os.environ['FLY_APP_NAME']}-home"
+    return Home(name, Sprites(os.environ["SPRITES_TOKEN"]))
