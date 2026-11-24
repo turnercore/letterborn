@@ -81,6 +81,34 @@ def test_a_day_it_was_down_is_made_good(index, margriet):
     assert "0001-in#0" in index.kept[margriet.setup["id"]]
 
 
+def test_what_pinecone_lacks_is_reread(index, margriet):
+    memory.store(margriet, "diary", "today", "")
+    store.write(margriet.dir / "letters" / "0001-in.md", "My sister Anna marries in May.\n")
+    found = memory.search(margriet, "Will the sister marry?", 1)
+    assert found[0].startswith("0000-out: ") and found[1:] == ["0001-in: My sister Anna marries in May."]
+
+
+def test_no_attachments_no_summary_and_no_reply_the_owner_may_stop(index, margriet):
+    (margriet.dir / "letters" / "0001-in-notes.md").write_bytes(b"caf\xe9")
+    store.write(margriet.dir / "letters" / "0001-out.md", "The king came to tea.\n")
+    store.write(margriet.dir / "diary" / "summary.md", "A quiet year.\n")
+    entry = {"state": "answered", "reply": {"unfit": "no source for the king"}}
+    margriet.save_letter("0001", entry)
+    memory.store(margriet, "diary", "today", "")
+    kept = index.kept[margriet.setup["id"]]
+    assert "0000-out#0" in kept and not any(key.startswith(("0001", "summary")) for key in kept)
+    margriet.save_letter("0001", entry | {"state": "sent"})
+    memory.store(margriet, "diary", "today", "")
+    assert "0001-out#0" in kept
+
+
+def test_a_malformed_hit_is_not_a_memory(index, margriet, monkeypatch):
+    hit = {"fields": {"name": None, "text": []}}
+    monkeypatch.setattr(paper, "_open", lambda *a, **k: io.BytesIO(json.dumps({"result": {"hits": [hit]}}).encode()))
+    store.write(margriet.dir / "letters" / "0001-in.md", "My sister Anna marries in May.\n")
+    assert memory.search(margriet, "Will the sister marry?") == ["0001-in: My sister Anna marries in May."]
+
+
 def test_an_empty_memory_rereads_the_files(index, margriet):
     store.write(margriet.dir / "letters" / "0001-in.md", "My sister Anna marries in May.\n")
     assert memory.search(margriet, "Will the sister marry?") == ["0001-in: My sister Anna marries in May."]
