@@ -88,10 +88,10 @@ def receive(pal, source, kind, files, text=None):
     })
 
 
-def fetch():
+def fetch(now=False):
     """All the post. It starts in the unsorted pile. One bad item does not hold up the rest."""
     problem = None
-    for item in post.fetch():
+    for item in post.fetch(now):
         try:
             with _intake():
                 if not _seen(item.source):

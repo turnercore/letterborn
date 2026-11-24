@@ -42,16 +42,17 @@ def start_run(args):
     run_id = store.new_id()
     if args.wait:
         with awake.awake(f"penpal-{run_id}"):
-            return {"started": True, "run": run_id, "result": run.run(run_id)}
+            return {"started": True, "run": run_id, "result": run.run(run_id, args.only, args.force)}
     # The child inherits the lock, so nothing can start in between.
-    detach("_run", run_id, str(lock.fileno()), pass_fds=(lock.fileno(),))
+    half = [*(["--only", args.only] if args.only else []), *(["--force"] if args.force else [])]
+    detach("_run", run_id, str(lock.fileno()), *half, pass_fds=(lock.fileno(),))
     return {"started": True, "run": run_id}
 
 
 def _run(args):
     os.set_inheritable(args.lock, False)
     with awake.awake(f"penpal-{args.id}"):
-        run.run(args.id)
+        run.run(args.id, args.only, args.force)
     return {"run": args.id}
 
 
@@ -307,7 +308,8 @@ def parse():
     groups = {}
     command("setup", setup, "fetch the handwriting model and the towns, and create /data")
     made = command("run", start_run, "start the daily run and return at once")
-    made.add_argument("--force", action="store_true", help="even if a run finished under 12 hours ago")
+    made.add_argument("--force", action="store_true", help="even if a run finished under 12 hours ago, and with what was put in Box just now")
+    made.add_argument("--only", choices=("post", "diary"), help="answer the post, or live the day and write the diary")
     made.add_argument("--wait", action="store_true", help="run in the foreground")
     command("status", status)
     for words, do in (("place", place), ("pal create", pal_create), ("pal candidate", pal_candidate)):
@@ -356,6 +358,8 @@ def parse():
     made = command("_run", _run)
     made.add_argument("id")
     made.add_argument("lock", type=int)
+    made.add_argument("--only")
+    made.add_argument("--force", action="store_true")
     made = command("_birth", _birth)
     made.add_argument("id")
     made.add_argument("place")

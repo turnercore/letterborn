@@ -39,6 +39,8 @@ def test_run_is_detached_and_guarded(data):
     assert penpal("run") == (0, {"started": False, "reason": "a run finished under 12 hours ago"})
     code, forced = penpal("run", "--force")
     assert forced["started"] and finished()["last_run"]["run"] == forced["run"] != started["run"]
+    code, half = penpal("run", "--force", "--only", "post")
+    assert half["started"] and finished()["last_run"]["run"] == half["run"] and finished()["last_run"]["only"] == "post"
 
 
 def test_runs_do_not_overlap(data):

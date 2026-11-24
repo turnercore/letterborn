@@ -318,7 +318,7 @@ def written(margriet, account):
         store.write(margriet.dir / "letters" / name, content)
     for number, kept, state in (("0001", "0001-in-1.jpg", "sent"), ("0002", "0002-in-1.txt", "answered")):
         margriet.save_letter(number, {
-            "kind": "box", "files": [f"letters/{kept}"], "state": state, "reply": {"payload": {"pdf": f"letters/{number}/letter.pdf"}},
+            "kind": "box" if state == "sent" else "email", "files": [f"letters/{kept}"], "state": state, "reply": {"payload": {"pdf": f"letters/{number}/letter.pdf"}},
         })
     return margriet
 
@@ -384,3 +384,34 @@ def test_without_the_connector_nothing_is_filed(account, written):
 def test_a_run_files_the_first_letter(account, margriet):
     run.run(store.new_id())
     assert set(account.files("Letterborn", "Margriet")) == {"0000-out.pdf"}
+
+
+@pytest.mark.parametrize("paper_on, state", [(False, "sent"), (True, "answered")])
+def test_a_photo_just_dropped_in_box_is_read_answered_by_hand_and_back_in_box(account, inbox, margriet, answers, data, paper_on, state):
+    if paper_on:  # no letter may be posted this month: the answer waits, and is in Box all the same
+        store.change_settings({"owner": {"postal_address": ["Sam", "Markt 1"]}, "paper": {"enabled": True, "monthly_cap": 0}})
+    answers["judge"] = lambda prompt: "margriet" if "Which of PEOPLE" in prompt else None
+    account.put(inbox, "IMG_1.jpg", JPEG, minutes=0)
+    before = margriet.diary(margriet.today())
+    record = run.run(store.new_id(), "post")
+    assert record["only"] == "post" and list(margriet.ledger()["letters"]) == ["0000"], "it may not be all there"
+
+    record = run.run(store.new_id(), "post", force=True)
+    assert record["pals"] == {"margriet": "ok"} and not record["errors"]
+    entry = margriet.ledger()["letters"]["0001"]
+    assert entry["kind"] == "box" and entry["state"] == state and "Pickle" in margriet.read("letters/0001-in.md")
+    filed = account.files("Letterborn", "Margriet")
+    assert set(filed) == {"0000-out.pdf", "0001-in-1.pdf", "0001-out.pdf"}
+    assert filed["0001-out.pdf"] == (margriet.dir / entry["reply"]["payload"]["pdf"]).read_bytes()
+    with pypdfium2.PdfDocument(filed["0001-out.pdf"]) as document:
+        assert len(document) == 1 + 2 * paper_on
+    assert margriet.diary(margriet.today()) == before, "the diary is for another run"
+    assert "1 letter received" in (data / "public/margriet/index.html").read_text()
+
+
+def test_an_answer_that_is_not_fit_to_be_seen_is_not_in_box(account, inbox, margriet, answers, monkeypatch):
+    answers["judge"] = lambda prompt: "margriet" if "Which of PEOPLE" in prompt else "yes" if "that is not in SOURCES" in prompt else None
+    account.put(inbox, "IMG_1.jpg", JPEG)
+    run.run(store.new_id(), "post")
+    assert margriet.ledger()["letters"]["0001"]["reply"]["status"] == "held"
+    assert set(account.files("Letterborn", "Margriet")) == {"0000-out.pdf", "0001-in-1.pdf"}

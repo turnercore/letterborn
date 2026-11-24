@@ -82,6 +82,33 @@ def test_no_post_is_still_a_day_and_a_second_run_adds_to_it(data, margriet, answ
     assert page.index("A quiet day") < page.index("And then it snowed")
 
 
+def test_half_a_run(data, margriet, answers):
+    asked = []
+    answers["diary"] = lambda prompt: asked.append(prompt)
+    drop(data, "margriet/hello.txt")
+    before = len(margriet.diary(margriet.today()))
+    record = run.run(store.new_id(), "diary", force=True)
+    assert record["only"] == "diary" and record["pals"] == {"margriet": "ok"}
+    assert list(margriet.ledger()["letters"]) == ["0000"] and (data / "inbox/margriet/hello.txt").exists()
+    assert len(margriet.diary(margriet.today())) == before + 1 and len(asked) == 1
+    assert "laughed out loud" in (data / "public/margriet/index.html").read_text()
+
+    weather = margriet.read("weather.json")
+    record = run.run(store.new_id(), "post", force=True)
+    assert letter(margriet)["state"] == "sent" and not letter(margriet).get("noted") and len(outbox(data)) == 2
+    assert len(asked) == 1 and margriet.read("weather.json") == weather
+    run.run(store.new_id(), "post")
+    log = store.read_json(max((margriet.dir / "log").glob("*.json")))
+    assert {step["step"] for step in log["steps"]} == {"shoebox", "deliveries"}, "nothing to answer costs nothing"
+
+    run.guard(force=False).close()  # neither counts as the day's run
+    run.run(store.new_id(), "diary")
+    assert "Pickle" in asked[1].split("Letters you read and wrote today:")[1] and letter(margriet)["noted"]
+    live()
+    with pytest.raises(run.Skip):
+        run.guard(force=False)
+
+
 def killed_run(monkeypatch, send):
     """A run in another process that dies, as if killed, inside post.send."""
     pid = os.fork()
@@ -323,7 +350,7 @@ def test_an_answer_finds_a_reply_whose_sending_was_cut_short(data, margriet, mon
     monkeypatch.setattr(letters, "_whose", lambda *_: asked.append(1))
     drop(data, "margriet/answer.txt", "Dear Margriet,\n\nThank you.\n\nSam")
     real_fetch = letters.fetch
-    monkeypatch.setattr(letters, "fetch", lambda: (real_fetch(), letter(margriet)["reply"]["status"] == "sent" or 1 / 0))
+    monkeypatch.setattr(letters, "fetch", lambda now: (real_fetch(), letter(margriet)["reply"]["status"] == "sent" or 1 / 0))
     assert not live()["errors"] and not asked
     assert letter(margriet, "0002")["state"] == "sent" and len(outbox(data)) == 3
 
@@ -353,7 +380,7 @@ def test_a_letter_of_an_archived_pen_pal_does_not_come_again(data, margriet):
 def test_a_letter_for_somebody_who_is_gone_is_the_owners_to_assign(data, margriet, monkeypatch):
     monkeypatch.setattr(letters, "_whose", lambda *_: margriet)
     monkeypatch.setattr(letters, "_thread", lambda *_: margriet)
-    monkeypatch.setattr(post, "fetch", lambda: [post.Item("box:1", "box", [drop(data, "x.txt")], lambda: None, to="gone")])
+    monkeypatch.setattr(post, "fetch", lambda now: [post.Item("box:1", "box", [drop(data, "x.txt")], lambda: None, to="gone")])
     letters.fetch()
     letters.route(letters.unsorted()[0], pals.pals())
     assert len(letters.unsorted()) == 1 and "0001" not in margriet.ledger()["letters"]
@@ -367,7 +394,7 @@ def test_a_letter_from_a_folder_goes_to_whose_it_is(data, margriet, monkeypatch,
         store.change_settings({"owner": {"postal_address": ["Sam", "Markt 1"]}, "paper": {"enabled": True}})
     monkeypatch.setattr(letters, "_whose", lambda *_: 1 / 0)
     photo = drop(data, "x.txt")
-    monkeypatch.setattr(post, "fetch", lambda: [post.Item("box:1", "box", [photo], lambda: None, to=other.slug)])
+    monkeypatch.setattr(post, "fetch", lambda now: [post.Item("box:1", "box", [photo], lambda: None, to=other.slug)])
     live()
     entry = letter(other)
     assert entry["kind"] == "box" and entry["state"] == "sent" and "0001" not in margriet.ledger()["letters"]

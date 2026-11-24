@@ -14,7 +14,7 @@ Everything the control app does goes through `python -m penpal <command>`. Each 
 | Command | Prints |
 |---|---|
 | `setup` | `{"ok": true, "data": "/data"}`. Fetches the handwriting weights and GeoNames, creates `/data`. Safe to repeat |
-| `run [--force] [--wait]` | `{"started": true, "run": id}` at once; the run goes on by itself and holds the Sprite awake. `{"started": false, "reason": ...}` with exit 0 if one is going or finished under 12 hours ago; `--force` ignores the 12 hours. `--wait` stays and adds `"result"` |
+| `run [--force] [--wait] [--only post\|diary]` | `{"started": true, "run": id}` at once; the run goes on by itself and holds the Sprite awake. `{"started": false, "reason": ...}` with exit 0 if one is going or finished under 12 hours ago; `--force` ignores the 12 hours, and takes what was put in Box just now without waiting half an hour for more of it. `--wait` stays and adds `"result"`. `--only post` fetches, reads, answers, sends and files letters, and the diary entry of a later run has them; `--only diary` lives the day and writes and publishes the diary, and touches no post. Both rebuild the public pages, and neither counts for the 12 hours |
 | `status` | See below |
 | `place --random`, `place --search TEXT`, `place --place ID`, `place --lat N --lon N [--name TEXT]` | A place: `id, name, country, lat, lon, timezone, population, local_time, weather`. `--search` prints `{"places": [...]}` without the time and weather |
 | `pal create` with the same `--random`, `--place` or `--lat --lon --name`, `[--wait]` | `{"birth": id, "place": {...}}` at once; watch `births` in `status`. Takes a minute or two. `--wait` stays and adds `"result"` |
@@ -48,7 +48,7 @@ pals        [{pal, name, place, paused, born, days_lived, page, avatar, letters:
               problems: [{letter, error}]}]. avatar is a path on the public site or null. The intro letter is in no total.
               received = replied (sent for certain) + waiting; diary_entries are days; last_in and last_out are times or null
 running     true while a run is going
-last_run    {run, started, finished (null if going or killed), errors, steps, pals: {slug: "ok" or "2 errors"},
+last_run    {run, only ("post", "diary" or null), started, finished (null if going or killed), errors, steps, pals: {slug: "ok" or "2 errors"},
              lines: [{pal (or null), text, error (or null)}]} or null. lines say what it did, in order, for a person
 last_ping   when a ping last called `run` (with PENPAL_PING=1 in its environment), whether or not one started, or null
 paper       {enabled, sent_this_month, cap}, as the cap counts. sent_this_month is null if a ledger cannot be read
