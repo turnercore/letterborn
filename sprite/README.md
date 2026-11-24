@@ -64,6 +64,7 @@ Settings (all optional):
 | `owner.name`, `owner.email` | The email is the only address a pen pal writes to, and once confirmed the only one they answer |
 | `agentmail.connector`, `agentmail.inbox` | The connector's gateway address, and the inbox the pen pals share. Both, or email stays in files |
 | `owner.postal_address` | A list of 2 to 6 lines, for paper replies |
+| `exa.connector` | The connector's gateway address, for town news and for looking things up |
 | `provider.name` | `claude` (default), `codex`, `openrouter`, or `fake` (canned answers, for development) |
 | `provider.model` | Left out, the provider's own default |
 | `provider.base_url` | OpenRouter only: the connector's gateway address, to which `/chat/completions` is added |
@@ -80,7 +81,7 @@ Each outside service goes behind one small module. The fallback is what is there
 | Module | Functions | Fallback |
 |---|---|---|
 | `post.py` | `fetch`, `send`, `find`, `delivery`; email through `agentmail.py` | `/data/inbox` and `/data/outbox` |
-| `search.py` | `news`, `lookup` | No search |
+| `search.py` | `news`, `lookup`, through Exa | No search |
 | `judge.py` | `decide` | The main model |
 | `memory.py` | `search`, `store` | Their own files |
 | `shoebox.py` | `keep` | None |
