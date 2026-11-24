@@ -77,7 +77,9 @@ class Home:
         run.write(self.name, f"{BASE}/install.sh", (ROOT / "control/install-home.sh").read_bytes())
         self.check(
             "sudo mkdir -p /data/public && sudo chown sprite: /data /data/public"
-            f" && {{ setsid nohup timeout -k 30 1h bash {BASE}/install.sh </dev/null >/dev/null 2>&1 & }}",
+            f" && {{ setsid nohup timeout -k 30 1h bash {BASE}/install.sh </dev/null >/dev/null 2>&1 & }}"
+            # Until it has the lock, state() would say that nothing is being installed.
+            f" && for i in {{1..20}}; do flock -n {BASE}/lock true || break; sleep 0.1; done",
         )
         # The system's Python and a fixed folder, so this never depends on the installed version.
         run.service(

@@ -36,6 +36,17 @@ export function SettingsPage() {
   )
 }
 
+/** Only what was changed, so that a page left open does not undo what was set since. */
+function changed(before: Settings, after: Record<string, Record<string, unknown>>) {
+  const old = before as unknown as Record<string, Record<string, unknown> | undefined>
+  return Object.fromEntries(
+    Object.entries(after).map(([section, values]) => [
+      section,
+      Object.fromEntries(Object.entries(values).filter(([key, value]) => value !== (old[section]?.[key] ?? (key === "colour" ? false : null)))),
+    ]),
+  )
+}
+
 function Form({ settings, saved }: { settings: Settings; saved: (now: Settings) => void }) {
   const { busy, error, act } = useAction()
   const [done, setDone] = useState(false)
@@ -49,15 +60,20 @@ function Form({ settings, saved }: { settings: Settings; saved: (now: Settings) 
   const ready = !!settings.pingen?.client_id && !!settings.owner?.postal_address
   const choices = PROVIDERS.some(([name]) => name === provider) ? PROVIDERS : [...PROVIDERS, [provider, provider, "Set from outside the panel"]]
 
+  // A model belongs to its provider.
+  const choose = (name: string) => {
+    setProvider(name)
+    setModel(name === settings.provider.name ? (settings.provider.model ?? "") : "")
+  }
   const save = (event: FormEvent) => {
     event.preventDefault()
     setDone(false)
     act(async () => {
-      const now = await api<Settings>("settings", {
+      const now = await api<Settings>("settings", changed(settings, {
         provider: { name: provider, model: model.trim() || null, image_model: image.trim() || null },
         letters: { max_pages: Number(pages) },
         paper: { enabled: paper, monthly_cap: Number(cap), colour },
-      })
+      }))
       saved(now)
       setDone(true)
     })
@@ -67,7 +83,7 @@ function Form({ settings, saved }: { settings: Settings; saved: (now: Settings) 
       <FieldSet>
         <FieldLegend>Their mind</FieldLegend>
         <FieldDescription>Who thinks and writes for them. Choosing here does not sign you in to it.</FieldDescription>
-        <RadioGroup value={provider} onValueChange={setProvider} aria-label="Provider">
+        <RadioGroup value={provider} onValueChange={choose} aria-label="Provider">
           {choices.map(([name, title, text]) => (
             <Field key={name} orientation="horizontal">
               <RadioGroupItem value={name} id={`provider-${name}`} />

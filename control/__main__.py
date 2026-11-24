@@ -18,9 +18,10 @@ def is_scheduled():
 
 def ping(home):
     """Start the daily run. Tried three times, because a run that has started is not started twice."""
+    scheduled = is_scheduled()  # decided once, or a late retry of the installer's start would count as the daily one
     for wait in (15, 60, None):
         try:
-            return home.penpal("run", scheduled=is_scheduled())
+            return home.penpal("run", scheduled=scheduled)
         except NotInstalled:
             return {"skipped": "no pen pal home yet"}
         except (SpritesError, CommandFailed) as error:

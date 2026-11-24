@@ -12,7 +12,7 @@ export type Pal = {
   pal: string
   name: string
   error?: string
-  place?: string
+  place?: { name: string; country: string }
   paused?: boolean
   days_lived?: number
   page?: string

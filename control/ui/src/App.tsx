@@ -26,7 +26,7 @@ const PANEL = [
 
 export default function App() {
   const path = usePath()
-  const { busy, act } = useAction()
+  const { busy, error, act } = useAction()
   const panel = PANEL.some(([href]) => href === path)
   return (
     <div className="mx-auto flex min-h-svh w-full max-w-5xl flex-col gap-10 px-5 py-6 sm:px-8 sm:py-8">
@@ -53,7 +53,8 @@ export default function App() {
         {PAGES[path] ?? PAGES["/"]}
       </main>
       {path !== "/login" && (
-        <footer className="flex justify-end">
+        <footer className="flex flex-wrap items-center justify-end gap-4">
+          {error && <p role="alert">You are still signed in. {error}</p>}
           <Button variant="ghost" className="-mr-4" disabled={busy} onClick={() => act(() => api("logout", {}).then(() => go("/login")))}>
             Sign out
           </Button>

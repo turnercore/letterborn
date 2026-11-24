@@ -8,5 +8,5 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   resolve: { alias: { "@": resolve(import.meta.dirname, "./src") } },
   // Flask serves the build. Nothing is inlined, so the policy stays "only from here".
-  build: { outDir: "../static", emptyOutDir: true, assetsInlineLimit: 0 },
+  build: { outDir: "../static", emptyOutDir: true, assetsInlineLimit: 0, license: { fileName: "licenses.md" } },
 })

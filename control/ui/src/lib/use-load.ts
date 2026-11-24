@@ -47,13 +47,17 @@ export function useRepeat(on: boolean, every: number, call: () => Promise<void>)
   useEffect(() => {
     if (!on) return
     let timer: number
+    let stopped = false
     const again = () => {
       timer = window.setTimeout(async () => {
         await call()
-        again()
+        if (!stopped) again()
       }, every)
     }
     again()
-    return () => window.clearTimeout(timer)
+    return () => {
+      stopped = true
+      window.clearTimeout(timer)
+    }
   }, [on, every, call])
 }

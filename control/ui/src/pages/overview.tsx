@@ -140,7 +140,7 @@ function Envelope({ pal, url }: { pal: Pal; url: string }) {
             {pal.name}
             {pal.paused && <Badge variant="secondary">Paused</Badge>}
           </h2>
-          {pal.place && <p className="text-muted-foreground">{pal.place}</p>}
+          {pal.place && <p className="text-muted-foreground">{pal.place.name}, {pal.place.country}</p>}
         </div>
         {pal.error && <p>Their letters cannot be shown: {pal.error}.</p>}
         {totals && (
@@ -168,7 +168,7 @@ function Envelope({ pal, url }: { pal: Pal; url: string }) {
           </p>
         )}
       </div>
-      {pal.place && <Stamp picture={pal.avatar ? new URL(pal.avatar, url).href : null} name={pal.name} place={pal.place} days={pal.days_lived ?? 0} />}
+      {pal.place && <Stamp picture={pal.avatar ? new URL(pal.avatar, url).href : null} name={pal.name} place={pal.place.name} days={pal.days_lived ?? 0} />}
     </article>
   )
 }
@@ -225,7 +225,7 @@ function House({ status, url, children }: { status: Status; url: string; childre
   return (
     <Section title="The house" id="house">
       <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-3">
-        <dt className="text-muted-foreground">Next run</dt>
+        <dt className="text-muted-foreground">Next run expected</dt>
         <dd>{status.last_ping ? `${day(nextRun(status.last_ping)).replace(/^\w+day /, "")}`.concat(`, around ${time(nextRun(status.last_ping))}`) : "Once a day, by itself"}</dd>
         {paper && (
           <>

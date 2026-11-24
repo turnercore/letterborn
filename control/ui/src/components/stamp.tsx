@@ -27,7 +27,7 @@ export function Stamp({ picture, name, place, days }: { picture: string | null; 
         <g fill="currentColor" stroke="none" className="font-sans font-bold">
           <text fontSize="11" letterSpacing="0.5">
             <textPath href={`#${ring}`} startOffset="25%" textAnchor="middle">
-              {place.split(",")[0]}
+              {place}
             </textPath>
           </text>
           <text x="50" y="50" textAnchor="middle" fontSize="22">{days}</text>

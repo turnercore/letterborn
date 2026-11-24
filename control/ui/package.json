@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
+    "build": "tsc -b && vite build && cat node_modules/@fontsource-variable/*/LICENSE >> ../static/licenses.md",
     "test": "node --test src/lib/*.test.ts"
   },
   "dependencies": {
