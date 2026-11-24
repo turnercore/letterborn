@@ -61,6 +61,7 @@ Settings (all optional):
 | `provider.base_url` | OpenRouter only: the connector's gateway address, to which `/chat/completions` is added |
 | `provider.image_model` | OpenRouter only: the model for portraits |
 | `paper.enabled`, `paper.monthly_cap` | Paper replies on or off (default off), and how many a month (default 8) |
+| `paper.colour` | Paper letters in blue ink with the portrait in colour, or black and grey (default off) |
 | `letters.max_pages` | The most pages a letter may have, on paper or by email: 1 to 4 (default 2). The word limit follows from it |
 | `pingen.client_id`, `pingen.client_secret`, `dropscan.scanbox`, `dropscan.connector` | For paper post |
 

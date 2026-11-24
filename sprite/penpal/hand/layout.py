@@ -9,6 +9,7 @@ from anyascii import anyascii
 from PIL import Image, ImageDraw, ImageOps
 from reportlab import rl_config
 from reportlab.lib.units import mm
+from reportlab.lib.utils import ImageReader
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen.canvas import Canvas
@@ -27,28 +28,41 @@ ASCENT, DESCENT = 0.9 * PITCH, 0.6 * PITCH  # no line reaches further than this 
 LAST_PAGE = 5  # fewest lines on a last page
 SIGNATURE = 1.8  # times the size of the writing
 PEN_WIDTH = 0.45
-INK = {"plain": (24, 34, 92), "paper": (0, 0, 0)}
+BLUE, BLACK = (24, 34, 92), (0, 0, 0)
 
 # Pingen's rules for a letter with the address on the left, as x, y, width, height:
 # https://help.pingen.com/en/templates-and-postal-requirements/layout-requirements
 # An organisation whose default country is France has its own layout for letters to France; that is not done here.
 WINDOW = (22, 60, 85.5, 25.5)  # the address area
-POSTAGE = (20, 40, 89.5, 47.5)  # holds nothing but the address
+POSTAGE = (20, 40, 89.5, 47.5)  # holds nothing but the address, on the cover sheet
 # Also blank, on every page: 5 mm along each edge and 15 mm in the bottom left corner. The margins see to it.
 ADDRESS_INSET = 2
 
-# Where a line may go, as x, width and most letters. The writing on a paper letter's first page runs
-# across the top, down beside the address, then on below it.
+# Where a line may go, as x, width and most letters.
 ACROSS = {"plain": (LEFT, 170, 45), "paper": (LEFT, 171, 49)}
-BESIDE = (112, 90, 24)
 GREETING = (LEFT, 90, 24)  # the first line, when the place is at the top right
 PLACE = (128, 74)
-STRIP_TOP, STRIP_END = 8, POSTAGE[1] - 3
-BELOW = POSTAGE[1] + POSTAGE[3] + 1.3
+
+# The cover sheet, for every pen pal: the address, then below the window who the letter is from.
+SERVICE = ""  # shortcut: the service has no name yet, put it here for the foot of the cover
+PORTRAIT_TOP, PORTRAIT_MOST = 122, (110, 101)
+SIGNED = 0.46, 0.25  # the most of the portrait's width and height that the signature takes
+SIGNATURE_MOST = 90, 40  # its size without a portrait
+COVER_PEN = 0.75
 
 FONT = TTFont("Vera", Path(reportlab.__file__).parent / "fonts" / "Vera.ttf")
+BESLEY = TTFont("Besley", Path(__file__).parent / "fonts" / "Besley-Regular.ttf")
 pdfmetrics.registerFont(FONT)
+pdfmetrics.registerFont(BESLEY)
 rl_config.useA85 = 0  # text-safe streams are a quarter larger, and an email only takes 6 MB
+
+
+class Cover(NamedTuple):
+    address: tuple  # from lay_out_address
+    name: str
+    place: str
+    portrait: Image.Image | None
+    signature: list  # strokes, of any size
 
 
 class Spot(NamedTuple):
@@ -68,9 +82,9 @@ def flow(sources, signature, variant, place, stretch, turn=None):
     top, bottom = TOP[variant], PAGE_H - BOTTOM[variant]
     pitch, gap = PITCH * stretch, PARAGRAPH * stretch
     spots, page = [], 0
-    y = least = STRIP_TOP if variant == "paper" else top  # the top of the next line, and how far up it may be moved
+    y = top  # of the next line
     if place:
-        spots.append(Spot(place, 0, PLACE[0], STRIP_TOP + ASCENT - 0.5, PLACE[1], 1))
+        spots.append(Spot(place, 0, PLACE[0], top + ASCENT - 0.5, PLACE[1], 1))
     for i, rest in enumerate(sources):
         if not rest:
             y += gap
@@ -79,27 +93,15 @@ def flow(sources, signature, variant, place, stretch, turn=None):
             y += gap / 2
         while rest:
             height = (ASCENT + DESCENT) * size
-            x, width, chars = ACROSS[variant]
-            if variant == "paper" and page == 0:
-                if least + height <= STRIP_END:
-                    y = min(y, STRIP_END - height)  # a full gap would waste the strip's second line
-                elif y < BELOW:
-                    if y + height > BELOW + 1:
-                        y = BELOW
-                    else:
-                        x, width, chars = BESIDE
             if y + height > bottom or len(spots) == turn:
                 page, y = page + 1, top
-                x, width, chars = ACROSS[variant]
-            if place and len(spots) == 1:
-                x, width, chars = GREETING
+            x, width, chars = GREETING if place and len(spots) == 1 else ACROSS[variant]
             if size > 1:
                 line, rest = rest, ""
             else:
                 line, rest = take_line(rest, chars)
             spots.append(Spot(line, page, x, y + ASCENT * size, width, size))
             y += pitch * size
-            least = y
     return spots
 
 
@@ -182,12 +184,15 @@ def arrange(drawn, spots, rng):
     return pages
 
 
+def printable(text, font):
+    glyphs = font.face.charToGlyph
+    text = "".join(c if ord(c) in glyphs else anyascii(c) for c in " ".join(text.split()))
+    return "".join(c for c in text if c.isprintable()).strip()
+
+
 def lay_out_address(recipient):
     """Returns (point size, [(text, x, baseline)]) inside the address window, or raises ValueError."""
-    glyphs = FONT.face.charToGlyph
-    lines = [" ".join(line.split()) for line in recipient]
-    lines = ["".join(c if ord(c) in glyphs else anyascii(c) for c in line) for line in lines if line]
-    lines = ["".join(c for c in line if c.isprintable()).strip() for line in lines]
+    lines = [printable(line, FONT) for line in recipient if line.split()]
     if not lines or not all(lines):
         raise ValueError("the address is empty, or has a line that cannot be printed")
     x, y, width, height = WINDOW
@@ -217,28 +222,78 @@ def draw_png(path, strokes, ink):
     page.save(path, dpi=(DPI, DPI), optimize=True)
 
 
-def draw_pdf(path, pages, address, ink):
+def open_portrait(path, colour):
+    with Image.open(path) as image:
+        portrait = image.convert("RGB") if colour else ImageOps.autocontrast(image.convert("L"), cutoff=0.5)
+    portrait.thumbnail([side / 25.4 * DPI for side in PORTRAIT_MOST])
+    gamma = 0.88 if colour else 0.85  # print is darker than a screen
+    return portrait.point([round(255 * (value / 255) ** gamma) for value in range(256)] * len(portrait.getbands()))
+
+
+def draw_strokes(canvas, strokes, ink, width):
+    canvas.setStrokeColorRGB(*(c / 255 for c in ink))
+    canvas.setLineWidth(width * mm)
+    canvas.setLineCap(1)
+    canvas.setLineJoin(1)
+    for stroke in strokes:
+        outline = canvas.beginPath()
+        points = np.round((stroke * (1, -1) + (0, PAGE_H)) * mm, 2).tolist()
+        outline.moveTo(*points[0])
+        for point in points[1:] if len(points) > 1 else points:
+            outline.lineTo(*point)
+        canvas.drawPath(outline)
+
+
+def draw_cover(canvas, cover, ink):
+    def type_centred(text, size, baseline):
+        text = printable(text, BESLEY)
+        size = min(size, size * 170 * mm / max(pdfmetrics.stringWidth(text, "Besley", size), 1))
+        canvas.setFont("Besley", size)
+        canvas.drawCentredString(PAGE_W / 2 * mm, (PAGE_H - baseline) * mm, text)
+
+    size, lines = cover.address
+    canvas.setFont("Vera", size)
+    for text, x, y in lines:
+        canvas.drawString(x * mm, (PAGE_H - y) * mm, text)
+
+    bottom = PORTRAIT_TOP
+    if cover.portrait:
+        image = cover.portrait
+        width, height = np.array(image.size) * min(np.divide(PORTRAIT_MOST, image.size))
+        left, bottom = (PAGE_W - width) / 2, PORTRAIT_TOP + height
+        canvas.drawImage(ImageReader(image), left * mm, (PAGE_H - bottom) * mm, width * mm, height * mm)
+    if cover.signature:
+        points = np.vstack(cover.signature)
+        start, extent = points.min(axis=0), np.maximum(np.ptp(points, axis=0), 1)
+        most = (SIGNED[0] * width, SIGNED[1] * height) if cover.portrait else SIGNATURE_MOST
+        scale = min(most / extent)
+        if cover.portrait:  # in its bottom right corner
+            corner = np.array([left + 0.97 * width, bottom - 4]) - extent * scale
+            px = image.width / width
+            under = (*((corner - (left, PORTRAIT_TOP)) * px), *((corner + extent * scale - (left, PORTRAIT_TOP)) * px))
+            dark = np.mean(image.convert("L").crop(tuple(map(round, under)))) < 160
+            ink = (255, 255, 255) if dark else ink
+        else:
+            corner = np.array([(PAGE_W - extent[0] * scale) / 2, PORTRAIT_TOP])
+            bottom = PORTRAIT_TOP + extent[1] * scale
+        draw_strokes(canvas, [(s - start) * scale + corner for s in cover.signature], ink, COVER_PEN)
+    type_centred(f"From {cover.name}", 17, bottom + 13)
+    type_centred(cover.place, 12.5, bottom + 20.5)
+    if SERVICE:
+        type_centred(SERVICE, 10.5, PAGE_H - 18)
+
+
+def draw_pdf(path, pages, ink, cover=None):
     # Naming the font here keeps reportlab from adding one that isn't embedded.
     canvas = Canvas(
         str(path), pagesize=(PAGE_W * mm, PAGE_H * mm), invariant=1, pageCompression=1, initialFontName="Vera"
     )
     canvas.setTitle("Letter")
-    for number, strokes in enumerate(pages):
-        if address and number == 0:
-            size, lines = address
-            canvas.setFont("Vera", size)
-            for text, x, y in lines:
-                canvas.drawString(x * mm, (PAGE_H - y) * mm, text)
-        canvas.setStrokeColorRGB(*(c / 255 for c in ink))
-        canvas.setLineWidth(PEN_WIDTH * mm)
-        canvas.setLineCap(1)
-        canvas.setLineJoin(1)
-        for stroke in strokes:
-            outline = canvas.beginPath()
-            points = np.round((stroke * (1, -1) + (0, PAGE_H)) * mm, 2).tolist()
-            outline.moveTo(*points[0])
-            for point in points[1:] if len(points) > 1 else points:
-                outline.lineTo(*point)
-            canvas.drawPath(outline)
+    if cover:
+        draw_cover(canvas, cover, ink)
+        canvas.showPage()
+        canvas.showPage()  # its back
+    for strokes in pages:
+        draw_strokes(canvas, strokes, ink, PEN_WIDTH)
         canvas.showPage()
     canvas.save()
