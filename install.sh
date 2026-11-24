@@ -140,7 +140,8 @@ main() {
   if [ -z "$ping" ]; then
     say "Creating the daily ping"
     "$fly" machine run -a "$app" --name ping --schedule daily --restart no \
-      --vm-size shared-cpu-1x --vm-memory 256 "$image" -- python -m control ping
+      --vm-size shared-cpu-1x --vm-memory 256 "$image" -- python -m control ping ||
+      die "The daily ping could not be made, so there is none now. Run the same command again."
   fi
 
   ping=$(machine_id ping)
