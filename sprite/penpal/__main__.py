@@ -7,7 +7,7 @@ import subprocess
 import sys
 
 from . import (
-    agentmail, awake, birth, letters, models, overview, owner, pages, pal as pals, run, store, world,
+    agentmail, awake, birth, letters, models, overview, owner, pages, pal as pals, paperpost, run, store, world,
 )
 
 
@@ -164,6 +164,14 @@ def post_seen(args):
     return {"seen": args.source}
 
 
+def post_begin(args):
+    return paperpost.begin()
+
+
+def paper_test(args):
+    return paperpost.test()
+
+
 def letter_choose(args):
     try:
         letters.choose(args.slug, args.number, args.choice)
@@ -310,6 +318,8 @@ def parse():
     made.add_argument("slug")
     made.add_argument("--set", action="store_true", help="replace it with standard input")
     command("post seen", post_seen, "never fetch this item, for a letter already answered").add_argument("source")
+    command("post begin", post_begin, "the letters in the scanbox now are old post, and are never fetched")
+    command("paper test", paper_test, "can Dropscan and Pingen be reached? Sends nothing")
     for choice in ("release", "redraw"):
         made = command(f"letter {choice}", letter_choose)
         made.add_argument("slug")

@@ -126,10 +126,16 @@ def send(client_id, client_secret, pdf, key, auto_send=True, colour=False):
 def find(client_id, client_secret, key):
     """The id of the letter sent with `key`, or None if there certainly is none. Raises when Pingen cannot say.
 
-    Ask a few seconds or more after `send` failed. A letter the owner deleted at Pingen is gone here too, so do not send
-    again when it is still unknown a day after the first try: by then Pingen has forgotten the key as well.
+    Ask a few seconds or more after `send` failed. A letter the owner deleted at Pingen is gone here too, and once Pingen
+    has forgotten the key, a day after the first try, sending again makes a new one.
     """
     return _Account(client_id, client_secret).find(key)
+
+
+def check(client_id, client_secret):
+    """Raises unless these credentials can read the account's letters."""
+    account = _Account(client_id, client_secret)
+    account.get(f"{account.letters}?page[limit]=1")
 
 
 def status(client_id, client_secret, letter_id):

@@ -571,10 +571,13 @@ def unsent(pal):
 def check_deliveries(pal):
     for number, entry in pal.ledger()["letters"].items():
         reply = entry.get("reply", {})
-        if entry["state"] == "sent" and reply["payload"]["channel"] == "paper":
+        if entry["state"] == "sent" and reply["payload"]["channel"] == "paper" and reply.get("delivery") != "delivered":
             status = post.delivery("paper", reply["provider_id"])
-            if status and status != reply.get("delivery"):
+            if status != reply.get("delivery"):
                 reply["delivery"] = status
+                entry.pop("error", None)
                 if status == "delivered":
                     reply["handed_at"] = store.stamp()
+                elif status:
+                    entry["error"] = store.scrub(status)[:300]
                 pal.save_letter(number, entry)

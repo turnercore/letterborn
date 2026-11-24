@@ -56,6 +56,17 @@ def fetch(base, folder, seen, scanbox=None, token=None):
     return [_fetch(base, Path(folder), m, token) for m in new]
 
 
+def check(base, scanbox):
+    """The mailings, if they and their scans can be read. Raises if not."""
+    found = list_mailings(base, scanbox)
+    try:
+        _get(base, f"/mailings/{uuid.UUID(int=0)}/pdf", None)  # no such letter, so none is opened
+    except urllib.error.HTTPError as e:
+        if e.code != 404:  # a connector that allows the list alone answers 403
+            raise
+    return found
+
+
 def _fetch(base, folder, mailing, token):
     id, status, scanned = mailing["uuid"], mailing["status"], mailing.get("scanned_at")
     # Not `status` alone: a scanned letter goes on to be destroyed or forwarded, and its scan stays.

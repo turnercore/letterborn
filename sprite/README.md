@@ -29,6 +29,8 @@ Everything the control app does goes through `python -m penpal <command>`. Each 
 | `letter release SLUG NUMBER`, `letter redraw SLUG NUMBER` | `{"pal", "letter", "status"}`. For a letter held because it did not look right: the next run sends it as it is, or draws and looks at it again. Until then the last one wins |
 | `unsorted assign ID SLUG` | `{"unsorted": id, "pal": slug}`. The letter is answered on the next run |
 | `post seen SOURCE` | `{"seen": source}`. That item (its id in `post.fetch`) is never fetched: for a letter already answered. Do it before a run sees the item |
+| `post begin` | `{"begun": time, "seen": 3}`. Marks every mailing in the scanbox as already seen, so a new home answers only what comes later. No paper is fetched before it. Once per scanbox: again, it changes nothing and prints the first time with `"seen": 0` |
+| `paper test` | `{"ok": true, "pingen": {"ok": true, "message": ...}, "dropscan": {"ok": true, "message": ..., "begun": time or null}}`. Exit 0 also when `ok` is false; each `message` is for the owner. It reads both accounts with the saved settings, and sends, opens and changes nothing |
 | `settings get` | All settings, `pingen.client_secret` masked as `********` |
 | `settings set` | Reads `{"section": {"key": value}}` on standard input and merges it. `null` removes a key; the mask leaves a secret alone. One bad value and nothing is changed |
 | `owner confirm CODE` | `{"confirmed": address}`. The code is in the first email; a new address needs a new one. Replies wait, as `failed`, until the address is confirmed |
@@ -102,7 +104,8 @@ Settings (all optional):
 | `paper.enabled`, `paper.monthly_cap` | Paper replies on or off (default off), and how many a month (default 8) |
 | `paper.colour` | Paper letters in blue ink with the portrait in colour, or black and grey (default off) |
 | `letters.max_pages` | The most pages a letter may have, on paper or by email: 1 to 4 (default 2). The word limit follows from it |
-| `pingen.client_id`, `pingen.client_secret`, `dropscan.scanbox`, `dropscan.connector` | For paper post |
+| `pingen.client_id`, `pingen.client_secret` | Both, or paper replies stay in files |
+| `dropscan.scanbox`, `dropscan.connector` | The number in the scanbox's address, and the connector's gateway address. Both, and `post begin`, or no paper is fetched |
 
 ## The seams
 
@@ -110,7 +113,7 @@ Each outside service goes behind one small module. The fallback is what is there
 
 | Module | Functions | Fallback |
 |---|---|---|
-| `post.py` | `fetch`, `send`, `find`, `delivery`; email through `agentmail.py`, photos in through `box.py` | `/data/inbox` and `/data/outbox` |
+| `post.py` | `fetch`, `send`, `find`, `delivery`; email through `agentmail.py`, photos in through `box.py`, paper through `paperpost.py` (Dropscan in, Pingen out) | `/data/inbox` and `/data/outbox` |
 | `search.py` | `news`, `lookup`, through Exa | No search |
 | `judge.py` | `decide`, through Jev | The main model, which also decides when Jev is down or less than 80% sure of a yes, a no or whose letter it is |
 | `memory.py` | `search`, `store`, through Pinecone | Their own files, reread; also when Pinecone is down |
@@ -120,7 +123,7 @@ With the fallback post, drop a text file, a photo, a scan PDF, or a folder of ph
 
 `post.fetch` returns new post for everyone, from the owner only. The run decides who each item is for: the pen pal who sent one of `answers` (the ids `post.send` returned), else whoever the judge is sure of, else the unsorted pile.
 
-`post.send` gets a payload that was saved first, with an idempotency key. It must raise `SendFailed` only when nothing was sent; after any other error the next run calls `post.find` before anything is sent again.
+`post.send` gets a payload that was saved first, with an idempotency key. It must raise `SendFailed` only when nothing was sent; after any other error the next run calls `post.find` before anything is sent again. `post.delivery` says `"delivered"` once a letter is with the post, None before, or what is wrong, which shows as the letter's `problems` in `status`.
 
 ## Tests
 
