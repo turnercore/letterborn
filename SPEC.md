@@ -171,7 +171,7 @@ Jev (TypeSafeAI's decision model) answers typed questions with probabilities. It
 - Does this reply claim something unsourced?
 - Does this diary entry contain something sensitive (a secret, password, account number, address or phone number)?
 
-Without the Jev connector, the main model is asked the same questions.
+Without the Jev connector, or when Jev is unsure, the main model is asked the same questions.
 
 ### Memory
 
@@ -319,6 +319,7 @@ Each of these changes the build if it fails.
 7. Dropscan's API works as a Custom API connector (checked from a Sprite on 23 Nov, except a real PDF download). Only if that fails: Dropscan's own Box integration, which uploads every scan to Box (Turner). Whether a `c/o` line is delivered.
 8. Pingen's staging accepts our PDF, laid out from the official template.
 9. Jev's request shape and limits; which Pinecone and Box endpoints their connectors forward (Box must forward file downloads, or photos have no way in), and whether Pinecone can embed text itself.
+   - **Jev, checked live from the dev Sprite, 24 Nov:** `POST /v1/systemone` takes `{model: "jev-latest", state, questions: {name: {type, instructions}}}`. A `noul` question answers with the chance of a yes; a `choice` question takes `criteria` (an object whose keys are the choices) and answers with a chance for each. Answers take 0.2 to 0.5 s. 20,000 tokens of state were fine; 60,000 were refused with 400, and the main model answers then.
 10. The handwriting port's speed on a Sprite.
 
 ## 17. What Turner does
