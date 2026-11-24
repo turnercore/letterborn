@@ -17,7 +17,7 @@ __all__ = [
 
 MOST_PAGES = 4
 # What surely fits, for a letter of ordinary paragraphs.
-WORDS_PER_PAGE = {"plain": 150, "paper": 160}
+WORDS_PER_PAGE = {"plain": 130, "paper": 150}
 # Style 2 is the one joined-up hand, and it garbles far more lines than the others.
 RELIABLE_STYLES = tuple(i for i in range(N_STYLES) if i != 2)
 
