@@ -26,7 +26,7 @@ What it creates on Fly:
 |---|---|
 | A web Machine: the wizard and control panel. It stops when nobody is visiting | Only its stored image |
 | A ping Machine, started once a day for a few seconds. Its first start sets the time of day | Only its stored image |
-| A Sprite named `<app>-home`, made by the wizard: the pen pals' home | Only its stored files |
+| A Sprite named `letterborn`, made by the wizard: the pen pals' home | Only its stored files |
 
 The control app stores nothing. It holds two Fly secrets, `ADMIN_PASSWORD` and `SPRITES_TOKEN`; everything else is on the Sprite. Anyone with your Sprites token controls your Sprites, so don't share it. To change either secret, run the command with `PENPAL_ADMIN_PASSWORD` or `PENPAL_SPRITES_TOKEN` set.
 

@@ -148,7 +148,7 @@ main() {
   printf '%s\n' "$state"
   # The exit code of `fly machine exec` says nothing about the command it ran.
   if ! printf %s "$state" | grep -Eq '"home": "(none|ready)"'; then
-    die "The control app is updated, but the pen pals' home is still on its old version. Open https://$app.fly.dev/home and try again."
+    die "The control app is updated, but the pen pals' home is not. Open https://$app.fly.dev/home to see why."
   fi
 
   say "Done. Open https://$app.fly.dev and sign in with your admin password."

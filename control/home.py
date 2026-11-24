@@ -1,4 +1,4 @@
-"""The pen pals' home: one Sprite, by default named after the Fly app, with the sprite/ code on it."""
+"""The pen pals' home: one Sprite with the sprite/ code on it."""
 
 import io
 import json
@@ -13,15 +13,20 @@ VERSION = (ROOT / "VERSION").read_text().strip() if (ROOT / "VERSION").exists() 
 
 BASE = "/home/sprite/penpal"
 NOT_INSTALLED = 75
+NOT_OURS = 76
+
+# Every app's home has the same name, so it says whose it is. $0 is this app.
+OURS = f"""
+app=$(cat {BASE}/app 2>/dev/null)
+[ "$app" = "$0" ] || {{ printf %s "$app"; exit {NOT_OURS}; }}
+"""
 
 # The real path, so that a run keeps its own version when an update switches `current`.
-PENPAL = f"""
-[ -e {BASE}/current ] || exit {NOT_INSTALLED}
+PENPAL = f"""{OURS}[ -e {BASE}/current ] || exit {NOT_INSTALLED}
 exec "$(readlink -f {BASE}/current)/venv/bin/python" -m penpal "$@"
 """
 
-STATE = f"""
-cat {BASE}/current/VERSION 2>/dev/null || echo
+STATE = f"""{OURS}cat {BASE}/current/VERSION 2>/dev/null || echo
 exec 9>>{BASE}/lock
 if flock -n 9; then echo idle; else echo installing; fi
 cat {BASE}/result 2>/dev/null || echo
@@ -38,8 +43,9 @@ class CommandFailed(Exception):
 
 
 class Home:
-    def __init__(self, name, sprites):
-        self.name = name
+    def __init__(self, app, sprites, name=None):
+        self.app = app
+        self.name = name or "letterborn"
         self.sprites = sprites
 
     def state(self):
@@ -47,7 +53,7 @@ class Home:
         sprite = self.sprites.get(self.name)
         if sprite is None:
             return None
-        result = self.sprites.exec(self.name, "bash", "-c", STATE)
+        result = self.exec(STATE)
         # A Sprite that was created but never set up has no folder to look in.
         lines = result.stdout.split("\n", 3) + [""] * 4
         version, installing, log = lines[0], lines[1] == "installing", lines[3].strip()
@@ -63,17 +69,13 @@ class Home:
     def build(self):
         """Create, repair or update the home. Returns while the code is still being installed."""
         run = self.sprites
-        # Someone's own Sprite of this name must not be changed, let alone made public.
-        if not run.create(self.name) and run.exec(self.name, "test", "-d", BASE).code:
-            raise CommandFailed(
-                f"There is already a Sprite called {self.name}, and no pen pals live in it."
-                " Delete it on sprites.dev if you do not need it, then try again."
-            )
+        if run.create(self.name):
+            run.write(self.name, f"{BASE}/app", self.app.encode())
+        else:
+            self.exec(OURS)
         run.write(self.name, f"{BASE}/upload.tar.gz", tarball())
         run.write(self.name, f"{BASE}/install.sh", (ROOT / "control/install-home.sh").read_bytes())
         self.check(
-            "bash",
-            "-c",
             "sudo mkdir -p /data/public && sudo chown sprite: /data /data/public"
             f" && {{ setsid nohup timeout -k 30 1h bash {BASE}/install.sh </dev/null >/dev/null 2>&1 & }}",
         )
@@ -86,10 +88,26 @@ class Home:
         )
         run.make_public(self.name)
 
+    def exec(self, script, *args):
+        """Run a script on the Sprite, if this app made it. Another must not be read, changed or made public."""
+        result = self.sprites.exec(self.name, "bash", "-c", script, self.app, *args)
+        if result.code == NOT_OURS:
+            whose = (
+                f"It is the home of another Letterborn app, {result.stdout}."
+                if result.stdout
+                else "If you are sure nothing on it is needed, delete it on sprites.dev and try again."
+            )
+            raise CommandFailed(
+                f"There is already a Sprite called {self.name}, and this app did not make it. {whose}"
+                " To give this app a Sprite of its own, run the next line with a name you do not use yet:"
+                f" fly secrets set SPRITE_NAME=... -a {self.app}"
+            )
+        return result
+
     def penpal(self, *args):
         """Run `python -m penpal <args>` on the Sprite and return the JSON it prints."""
         try:
-            output = self.check("bash", "-c", PENPAL, "penpal", *args)
+            output = self.check(PENPAL, *args)
         except SpritesError as error:
             if error.status == 404:
                 raise NotInstalled from None
@@ -99,8 +117,8 @@ class Home:
         except ValueError:
             raise CommandFailed(f"penpal {args[0]} did not print JSON: {output[-500:]}") from None
 
-    def check(self, *argv):
-        result = self.sprites.exec(self.name, *argv)
+    def check(self, script, *args):
+        result = self.exec(script, *args)
         if result.code == NOT_INSTALLED:
             raise NotInstalled
         if result.code:
@@ -120,6 +138,6 @@ def tarball():
 
 
 def from_environment():
-    # SPRITE_NAME is a Fly secret to set by hand, for an owner whose first Sprite is beyond repair.
-    name = os.environ.get("SPRITE_NAME") or f"{os.environ['FLY_APP_NAME']}-home"
-    return Home(name, Sprites(os.environ["SPRITES_TOKEN"]))
+    # SPRITE_NAME is a Fly secret to set by hand: for a second app, or a Sprite that is beyond repair.
+    sprites = Sprites(os.environ["SPRITES_TOKEN"])
+    return Home(os.environ["FLY_APP_NAME"], sprites, os.environ.get("SPRITE_NAME"))

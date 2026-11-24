@@ -251,6 +251,55 @@ def test_paper_nobody_took_is_not_sent_past_the_cap(data, margriet, answers, mon
     assert letters._paper_this_month() == 0
 
 
+@pytest.mark.parametrize("changed", ["after a failed try", "while it is drawn"])
+def test_paper_goes_by_the_settings_of_the_moment(data, margriet, answers, monkeypatch, changed):
+    store.change_settings({"owner": {"postal_address": ["Sam", "Markt 1"]}, "paper": {"enabled": True}})
+    (data / "inbox/margriet").mkdir()
+    scan(data / "inbox/margriet/one.pdf")
+    with monkeypatch.context() as patch:
+        patch.setattr(post, "send", lambda *_: 1 / 0)
+        live()
+    assert letter(margriet)["reply"]["status"] == "sending"
+
+    def move():
+        store.change_settings({"owner": {"postal_address": ["Sam", "Kade 2"]}, "paper": {"colour": True}})
+
+    draw, drawn = letters._draw_again, []
+
+    def slow(*args, **how):
+        drawn.append(draw(*args, **how))
+        if len(drawn) == 1:
+            move()
+        return drawn[-1]
+
+    if changed == "while it is drawn":
+        monkeypatch.setattr(letters, "_draw_again", slow)
+    else:
+        move()
+    letters.send(margriet, "0001", letter(margriet))
+    reply = letter(margriet)["reply"]
+    assert reply["status"] == "sent" and reply["payload"]["colour"] is True
+    with pypdfium2.PdfDocument(data / "outbox" / reply["payload"]["key"] / "letter.pdf") as document:
+        words = document[0].get_textpage().get_text_bounded()
+    assert "Kade 2" in words and "Markt 1" not in words
+    assert len(drawn) == (2 if changed == "while it is drawn" else 0)
+
+
+def test_paper_switched_off_while_a_reply_is_drawn_does_not_go(data, margriet, answers, monkeypatch):
+    store.change_settings({"owner": {"postal_address": ["Sam", "Markt 1"]}, "paper": {"enabled": True}})
+    (data / "inbox/margriet").mkdir()
+    scan(data / "inbox/margriet/one.pdf")
+    draw = letters._draw_again
+
+    def off(*args, **how):
+        store.change_settings({"paper": {"enabled": False}})
+        return draw(*args, **how)
+
+    monkeypatch.setattr(letters, "_draw_again", off)
+    live()
+    assert letter(margriet)["reply"]["status"] == "held" and len(outbox(data)) == 1
+
+
 def test_one_letter_is_given_once(data, margriet):
     fenna = pals.named(birth.birth(store.new_id(), PLACE)["pal"])
     drop(data, "a.txt")
@@ -432,7 +481,9 @@ def test_a_letter_can_be_drawn_the_same_again(data, margriet, answers, monkeypat
     live()
     (how,), reply = asked, letter(margriet)["reply"]
     assert how["bias"] < margriet.setup["hand"]["bias"] or how["bias"] == 0.6
-    assert reply["drawn"] == {k: how[k] for k in ("style", "bias", "variant", "seed")} | {"feeling": "wistful"}
+    assert reply["drawn"] == {k: how[k] for k in ("style", "bias", "variant", "seed")} | {
+        "feeling": "wistful", "line_seeds": {},
+    }
     assert type(how["seed"]) is int
 
 
@@ -452,7 +503,7 @@ def test_the_most_pages_is_the_owners_choice(data, margriet, monkeypatch):
     assert store.setting("letters.max_pages") == 2
     asked, real = [], models.think
     monkeypatch.setattr(models, "think", lambda task, prompt, **how: asked.append((task, prompt)) or real(task, prompt, **how))
-    for most, words in ((2, "Between 120 and 260 words."), (1, "Between 120 and 130 words.")):
+    for most, words in ((2, "Between 220 and 260 words."), (1, "Between 90 and 130 words.")):
         store.change_settings({"letters": {"max_pages": most}})
         drop(data, f"margriet/{most}.txt")
         live()

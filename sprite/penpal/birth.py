@@ -327,7 +327,8 @@ def birth(birth_id, place, candidate_id=None, picked=None):
                 pal.save_letter("0000", entry)
         with step("first diary entry"):
             _, _, problem = day.keep_diary(
-                pal, context, account, f"Your first letter, to a pen pal you have not met:\n{text}", birth_id
+                pal, context, account, "" if entry["reply"]["unfit"] else
+                f"Your first letter, to a pen pal you have not met:\n{text}", birth_id
             )
             if problem:
                 log.error("privacy check", problem)
