@@ -1,4 +1,5 @@
 import { MailIcon, TriangleAlertIcon } from "lucide-react"
+import { cn } from "cn"
 import { useEffect, type ReactNode } from "react"
 
 import { Envelope } from "@/components/envelope"
@@ -12,7 +13,7 @@ import { Waking } from "@/components/waking"
 import { Button } from "@/components/ui/button"
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
 import { Spinner } from "@/components/ui/spinner"
-import { api, type Activity, type Overview, type Status } from "@/lib/api"
+import { api, type Activity, type Overview, type Status, type Usage } from "@/lib/api"
 import { go } from "@/lib/router"
 import { useAction, useLoad, useRepeat } from "@/lib/use-load"
 import { count, mail, needs, nextRun, say, when, type Need } from "@/lib/words"
@@ -109,6 +110,7 @@ export function OverviewPage() {
             </LastRun>
             {status.paper && <Paper paper={status.paper} />}
             <Lately activity={status.activity ?? []} />
+            {status.usage && <Tokens usage={status.usage} />}
           </div>
         </>
       )}
@@ -160,9 +162,9 @@ function Needs({ found, load }: { found: Need[]; load: () => Promise<void> }) {
   )
 }
 
-function Slip({ title, id, children }: { title: string; id: string; children: ReactNode }) {
+function Slip({ title, id, className, children }: { title: string; id: string; className?: string; children: ReactNode }) {
   return (
-    <section aria-labelledby={id} className="flex min-w-0 flex-col gap-3 border-t-2 border-foreground pt-4">
+    <section aria-labelledby={id} className={cn("flex min-w-0 flex-col gap-3 border-t-2 border-foreground pt-4", className)}>
       <h2 id={id} className="text-xl font-semibold">
         {title}
       </h2>
@@ -252,6 +254,61 @@ function Lately({ activity }: { activity: Activity[] }) {
         </>
       ) : (
         <p>Letters and diary days will be listed here.</p>
+      )}
+    </Slip>
+  )
+}
+
+const KINDS: [keyof Usage, string][] = [
+  ["input", "Input"],
+  ["cache_read", "Cached read"],
+  ["output", "Output"],
+  ["reasoning", "Thinking"],
+  ["images", "Portraits"],
+  ["calls", "Calls"],
+]
+const SPANS = [
+  ["last_run", "Last run"],
+  ["month", "This month"],
+  ["total", "In all"],
+] as const
+
+function Tokens({ usage }: { usage: NonNullable<Status["usage"]> }) {
+  const number = (value: number | null | undefined) => (value ?? null) === null ? "–" : value!.toLocaleString("en")
+  const last = usage.last_run
+  return (
+    <Slip title="Token usage" id="tokens" className="md:col-span-3">
+      <p>{last ? `The last run took in ${number(last.input)} tokens and wrote ${number(last.output)}.` : "Nothing has been counted yet."}</p>
+      {(last || usage.month || usage.total) && (
+        <More name="By kind">
+          <table className="mt-2 w-full max-w-2xl text-sm tabular-nums sm:text-base">
+            <thead>
+              <tr>
+                <td />
+                {SPANS.map(([key, title]) => (
+                  <th key={key} scope="col" className="py-2 pl-2 text-right font-semibold">
+                    {title}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {KINDS.map(([kind, title]) => (
+                <tr key={kind} className="border-t border-input">
+                  <th scope="row" className="py-2 text-left font-normal">
+                    {title}
+                  </th>
+                  {SPANS.map(([key]) => (
+                    <td key={key} className="py-2 pl-2 text-right">
+                      {number(usage[key]?.[kind])}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p className="mt-3 max-w-prose text-muted-foreground">As the providers counted them. Portraits are pictures, calls are questions asked; the rest are tokens.</p>
+        </More>
       )}
     </Slip>
   )

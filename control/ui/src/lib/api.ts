@@ -92,6 +92,8 @@ export type Birth = {
   pal?: string | null
   error?: string | null
 }
+/** What the providers themselves reported, and never an estimate. */
+export type Usage = Record<"input" | "output" | "cache_read" | "reasoning" | "images" | "calls", number | null | undefined>
 export type Status = {
   pals: Pal[]
   running: boolean
@@ -110,6 +112,7 @@ export type Status = {
   paper?: { enabled: boolean; sent_this_month: number | null; cap: number; auto_send?: boolean }
   owner?: { email_confirmed: boolean }
   last_ping?: string | null
+  usage?: Record<"last_run" | "month" | "total", Usage | null | undefined>
   activity?: Activity[]
 }
 export type Overview = HomeReply & { status: Status | null; problem: string | null }
