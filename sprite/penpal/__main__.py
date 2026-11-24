@@ -7,7 +7,8 @@ import subprocess
 import sys
 
 from . import (
-    agentmail, awake, birth, letters, models, overview, owner, pages, pal as pals, paperpost, run, store, world,
+    agentmail, awake, birth, letters, models, overview, owner, pages, pal as pals, paperpost, postcard, run, store,
+    world,
 )
 
 
@@ -136,6 +137,11 @@ def pal_pause(args):
 
 def pal_show(args):
     return overview.show(pals.named(args.slug))
+
+
+def pal_postcard(args):
+    card = json.load(sys.stdin)
+    return postcard.answer(args.slug, card.get("from"), card.get("text"))
 
 
 def pal_soul(args):
@@ -273,7 +279,13 @@ def settings_get(args):
 
 
 def settings_set(args):
-    store.change_settings(json.load(sys.stdin))
+    changes = json.load(sys.stdin)
+    store.change_settings(changes)
+    if any(key.startswith("open_letters") for key in changes.get("house", ())):
+        try:
+            pages.build()
+        except Exception as error:
+            raise RuntimeError(f"saved, but the public pages could not be built again: {error}") from error
     return store.masked_settings()
 
 
@@ -332,6 +344,7 @@ def parse():
     made.add_argument("--off", action="store_true", help="carry on")
     command("pal archive", pal_archive).add_argument("slug")
     command("pal show", pal_show, "everything about one pen pal but their soul").add_argument("slug")
+    command("pal postcard", pal_postcard, 'answer {"from", "text"} from standard input, and keep nothing').add_argument("slug")
     made = command("pal soul", pal_soul, "for the owner's eyes only")
     made.add_argument("slug")
     made.add_argument("--set", action="store_true", help="replace it with standard input")

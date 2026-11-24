@@ -12,6 +12,7 @@ a { color: inherit; text-decoration-thickness: 1px; text-underline-offset: .2em;
 img, canvas { display: block; max-width: 100%; height: auto; }
 button, summary { font: inherit; font-weight: 600; cursor: pointer; color: inherit; }
 .away { position: absolute; }
+[hidden] { display: none !important; }
 
 /* The lining shows above the envelope that came out of it */
 .lining { height: 17rem; padding: 1.5rem var(--edge) 0; background: var(--lining) url(/roofs.svg) center top / 174px 156px; }
@@ -37,7 +38,7 @@ nav { max-width: 70rem; margin: 0 auto; }
 /* A stamp: a solid middle, and a 14px grid of holes whose centres lie on the edge. Sides are multiples of 14px. */
 .franking { position: relative; flex: none; align-self: flex-start; }
 .lick { rotate: 1.8deg; filter: drop-shadow(0 1px 2px rgb(24 34 92 / .4)); }
-.stamp { width: 224px; height: 280px; padding: 12px; background: #fff;
+.stamp { width: 224px; height: 280px; padding: 12px; background: #fff; color: var(--ink);
   mask: linear-gradient(#000 0 0) center / calc(100% - 12px) calc(100% - 12px) no-repeat,
     radial-gradient(circle, transparent 4px, #000 4.5px) -7px -7px / 14px 14px; }
 .portrait { width: 100%; height: 100%; object-fit: cover; object-position: top; }
@@ -92,6 +93,48 @@ summary::marker { color: var(--red); }
 }
 @media print { [data-strokes] { animation: none; } }
 
+/* The open postbox: a card, a box, and the desk the answer is written at */
+.postbox { margin-top: clamp(3.5rem, 8vw, 6rem); scroll-margin-top: 1rem; }
+.out { display: grid; grid-template-columns: minmax(0, 1fr) 10rem; gap: 2rem clamp(2rem, 6vw, 5rem); align-items: end; margin-top: 2rem; }
+.card { position: relative; z-index: 1; display: grid; grid-template-columns: 1.35fr 1fr; background: var(--sheet); box-shadow: var(--lie); rotate: -.5deg; }
+.said { display: grid; gap: .25rem; padding: clamp(1.1rem, 3vw, 2rem); border-right: 2px solid #c8d3ea; }
+.card label { font-size: .9375rem; color: var(--faint); }
+.card textarea, .card input { width: 100%; font: inherit; font-size: 1.125rem; line-height: 2rem; color: var(--ink); border: 0; border-radius: 0; padding: 0 .2rem;
+  background: repeating-linear-gradient(transparent 0 calc(2rem - 1px), #c8d3ea calc(2rem - 1px) 2rem) local; resize: none; }
+.card ::placeholder { color: var(--faint); opacity: 1; }
+.card input { height: 2rem; }
+.card input:focus-visible, .card textarea:focus-visible { outline-offset: 0; }
+.to { display: flex; flex-direction: column; justify-content: flex-end; padding: clamp(1.1rem, 3vw, 2rem); }
+.to p { font-size: 1.125rem; line-height: 2rem; border-bottom: 1px solid #c8d3ea; }
+.place { position: absolute; top: clamp(1.1rem, 3vw, 2rem); right: clamp(1.1rem, 3vw, 2rem); width: 84px; height: 98px; outline: 1.5px dashed #9fb0d6; }
+.place .stamp { width: 84px; height: 98px; padding: 9px; }
+.place .stamp::before { content: ""; display: block; height: 100%; background: var(--lining) url(/roofs.svg) center / 78px 70px; }
+.place .lick { visibility: hidden; }
+.stamped .place .lick { visibility: visible; }
+@media (prefers-reduced-motion: no-preference) { .stamped .place .lick { animation: lick .5s cubic-bezier(.3, 0, .6, 1); } }
+@keyframes lick { from { opacity: 0; translate: 3rem -4rem; rotate: 22deg; scale: 1.7; } 70% { opacity: 1; translate: 0; scale: .96; } }
+.box { width: 10rem; filter: drop-shadow(0 12px 14px rgb(24 34 92 / .3)); }
+.told { margin: 1.5rem 0 1rem; color: var(--faint); }
+form button { padding: .8rem 1.4rem .9rem; border: 0; background: var(--lining); color: #fff; font-size: 1.0625rem; line-height: 1.3; }
+form button:hover { background: var(--ink); }
+.trouble:not(:empty) { margin-top: 1rem; padding: .7rem 1rem; border-left: 5px solid var(--red); background: var(--sheet); font-weight: 560; }
+.desk { margin: 2rem calc(50% - 50vw) 0; padding: clamp(1.75rem, 4vw, 3rem) var(--edge) clamp(2.5rem, 5vw, 4rem); color: #fff; scroll-margin-top: 0;
+  background: #6d452c url(/wood.svg) center top / 900px 600px; box-shadow: inset 0 14px 30px -14px rgb(40 20 8 / .6); }
+.doing { font-size: clamp(1.5rem, 3vw, 2.1rem); font-weight: 560; line-height: 1.2; text-align: center; text-wrap: balance; text-shadow: 0 1px 2px #3a200f; }
+.blotter { position: relative; width: min(40rem, 100%, max(18rem, (100vh - 13rem) * .707)); margin: 1.75rem auto 0; }
+.blotter .sheet { width: 100%; aspect-ratio: 210 / 297; background: white url(/paper.png) 0 0 / 20.65%; box-shadow: 0 2px 3px rgb(40 20 8 / .5), 0 22px 40px -12px rgb(40 20 8 / .75); rotate: -.4deg; }
+.blotter .lick { position: absolute; right: clamp(-5rem, calc((40rem - 92vw) / 2), .75rem); bottom: -1.75rem; rotate: 5deg; }
+.blotter .stamp { width: 140px; height: 182px; }
+.after { display: flex; flex-wrap: wrap; justify-content: center; gap: 1rem; margin-top: 3.5rem; }
+.after button, .save { padding: .6rem 1.2rem .7rem; border: 2px solid #fff; background: none; color: #fff; font-weight: 600; line-height: 1.2; text-decoration: none; }
+.after button:hover, .save:hover { background: #fff; color: var(--ink); }
+.desk details { width: min(40rem, 100%); margin: 1.5rem auto 0; }
+.desk .typed { color: var(--ink); white-space: pre-line; }
+.desk :focus-visible { outline-color: #fff; }
+@media (prefers-reduced-motion: no-preference) { .desk { animation: sit .7s ease-out; } .desk .blotter { animation: slide .9s ease-out; } }
+@keyframes sit { from { opacity: 0; } }
+@keyframes slide { from { translate: 0 4rem; rotate: 3deg; } }
+
 .journal { display: grid; grid-template-columns: minmax(0, 1fr) 18rem; gap: 2rem 4rem; align-items: start; margin-top: clamp(3.5rem, 8vw, 6rem); }
 .journal.alone { grid-template-columns: minmax(0, 46rem); justify-content: center; }
 .diary { display: grid; gap: 2rem; }
@@ -141,6 +184,12 @@ footer :focus-visible { outline-color: #fff; }
   .sheets, .journal { grid-template-columns: minmax(0, 1fr); }
   .sheets a:nth-child(even) { margin-top: 0; }
   aside { position: static; max-height: none; overflow: visible; }
+  .out { grid-template-columns: minmax(0, 1fr); }
+  .card { grid-template-columns: minmax(0, 1fr); }
+  .said { border-right: 0; padding-right: calc(84px + 2.5rem); }
+  .to { padding-top: 0; }
+  .box { width: 7rem; justify-self: center; }
+  .blotter .stamp { width: 98px; height: 126px; padding: 9px; }
   .pals .envelope { flex-direction: row; align-items: center; padding: 1rem 1.1rem; gap: 1rem; }
   .pals .stamp { width: 84px; height: 112px; padding: 9px; }
 }
