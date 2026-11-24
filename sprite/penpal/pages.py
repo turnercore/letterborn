@@ -179,19 +179,21 @@ for (const t of document.querySelectorAll("time[data-zone]"))
 # The drawing is as letterborn.elephanthand.com does it (public/site.js in letterborn-site).
 WRITING = """<script>
 const still = matchMedia("(prefers-reduced-motion: reduce)");
+let asked, written;  // one hand writes: each waits for the one before, in the order of the page
 for (const img of document.querySelectorAll("img[data-strokes]")) still.matches ? show(img) : wait(img);
 
 function show(img) { img.removeAttribute("data-strokes"); }  // the style sheet hides it while it has this
 
 function wait(img) {
-  const asked = fetch(img.dataset.strokes).then((answer) => answer.json());
-  asked.catch(() => show(img));
+  const strokes = fetch(img.dataset.strokes).then((answer) => answer.json());
+  const here = asked = Promise.allSettled([asked]).then(() => strokes);
+  here.catch(() => show(img));
   const seen = new IntersectionObserver(async (changes) => {
     if (!changes[changes.length - 1].isIntersecting) return;
     seen.disconnect();
     const begun = performance.now();
     try {
-      const page = await asked;
+      const page = await here;
       if (!still.matches && performance.now() - begun < 3000) write(img, page);
     } catch {}
     show(img);
@@ -211,10 +213,14 @@ function write(img, {size, pen_width, ink: colour, strokes}) {
   const ink = canvas.getContext("2d");
   ink.scale(scale, scale);
   Object.assign(ink, {strokeStyle: `rgb(${colour})`, lineWidth: pen_width, lineCap: "round"});
+  const turn = written;
+  let finish;
+  written = new Promise((resolve) => finish = resolve);
   const button = Object.assign(document.createElement("button"), {type: "button", textContent: "Show it all"});
   let done = false, stroke = 0, point = 0, budget = 0, time = 0, before;
   const stop = () => {
     done = true;
+    finish();
     button.remove();
     canvas.replaceWith(img);
   };
@@ -242,7 +248,9 @@ function write(img, {size, pen_width, ink: colour, strokes}) {
     } catch {
       return stop();
     }
-    stroke < strokes.length ? requestAnimationFrame(tick) : button.remove();  // the drawing stays: it is sharper than the picture
+    if (stroke < strokes.length) return requestAnimationFrame(tick);
+    finish();
+    button.remove();  // the drawing stays: it is sharper than the picture
   };
   img.replaceWith(canvas);
   canvas.closest("a")?.after(button);
@@ -250,7 +258,7 @@ function write(img, {size, pen_width, ink: colour, strokes}) {
   still.addEventListener("change", stop, {once: true});
   addEventListener("resize", () => canvas.clientWidth === width || stop());  // the drawing has one size
   for (const event of ["beforeprint", "pagehide"]) addEventListener(event, stop, {once: true});
-  requestAnimationFrame(tick);
+  Promise.resolve(turn).then(() => requestAnimationFrame(tick));
 }
 </script>"""
 
