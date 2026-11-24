@@ -39,6 +39,16 @@ export type Activity = {
   channel: string | null
   date?: string
 }
+export type Birth = {
+  birth: string
+  started: string
+  finished: string | null
+  step?: string | null
+  name?: string | null
+  place?: string | null
+  pal?: string | null
+  error?: string | null
+}
 export type Status = {
   pals: Pal[]
   running: boolean
@@ -48,23 +58,43 @@ export type Status = {
     errors: number
     lines?: { pal: string | null; text: string; error: string | null }[]
   } | null
-  births: { started: string; finished: string | null; step?: string | null; name?: string | null; place?: string | null; error?: string | null }[]
+  births: Birth[]
   held_paper: Unsent[]
   unsent_email: Unsent[]
   unsorted: unknown[]
   paper?: { enabled: boolean; sent_this_month: number | null; cap: number }
+  owner?: { email_confirmed: boolean }
   last_ping?: string | null
   activity?: Activity[]
 }
 export type Overview = HomeReply & { status: Status | null; problem: string | null }
 
 export type Settings = {
-  owner?: { postal_address?: string[] }
-  provider: { name: string; model?: string; image_model?: string }
+  owner?: { name?: string; email?: string; postal_address?: string[] }
+  agentmail?: { connector?: string; inbox?: string }
+  exa?: { connector?: string }
+  typesafe?: { connector?: string }
+  pinecone?: { connector?: string }
+  dropscan?: { connector?: string; scanbox?: string }
+  provider: { name: string; model?: string; base_url?: string; image_model?: string }
   letters: { max_pages: number }
   paper: { enabled: boolean; monthly_cap: number; colour?: boolean }
   pingen?: { client_id?: string }
 }
+
+export type Setup = { settings: Settings; status: Status; sprite: string }
+
+export type Place = { id: number; name: string; country: string; lat: number; lon: number; population: number; local_time?: string; weather?: string | null }
+export type Candidate = {
+  candidate: string
+  state: "working" | "ready" | "failed"
+  place: Place
+  person: { name: string; age: number; work: string; line: string; signature: string } | null
+  lines: string[]
+  portrait: string | null
+  error: string | null
+}
+export type Codex = { signed_in: boolean; waiting: boolean; link: string | null; code: string | null; problem: string }
 
 export class ApiError extends Error {
   status: number

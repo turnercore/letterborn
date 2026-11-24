@@ -72,7 +72,13 @@ export function OverviewPage() {
                   <EmptyTitle>The house is ready and empty</EmptyTitle>
                   <EmptyDescription>Once a pen pal is born, their letters and days show up here.</EmptyDescription>
                 </EmptyHeader>
+                <Button onClick={() => go("/mind")}>Carry on with the setup</Button>
               </Empty>
+            )}
+            {status.pals.length > 0 && status.pals.length < 3 && (
+              <Button variant="outline" className="self-start" onClick={() => go("/birth")}>
+                Get another pen pal
+              </Button>
             )}
           </section>
           <div className="grid items-start gap-x-14 gap-y-10 md:grid-cols-2">
@@ -168,7 +174,7 @@ function Envelope({ pal, url }: { pal: Pal; url: string }) {
           </p>
         )}
       </div>
-      {pal.place && <Stamp picture={pal.avatar ? new URL(pal.avatar, url).href : null} name={pal.name} place={pal.place.name} days={pal.days_lived ?? 0} />}
+      {pal.place && <Stamp picture={pal.avatar ? new URL(pal.avatar, url).href : null} name={pal.name} place={pal.place.name} mark={[pal.days_lived ?? 0, pal.days_lived === 1 ? "day" : "days"]} />}
     </article>
   )
 }

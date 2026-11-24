@@ -18,6 +18,12 @@ export function day(at: string | number, now = Date.now()) {
 }
 
 export const when = (at: string) => `${day(at).replace("Today", "today").replace("Yesterday", "yesterday")} at ${time(at)}`
+export const PROVIDERS = [
+  ["claude", "Claude", "Your Claude subscription"],
+  ["codex", "ChatGPT", "Your ChatGPT subscription, through Codex"],
+  ["openrouter", "OpenRouter", "An OpenRouter key; you pay for what they think and write"],
+]
+
 export const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 /** "letter 3"; number 0000 is the pen pal's own first letter. */
 export const letter = (number: string) => (Number(number) ? `letter ${Number(number)}` : "the first letter")
@@ -65,6 +71,8 @@ export function needs({ home, version, status, problem }: Overview, now = Date.n
   else if (home && !home.installing && home.version !== version)
     found.push({ text: "Their home is on an older version", link: ["/home", "Update it"] })
   if (home && !home.public) found.push({ text: "The diary cannot be seen by anybody else", link: ["/home", "Repair it"] })
+  if (status?.pals.length && status.owner && !status.owner.email_confirmed)
+    found.push({ text: "Your email address is not confirmed", detail: "Nobody here answers you until it is.", link: ["/letter", "Enter the code"] })
   if (problem) found.push({ text: "The status could not be read", detail: problem })
   if (!status) return found
   for (const pal of status.pals) {

@@ -52,7 +52,7 @@ export function HomePage() {
               {home?.log && (installing || home.failed) && (
                 <pre className="w-full overflow-x-auto bg-card p-4 text-sm whitespace-pre-wrap">{home.log}</pre>
               )}
-              {home?.version && !installing && !home.failed && <Button onClick={() => go("/")}>Continue</Button>}
+              {home?.version && !installing && !home.failed && <Button onClick={() => go("/mind")}>Continue</Button>}
               {!installing && (
                 <>
                   {home?.version && <p>If something seems broken, you can make their home again. Nothing they have written is touched.</p>}

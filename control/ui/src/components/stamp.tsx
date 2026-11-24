@@ -1,15 +1,18 @@
 import { cn } from "cn"
 import { useId } from "react"
 
-/** A postage stamp with their portrait or signature on it, cancelled with the place and the days they have lived. */
-export function Stamp({ picture, name, place, days }: { picture: string | null; name: string; place: string; days: number }) {
+type Props = { picture: string | null; signed?: string; plain?: boolean; name: string; place: string; mark: [number, string]; large?: boolean }
+
+/** A postage stamp with their portrait or signature on it, cancelled with the place and a number. */
+export function Stamp({ picture, signed, plain, name, place, mark, large }: Props) {
   const ring = useId()
   return (
     <div className="relative shrink-0 self-end sm:self-start select-none" aria-hidden="true">
       <div className="rotate-[1.5deg] drop-shadow-[0_1px_2px_rgb(24_34_92/0.35)]">
-        <div className="stamp h-[196px] w-[154px] max-sm:h-[154px] max-sm:w-[126px]">
+        <div className={cn("stamp relative", large ? "h-[308px] w-[280px] max-sm:h-[266px] max-sm:w-[238px]" : "h-[196px] w-[154px] max-sm:h-[154px] max-sm:w-[126px]")}>
+          {picture && signed && <img src={signed} alt="" className="absolute right-5 bottom-5 max-h-1/4 max-w-1/2 drop-shadow-[0_1px_2px_rgb(0_0_0/0.6)] brightness-0 invert" />}
           {picture ? (
-            <img src={picture} alt="" className={cn("size-full bg-secondary", picture.includes("signature") ? "object-contain p-2" : "object-cover object-top")} />
+            <img src={picture} alt="" className={cn("size-full bg-secondary", plain || picture.includes("signature") ? "object-contain p-2" : "object-cover object-top")} />
           ) : (
             <div className="flex size-full items-center justify-center bg-secondary font-heading text-6xl font-semibold">{name[0]}</div>
           )}
@@ -30,8 +33,8 @@ export function Stamp({ picture, name, place, days }: { picture: string | null; 
               {place}
             </textPath>
           </text>
-          <text x="50" y="50" textAnchor="middle" fontSize="22">{days}</text>
-          <text x="50" y="63" textAnchor="middle" fontSize="10">{days === 1 ? "day" : "days"}</text>
+          <text x="50" y="50" textAnchor="middle" fontSize="22">{mark[0]}</text>
+          <text x="50" y="63" textAnchor="middle" fontSize="10">{mark[1]}</text>
         </g>
       </svg>
     </div>

@@ -1,5 +1,6 @@
 """The pen pals' home: one Sprite with the sprite/ code on it."""
 
+import base64
 import io
 import json
 import os
@@ -31,6 +32,13 @@ exec 9>>{BASE}/lock
 if flock -n 9; then echo idle; else echo installing; fi
 cat {BASE}/result 2>/dev/null || echo
 tail -n 15 {BASE}/install.log 2>/dev/null
+"""
+
+
+PAGES = f"""{OURS}cd "/data/penpals/$1/letters/$2-out" && ls page-*
+"""
+# Text, because exec marks the streams in its reply with control bytes.
+FILE = f"""{OURS}base64 -w0 -- "$1"
 """
 
 
@@ -90,9 +98,9 @@ class Home:
         )
         run.make_public(self.name)
 
-    def exec(self, script, *args, stdin=b""):
+    def exec(self, script, *args, stdin=b"", timeout=60):
         """Run a script on the Sprite, if this app made it. Another must not be read, changed or made public."""
-        result = self.sprites.exec(self.name, "bash", "-c", script, self.app, *args, stdin=stdin)
+        result = self.sprites.exec(self.name, "bash", "-c", script, self.app, *args, stdin=stdin, timeout=timeout)
         if result.code == NOT_OURS:
             whose = (
                 f"It is the home of another Letterborn app, {result.stdout}."
@@ -106,14 +114,14 @@ class Home:
             )
         return result
 
-    def penpal(self, *args, stdin=b"", scheduled=False):
+    def penpal(self, *args, stdin=b"", scheduled=False, timeout=60):
         """Run `python -m penpal <args>` on the Sprite and return the JSON it prints.
 
         `scheduled` marks the daily ping, as against the owner's "run now".
         """
         ping = "export PENPAL_PING=1\n" if scheduled else ""
         try:
-            output = self.check(ping + PENPAL, *args, stdin=stdin)
+            output = self.check(ping + PENPAL, *args, stdin=stdin, timeout=timeout)
         except SpritesError as error:
             if error.status == 404:
                 raise NotInstalled from None
@@ -123,8 +131,17 @@ class Home:
         except ValueError:
             raise CommandFailed(f"penpal {args[0]} did not print JSON: {output[-500:]}") from None
 
-    def check(self, script, *args, stdin=b""):
-        result = self.exec(script, *args, stdin=stdin)
+    def pages(self, pal, letter):
+        """The page images of a letter a pen pal wrote: names, in order."""
+        names = self.check(PAGES, pal, letter).split()
+        return sorted(names, key=lambda name: int("0" + "".join(filter(str.isdigit, name))))
+
+    def page(self, pal, letter, name):
+        path = f"/data/penpals/{pal}/letters/{letter}-out/{name}"
+        return base64.b64decode(self.check(FILE, path))
+
+    def check(self, script, *args, stdin=b"", timeout=60):
+        result = self.exec(script, *args, stdin=stdin, timeout=timeout)
         if result.code == NOT_INSTALLED:
             raise NotInstalled
         if result.code:

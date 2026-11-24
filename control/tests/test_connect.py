@@ -1,0 +1,149 @@
+import io
+import json
+import urllib.error
+
+import pytest
+
+from control import connect as module
+from control.codex import state
+from control.connect import GATEWAY, Refused, connect
+from control.sprites import SpritesError
+
+
+class FakeOrganisation:
+    """The connections of a Fly organisation. The same key always gives the same one."""
+
+    def __init__(self):
+        self.known = {}
+        self.error = None
+
+    def connections(self):
+        return [{"id": one, **kept} for one, kept in self.known.items()]
+
+    def connect_key(self, body):
+        if self.error:
+            raise SpritesError(self.error, "no")
+        found = [one for one, kept in self.known.items() if kept["key"] == body["api_key"]]
+        one = found[0] if found else f"id{len(self.known)}"
+        self.known.setdefault(one, {"key": body["api_key"], "provider": body["provider"], "access_policy": body["access_policy"]})
+        return {"id": one, **self.known[one]}
+
+    def connect_custom(self, body):
+        self.custom = body
+        return self.connect_key({"provider": "custom_api", "api_key": body["access_token"], "access_policy": body["access_policy"]})
+
+    def set_policy(self, connection, policy):
+        self.known[connection]["access_policy"] = policy
+
+    def disconnect(self, connection):
+        del self.known[connection]
+
+
+class FakeHome:
+    name = "letterborn"
+
+    def __init__(self):
+        self.sprites = FakeOrganisation()
+        self.settings = {}
+        self.answer = "{}\n200"
+        self.tried = []
+
+    def penpal(self, *args, stdin=b""):
+        if args == ("settings", "set"):
+            for section, part in json.loads(stdin).items():
+                self.settings.setdefault(section, {}).update(part)
+        return json.loads(json.dumps(self.settings))
+
+    def check(self, script, *args, stdin=b""):
+        self.tried.append(args)
+        return self.answer
+
+
+@pytest.fixture
+def home():
+    return FakeHome()
+
+
+def test_a_key_becomes_a_connector_for_this_home_only(home):
+    connect(home, "exa", "k")
+    [kept] = home.sprites.known.values()
+    assert kept["access_policy"] == {"name_prefix": "letterborn", "allowed_endpoints": ["/search", "/contents"]}
+    assert home.settings["exa"]["connector"] == f"{GATEWAY}/exa/id0"
+    assert home.tried == [("POST", f"{GATEWAY}/exa/id0/search")]
+
+
+def test_a_key_that_does_not_work_leaves_nothing_behind(home):
+    home.answer = '{"error":"no"}\n403'
+    with pytest.raises(Refused, match="Exa answered 403"):
+        connect(home, "exa", "k")
+    assert not home.sprites.known and not home.settings
+    home.sprites.error = 400
+    with pytest.raises(Refused, match="did not accept"):
+        connect(home, "exa", "k")
+
+
+def test_a_new_key_takes_the_place_of_the_old_one(home):
+    home.sprites.known["theirs"] = {"key": "z", "provider": "exa", "access_policy": {"name_prefix": "other"}}
+    connect(home, "exa", "old")
+    connect(home, "exa", "new")
+    assert [kept["key"] for kept in home.sprites.known.values()] == ["z", "new"]
+    connect(home, "exa", "new")  # the same again
+    assert [kept["key"] for kept in home.sprites.known.values()] == ["z", "new"]
+
+
+@pytest.mark.parametrize("prefix", ["other", "letterborn-2", "", None])
+def test_a_connector_of_another_app_is_left_alone(home, prefix):
+    home.sprites.known["theirs"] = {"key": "k", "provider": "exa", "access_policy": {"name_prefix": prefix}}
+    with pytest.raises(Refused, match="Make a new key"):
+        connect(home, "exa", "k")
+    assert home.sprites.known["theirs"]["access_policy"] == {"name_prefix": prefix} and not home.settings
+
+
+def test_agentmail_is_limited_to_the_inbox_of_its_key(home):
+    home.answer = '{"inbox_id": "a@agentmail.to"}\n200'
+    connect(home, "agentmail", "k")
+    [kept] = home.sprites.known.values()
+    assert kept["access_policy"]["allowed_endpoints"] == ["/v0/auth/me", "/v0/inboxes/a@agentmail.to/*"]
+    assert home.settings["agentmail"]["inbox"] == "a@agentmail.to"
+
+
+@pytest.mark.parametrize("inbox", ['{"inbox_id": null}', '{"inbox_id": "a*"}', '{"inbox_id": "a/b@c.to"}'])
+def test_a_key_to_more_than_an_inbox_is_refused(home, inbox):
+    home.answer = inbox + "\n200"
+    with pytest.raises(Refused, match="Open the inbox there"):
+        connect(home, "agentmail", "k")
+    assert not home.sprites.known
+
+
+def test_dropscan_and_openrouter(home):
+    connect(home, "dropscan", "token", "12345")
+    assert home.sprites.custom["base_api_url"] == module.DROPSCAN and home.tried[0][0].endswith("/mailings?scanbox_id=12345")
+    assert home.settings["dropscan"] == {"connector": f"{GATEWAY}/custom_api/id0", "scanbox": "12345"}
+    connect(home, "openrouter", "key")
+    assert home.settings["provider"]["base_url"] == f"{GATEWAY}/openrouter/id1/v1"
+
+
+@pytest.mark.parametrize("code, refused", [(401, "did not accept"), (409, None), (500, "error 500")])
+def test_pinecone_gets_its_index(home, monkeypatch, code, refused):
+    def answer(request, *args, **kwargs):
+        assert request.get_header("Api-key") == "k"
+        raise urllib.error.HTTPError(request.full_url, code, "", {}, io.BytesIO())
+
+    monkeypatch.setattr(module.urllib.request, "urlopen", answer)
+    if refused:
+        with pytest.raises(Refused, match=refused):
+            connect(home, "pinecone", "k")
+    else:  # it is there already
+        connect(home, "pinecone", "k")
+    assert bool(home.sprites.known) == (not refused)
+
+
+def test_codex_sign_in_is_read_from_its_own_words(home):
+    home.answer = "no\nwaiting\nOpen \x1b[94mhttps://auth.openai.com/codex/device\x1b[0m\nand enter \x1b[94mAB12-CD34E\x1b[0m\n"
+    assert state(home) == {
+        "signed_in": False, "waiting": True, "link": "https://auth.openai.com/codex/device", "code": "AB12-CD34E", "problem": "",
+    }
+    home.answer = "no\nover\nError: the code has expired\n"
+    assert state(home)["problem"] == "Error: the code has expired" and not state(home)["link"]
+    home.answer = "yes\nover\n"
+    assert state(home) == {"signed_in": True, "waiting": False, "link": None, "code": None, "problem": ""}

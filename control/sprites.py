@@ -47,8 +47,8 @@ class Sprites:
     def request(self, method, path, query=(), body=None, timeout=60):
         """Send bytes as they are and anything else as JSON. Returns the raw reply."""
         raw = isinstance(body, bytes)
-        _, _, _, *parts = path.split("/")
-        inside = parts[0] if len(parts) > 1 else None  # /v1/sprites/NAME/... has to wake the Sprite
+        _, _, kind, *parts = path.split("/")
+        inside = parts[0] if kind == "sprites" and len(parts) > 1 else None  # /v1/sprites/NAME/... has to wake the Sprite
         request = urllib.request.Request(
             f"{self.api}{path}?{urllib.parse.urlencode(query)}",
             method=method,
@@ -96,6 +96,21 @@ class Sprites:
     def write(self, name, path, data):
         query = {"path": path, "workingDir": "/", "mkdir": "true"}
         self.request("PUT", f"/v1/sprites/{name}/fs/write", query, data)
+
+    def connections(self):
+        return json.loads(self.request("GET", "/v1/oauth/connections"))["connections"]
+
+    def connect_key(self, body):
+        return json.loads(self.request("POST", "/v1/oauth/connections/api_key", body=body))["connection"]
+
+    def connect_custom(self, body):
+        return json.loads(self.request("POST", "/v1/oauth/connections/custom_api", body=body))["connection"]
+
+    def set_policy(self, connection, policy):
+        self.request("PUT", f"/v1/oauth/connections/{connection}", body={"access_policy": policy})
+
+    def disconnect(self, connection):
+        self.request("DELETE", f"/v1/oauth/connections/{connection}")
 
     def service(self, name, service, cmd, *args, http_port):
         """Define a service and make sure it is running. Safe to repeat."""
