@@ -85,6 +85,8 @@ def test_no_post_is_still_a_day_and_a_second_run_adds_to_it(data, margriet, answ
 def test_half_a_run(data, margriet, answers):
     asked = []
     answers["diary"] = lambda prompt: asked.append(prompt)
+    answers_day = []
+    answers["day"] = lambda prompt: answers_day.append("day")
     drop(data, "margriet/hello.txt")
     before = len(margriet.diary(margriet.today()))
     record = run.run(store.new_id(), "diary", force=True)
@@ -101,8 +103,13 @@ def test_half_a_run(data, margriet, answers):
     log = store.read_json(max((margriet.dir / "log").glob("*.json")))
     assert {step["step"] for step in log["steps"]} == {"shoebox", "deliveries"}, "nothing to answer costs nothing"
 
+    assert margriet.read("day.md").startswith(margriet.today())
     run.guard(force=False).close()  # neither counts as the day's run
+    for half in ("post", "diary"):
+        with pytest.raises(run.Skip):
+            run.guard(False, half)
     run.run(store.new_id(), "diary")
+    assert answers_day == ["day"] * 2 and not margriet.read("day.md"), "the day in the letters is the day in the diary"
     assert "Pickle" in asked[1].split("Letters you read and wrote today:")[1] and letter(margriet)["noted"]
     live()
     with pytest.raises(run.Skip):
