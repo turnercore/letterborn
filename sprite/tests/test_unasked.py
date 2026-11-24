@@ -76,7 +76,7 @@ def test_a_day_that_calls_for_it_makes_them_write(moved, margriet, answers, data
 
 def test_no_answer_makes_no_letter(moved, margriet, answers):
     answers["judge"] = lambda prompt: "??" if "an ordinary day?" in prompt else None
-    live()
+    assert run.run(store.new_id())["pals"] == {"margriet": "1 errors"}
     assert written(margriet) == []
 
 
