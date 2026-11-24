@@ -13,6 +13,7 @@ from .sprites import SpritesError
 
 FROM, TEXT = 40, 500
 AN_HOUR = 5  # postcards from one address
+RETRY = 60  # a call that hangs ends by then
 WAIT = 55  # Fly's proxy waits 60 seconds
 
 BUSY = "Someone else is at the postbox. Try again in a minute."
@@ -26,10 +27,13 @@ class Postbox:
         self.one = threading.Lock()  # at a time, whoever they are from, so that a burst cannot overload the Sprite
         self.lately = {}  # sender: when they last wrote
         self.diary = None
+        self.asked = float("-inf")
 
     def origin(self):
         """Where the public diaries are, the one place postcards may come from."""
-        if self.diary is None:
+        # Anybody can make us ask, so one at a time and not again at once.
+        if self.diary is None and time.monotonic() - self.asked >= RETRY:
+            self.asked = time.monotonic()
             found = urlsplit(self.home.url() or "")
             self.diary = f"{found.scheme}://{found.netloc}" if found.netloc else None
         return self.diary

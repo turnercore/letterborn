@@ -123,3 +123,14 @@ def test_one_at_a_time(home):
 def test_who_it_is_from():
     assert sender("2a01:4f8:1:2::1") == sender("2a01:4f8:1:2:ffff::9") != sender("2a01:4f8:1:3::1")
     assert sender("1.2.3.4") == "1.2.3.4" and sender("") == ""
+
+
+def test_strangers_cannot_make_us_ask_for_our_address_again_and_again(client, home, monkeypatch):
+    asked = []
+
+    def down():
+        asked.append(1)
+        raise SpritesError(0, "secret")
+
+    monkeypatch.setattr(home, "url", down)
+    assert [post(client).status_code for _ in range(3)] == [503, 403, 403] and len(asked) == 1

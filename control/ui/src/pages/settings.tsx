@@ -90,7 +90,7 @@ function Form({ settings, saved }: { settings: Settings; saved: (now: Settings) 
           house: {
             penpals_write_each_other: each,
             // The public pages send the postcards here.
-            ...(postbox && { open_letters: open, open_letters_daily_cap: Number(daily), ...(open && { open_letters_url: location.origin }) }),
+            ...(postbox && { open_letters: open, ...(open && { open_letters_daily_cap: Number(daily), open_letters_url: location.origin }) }),
           },
         }),
       }))
