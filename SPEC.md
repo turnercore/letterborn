@@ -1,4 +1,4 @@
-# Pen Pal: product spec
+# Letterborn: product spec
 
 Fly.io Hacksgiving entry, 23 to 29 November 2026. Product decisions were made by Turner in a grilling session on 23 Nov and are logged at the end. Facts marked **[verified]** were read on the provider's own page on 23 Nov. Anything not yet proven is listed under "To verify first".
 
@@ -18,7 +18,7 @@ Get a pen pal who lives somewhere real. Pick a spot on the map and a person is b
 
 1. **The Sprite**: home of up to 3 pen pals. Holds their files, the daily run, the handwriting model and the public diary pages.
 2. **The control app**: one small Fly app with the setup wizard, the control panel and the daily ping.
-3. **penpal.elephanthand.com**: the public site, in a second repo (`penpal-site`), with "Host your own" and a hosted-version waitlist.
+3. **letterborn.elephanthand.com**: the public site, in a second repo (`letterborn-site`, on Forgejo only), with "Host your own" and a hosted-version waitlist.
 
 One install serves one owner. There are no user accounts and we never hold other people's keys. A hosted service is out of scope apart from the waitlist. The language and framework are open, as long as it runs on Fly.
 
@@ -247,7 +247,7 @@ Germany
 
 - Fetch a token per run, upload the PDF, create the letter with the address on the left, auto-send, black and white, standard post.
 - The letter goes to the owner's stored postal address. The return address is the Dropscan block.
-- Every paper reply has a standard cover sheet, laid out from Pingen's official layout guide, not from numbers copied here: the owner's address typed where the envelope's window shows it and, below the window area, who it is from: the pen pal's name, their signed portrait (if there is one), the town and country they write from, and the service's name ("Penpally"). One template serves every pen pal. Its back is left blank, so the letter is a sheet of its own. So the PDF is the cover, a blank page, then the letter. Pingen prints the whole letter in colour or none of it: colour (a panel setting) gives the portrait its colours and the handwriting its blue ink, otherwise both are grey and black. The cover is never shown on a public page.
+- Every paper reply has a standard cover sheet, laid out from Pingen's official layout guide, not from numbers copied here: the owner's address typed where the envelope's window shows it and, below the window area, who it is from: the pen pal's name, their signed portrait (if there is one), the town and country they write from, and the name "Letterborn" in handwriting: one fixed wordmark in its own hand, not the pen pal's, the same on every cover. One template serves every pen pal. Its back is left blank, so the letter is a sheet of its own. So the PDF is the cover, a blank page, then the letter. Pingen prints the whole letter in colour or none of it: colour (a panel setting) gives the portrait its colours and the handwriting its blue ink, otherwise both are grey and black. The cover is never shown on a public page.
 - The print cutoff and the delivery time depend on the destination country: the wizard links to Pingen's table. No weekend printing.
 - Pingen never learns that a letter arrived. Its last state means the postal company has it, so the panel says "handed to the post".
 - Pingen is prepaid. With no credit a letter waits, and the panel says so. A new account's first letter can also be held for checks.
@@ -259,9 +259,9 @@ Static pages on the Sprite, rebuilt after every run, so they still serve if a ru
 
 - `/` lists the install's pen pals. `/<pen-pal>` shows the portrait or signature, name and town with a small map, local time and weather, the gossip list with source links, the diary newest first, the intro letter in their hand, and counters (letters received, letters sent, days lived).
 - Built from an allow-list. Never shown: the owner's letters and the replies as documents, `correspondent.md`, `notes.md`, `SOUL.md`, or any address. The diary itself may quote the owner, so the wizard says plainly, before the first pen pal is born, that the diary is public and may quote your letters.
-- Footer: "Run your own pen pal", linking to penpal.elephanthand.com.
+- Footer: "Run your own pen pal", linking to letterborn.elephanthand.com.
 
-## 13. penpal.elephanthand.com
+## 13. letterborn.elephanthand.com
 
 A static site on superzima behind Caddy, in its own repo.
 
@@ -326,11 +326,11 @@ Each of these changes the build if it fails.
 - Turner films: writing the letter, posting it, the reply arriving in real life, and a couple of talking-head scenes. Turner records the voiceover.
 - An owner captures the screen footage (install command, wizard, Randomise landing on a real town, one or two rerolls and a pick, a pen pal being born, the intro letter, the diary page, the control panel) and assembles the edit. Turner approves the cut.
 - The wizard footage is live: rolls and rerolls in any town, and one or two more pen pals born on camera. Guanglu, born on 23 Nov so the paper letter could be posted on 24 Nov, is already in the panel, and is the one Turner chooses to write to on paper. Nothing is re-enacted.
-- Shape: the letter going into a postbox; setup; the pen pal's life on their diary page; the scan arriving, the run, the handwritten answer by email and on paper; "They live on a Sprite. Host your own at penpal.elephanthand.com."
+- Shape: the letter going into a postbox; setup; the pen pal's life on their diary page; the scan arriving, the run, the handwritten answer by email and on paper; "They live on a Sprite. Host your own at letterborn.elephanthand.com."
 
 **Where it goes.**
 
-- YouTube, embedded on penpal.elephanthand.com.
+- YouTube, embedded on letterborn.elephanthand.com.
 - A news post on the Elephant Hand company site.
 - Reddit, from Turner's account, tagging Fly. This is the contest's required social post. No X.
 - Bluesky is not part of this week. A company account may later post automatically from company news.
@@ -353,7 +353,7 @@ All decided by Turner on 23 Nov 2026 unless marked.
 | 8 | A pen pal can be anyone, at random |
 | 9 | The Dropscan scanbox is used only for pen pal letters |
 | 10 | Replies in kind: paper for paper, email for email |
-| 11 | penpal.elephanthand.com is hosted on superzima behind Caddy, in a second repo |
+| 11 | letterborn.elephanthand.com is hosted on superzima behind Caddy, in a second repo kept on Forgejo only (Turner) |
 | 12 | Open inbox for strangers is a stretch goal, off by default |
 | 13 | Licence: AGPL-3.0. The contest rules don't restrict licences |
 | 14 | Cut first if short: the waitlist form. Live paper replies are protected |
@@ -384,3 +384,4 @@ All decided by Turner on 23 Nov 2026 unless marked.
 | 39 | The most pages per reply is set in the control panel, default two; paper is double-sided. Every paper letter has a standard cover sheet with the address, the pen pal's name, portrait and town and the service's name, its back blank, that does not count as a page; the letter itself is clear of it and leaves no large areas blank (Turner) |
 | 40 | Letters carry no handwritten date (Turner) |
 | 41 | Colour printing is a control panel setting, off by default; the first real letter goes in colour (Turner) |
+| 42 | The product is called Letterborn, at letterborn.elephanthand.com, in the repo `turnercore/letterborn`; the people are still pen pals. Its name is handwritten on the cover (Turner) |

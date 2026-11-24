@@ -1,6 +1,6 @@
 <img src="assets/icon.svg" width="64" height="64" alt="">
 
-# Pen Pal
+# Letterborn
 
 AI pen pals who live on a Fly Sprite and answer letters in their own handwriting. See [SPEC.md](SPEC.md).
 
@@ -13,7 +13,7 @@ Created in [T3 Code](https://t3.codes).
 You need a [Fly.io](https://fly.io) account with a card on it and a Sprites token from [sprites.dev/account](https://sprites.dev/account). On macOS or Linux, paste:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/turnercore/hacksgiving-penpal/main/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/turnercore/letterborn/main/install.sh | sh
 ```
 
 It installs the Fly command line tool if you don't have it, signs you in, and asks for an app name, an admin password and the Sprites token. Then it deploys the control app and prints the address where the setup wizard starts.
@@ -70,7 +70,7 @@ letter = render_letter(text, "out", style=7, bias=0.8, variant="paper", recipien
 ```
 
 - **Length.** `max_pages` is 1 to 4, 2 unless said. Longer text raises `LetterTooLong` before anything is drawn; nothing is ever cut short. Ask for at most `WORDS_PER_PAGE` words a page. Lines are spaced to fill the pages used, as far as looks natural.
-- **Paper.** The PDF is a cover sheet, its blank back, then the letter. The cover has the typed address, the portrait (`portrait=`, optional) with the letter's own signature on it and who it is from (and the service, once `layout.SERVICE` names it). `place="Jiangyou, China"` goes on the cover and at the letter's top right. `letter.pages` are the letter's own pages, without cover or address, and `max_pages` counts only those. `colour=True` is blue ink and a colour portrait; otherwise black and grey. The cover's type is Besley (OFL, in `hand/fonts`).
+- **Paper.** The PDF is a cover sheet, its blank back, then the letter. The cover has the typed address, the portrait (`portrait=`, optional) with the letter's own signature on it, who it is from and the service's wordmark (`hand/letterborn.json`, strokes in mm). `place="Jiangyou, China"` goes on the cover and at the letter's top right. `letter.pages` are the letter's own pages, without cover or address, and `max_pages` counts only those. `colour=True` is blue ink and a colour portrait; otherwise black and grey. The cover's type is Besley (OFL, in `hand/fonts`).
 - **Text.** A newline is a new line, a blank line a new paragraph. The last short line before any P.S. is the signature. The model has no accents, no capital Q, X or Z and little punctuation, so text is rewritten to fit: `Zoë paid €5` becomes `zoe paid 5 euros`, and emoji are dropped.
 - **Pages.** A4 at 300 dpi (2480 x 3508), 16-colour PNG, 65 to 240 KB each; the PDF is about 1.2 MB. Four pages and the PDF stay under AgentMail's 6 MB.
 - **Styles.** 0 to 12; style 2 is joined-up and often garbled, so choose from `RELIABLE_STYLES`. Bias runs from 0.6 (loose) to 0.95 (tidy).
