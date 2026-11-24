@@ -92,15 +92,15 @@ export function OverviewPage() {
                 {(run.busy || status.running) && <Spinner data-icon="inline-start" aria-hidden="true" />}
                 {status.running ? "Running now" : run.busy ? "Starting" : "Run the day now"}
               </Button>
-              <p className="flex flex-wrap items-center gap-x-1 text-[0.9375rem] text-muted-foreground">
-                Or only a part:
-                <Button variant="link" className="h-auto px-1 py-1 text-[0.9375rem]" disabled={run.busy || status.running} onClick={() => runNow("post")}>
+              <div className="flex flex-col items-start text-[0.9375rem] text-muted-foreground">
+                <p>Or only a part of it:</p>
+                <Button variant="link" className="h-auto px-0 py-1 text-[0.9375rem] underline" disabled={run.busy || status.running} onClick={() => runNow("post")}>
                   Check &amp; answer mail
                 </Button>
-                <Button variant="link" className="h-auto px-1 py-1 text-[0.9375rem]" disabled={run.busy || status.running} onClick={() => runNow("diary")}>
+                <Button variant="link" className="h-auto px-0 py-1 text-[0.9375rem] underline" disabled={run.busy || status.running} onClick={() => runNow("diary")}>
                   Write today’s diary
                 </Button>
-              </p>
+              </div>
             </LastRun>
             {status.paper && <Paper paper={status.paper} />}
             <Lately activity={status.activity ?? []} />
@@ -161,6 +161,7 @@ function LastRun({ status, children }: { status: Status; children: ReactNode }) 
   return (
     <Slip title="The last run" id="last-run">
       <p>
+        {last?.only && (last.only === "post" ? "Only the mail. " : "Only the diary. ")}
         {!last
           ? "The house has not had its first run yet."
           : last.finished
