@@ -289,9 +289,24 @@ def test_paper_counts_once_in_the_totals(data, margriet):
 
 
 def test_a_failed_step_is_told_without_what_the_model_said(data, margriet):
-    log = {"steps": [{"step": "mood", "error": "ModelError: my secret", "at": "x"}, {"step": "mood", "seconds": 1}]}
+    log = {"steps": [
+        {"step": "mood", "error": "ModelError: my secret", "at": "x"}, {"step": "mood", "seconds": 1},
+        {"step": "privacy check", "error": "Unsafe: my secret", "at": "x"}, {"step": "notes", "seconds": 1},
+    ]}
     store.write_json(margriet.dir / "log" / "r.json", log)
     record = {"run": "r", "steps": [{"step": "pen pal margriet", "seconds": 1}]}
     assert overview.lines(record, [margriet]) == [
         {"pal": "margriet", "text": "Settled on a mood", "error": "This did not work."},
+        {"pal": "margriet", "text": "Checked the diary for anything private", "error": "This did not work."},
+        {"pal": "margriet", "text": "Kept notes", "error": None},
     ]
+
+
+def test_the_overview_does_without_what_it_cannot_read(data, margriet):
+    run_id = store.new_id()
+    run.run(run_id)
+    for path in (data / "last_ping.json", data / "births/0.json", margriet.dir / "log" / f"{run_id}.json"):
+        path.write_text("{")
+    margriet.dir.joinpath("ledger.json").write_text("{}")
+    assert overview.last_ping() is None and overview.paper()["sent_this_month"] is None
+    assert [one["kind"] for one in overview.activity([]) + overview.lines({"run": run_id}, [margriet])] == []

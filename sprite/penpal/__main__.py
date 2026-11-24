@@ -31,7 +31,7 @@ def setup(args):
 
 
 def start_run(args):
-    if os.environ.pop("PENPAL_PING", None):  # the daily ping, and not the owner
+    if os.environ.pop("PENPAL_PING", None) == "1":  # the daily ping, and not the owner
         overview.pinged()
     try:
         lock = run.guard(args.force)

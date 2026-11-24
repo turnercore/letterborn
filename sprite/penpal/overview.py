@@ -37,13 +37,20 @@ def avatar(slug):
 def paper():
     try:
         sent = letters.paper_this_month()
-    except ValueError:  # a ledger that cannot be read
+    except Exception:  # a ledger that cannot be read
         sent = None
     return {"enabled": store.setting("paper.enabled"), "sent_this_month": sent, "cap": store.setting("paper.monthly_cap")}
 
 
+def _record(path):
+    try:
+        return store.read_json(path) or {}
+    except ValueError:  # the panel can do without it
+        return {}
+
+
 def last_ping():
-    return store.read_json(_ping_path())
+    return _record(_ping_path()) or None
 
 
 def pinged():
@@ -57,6 +64,7 @@ def _ping_path():
 def activity(living):
     """What happened, newest first. Things from before their time was kept are left out."""
     found = []
+    births = [_record(path) for path in (store.data() / "births").glob("*.json")]
     for pal in living:
         def add(at, kind, letter=None, channel=None, **more):
             if at:
@@ -64,6 +72,9 @@ def activity(living):
                     "at": at, "kind": kind, "pal": pal.slug, "name": pal.setup["name"], "letter": letter, "channel": channel,
                 } | more)
 
+        for born in births:
+            if born.get("pal") == pal.slug:
+                add(born["finished"] or born["started"], "born")
         try:
             entries = pal.ledger()["letters"]
         except ValueError:
@@ -81,17 +92,11 @@ def activity(living):
         for date in pal.diary_dates()[-RECENT:]:
             for _, run_id, _ in BLOCK.findall(pal.read(f"diary/{date}.md")):
                 add(_ended(pal, run_id), "diary", date=date)
-    slugs = {pal.slug: pal for pal in living}
-    for path in (store.data() / "births").glob("*.json"):
-        born = store.read_json(path)
-        if born.get("pal") in slugs and born["finished"] and not born["error"]:
-            pal = slugs[born["pal"]]
-            add(born["finished"], "born")
-    return sorted(found, key=lambda one: one["at"], reverse=True)[:RECENT]
+    return sorted(found, key=lambda one: one["at"])[::-1][:RECENT]  # in one second, what came last is first
 
 
 def _ended(pal, run_id):
-    record = store.read_json(pal.dir / "log" / f"{run_id}.json") or store.read_json(store.data() / "births" / f"{run_id}.json")
+    record = _record(pal.dir / "log" / f"{run_id}.json") or _record(store.data() / "births" / f"{run_id}.json")
     return record and (record["finished"] or record["started"])
 
 
@@ -105,21 +110,19 @@ def lines(record, living):
         slug = name.removeprefix("pen pal ")
         if error:
             done.append({"pal": slug, "text": STEPS["day"], "error": FAILED})
-        log = next((store.read_json(p.dir / "log" / f"{record['run']}.json") for p in living if p.slug == slug), None)
-        for name, error in _steps(log) if log else ():
+        log = next((_record(p.dir / "log" / f"{record['run']}.json") for p in living if p.slug == slug), {})
+        for name, error in _steps(log):
             done.append({"pal": slug, "text": _words(name), "error": error and FAILED})
     return done
 
 
 def _steps(record):
-    """(step, its error or None). A step that failed has its error noted before its time."""
-    wrong = {}
-    for step in record["steps"]:
-        if "error" in step:
-            wrong[step["step"]] = step["error"]
-        else:
-            yield step["step"], wrong.pop(step["step"], None)
-    yield from wrong.items()
+    """(step, its error or None). A step that failed has its error noted right before its time."""
+    failed = None
+    for step in record.get("steps", ()):
+        if step["step"] != failed or "error" in step:
+            yield step["step"], step.get("error")
+        failed = step["step"] if "error" in step else None
 
 
 def _words(step):
