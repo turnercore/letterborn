@@ -1,20 +1,19 @@
-import { CheckIcon, MailIcon, MailOpenIcon, NotebookPenIcon, PenLineIcon, PrinterIcon, SendIcon, SproutIcon, TriangleAlertIcon, TruckIcon } from "lucide-react"
+import { TriangleAlertIcon } from "lucide-react"
 import { useEffect, type ReactNode } from "react"
 
+import { Envelope } from "@/components/envelope"
+import { Happened, More } from "@/components/happened"
 import { Link } from "@/components/link"
 import { Problem } from "@/components/notice"
 import { Page } from "@/components/page"
-import { Stamp } from "@/components/stamp"
 import { Waking } from "@/components/waking"
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
-import { Progress } from "@/components/ui/progress"
 import { Spinner } from "@/components/ui/spinner"
-import { api, type Activity, type Overview, type Pal, type Status } from "@/lib/api"
+import { api, type Activity, type Overview, type Status } from "@/lib/api"
 import { go } from "@/lib/router"
 import { useAction, useLoad, useRepeat } from "@/lib/use-load"
-import { count, day, needs, nextRun, say, time, when, type Need } from "@/lib/words"
+import { count, needs, nextRun, say, when, type Need } from "@/lib/words"
 
 export function OverviewPage() {
   const { data, error, load } = useLoad<Overview>("overview")
@@ -62,7 +61,7 @@ export function OverviewPage() {
       {found.length > 0 && <Needs found={found} />}
       {status && (
         <>
-          <section aria-label="Pen pals" className="flex flex-col gap-6">
+          <section aria-label="Pen pals" className="flex flex-col gap-16">
             {status.pals.map((pal) => (
               <Envelope key={pal.pal} pal={pal} url={home!.url} />
             ))}
@@ -76,23 +75,24 @@ export function OverviewPage() {
               </Empty>
             )}
             {status.pals.length > 0 && status.pals.length < 3 && (
-              <Button variant="outline" className="self-start" onClick={() => go("/birth")}>
+              <Button variant="outline" className="-mt-8 self-start" onClick={() => go("/birth")}>
                 Get another pen pal
               </Button>
             )}
           </section>
-          <div className="grid items-start gap-x-14 gap-y-10 md:grid-cols-2">
-            <div className="flex flex-col gap-10">
-              <LastRun status={status} />
-              <House status={status} url={home!.url}>
-                {run.error && <Problem title="The day was not run">{run.error}</Problem>}
-                <Button variant="outline" className="self-start" disabled={run.busy || status.running} onClick={runNow}>
-                  {(run.busy || status.running) && <Spinner data-icon="inline-start" aria-hidden="true" />}
-                  {status.running ? "Running now" : run.busy ? "Starting" : "Run the day now"}
-                </Button>
-              </House>
-            </div>
-            <Recent activity={status.activity ?? []} />
+          <div className="mt-4 grid items-start gap-x-10 gap-y-10 md:grid-cols-3">
+            <LastRun status={status}>
+              <p className="text-muted-foreground">
+                {status.last_ping ? `The next is expected ${when(new Date(nextRun(status.last_ping)).toISOString())}.` : "It runs once a day, by itself."}
+              </p>
+              {run.error && <Problem title="The day was not run">{run.error}</Problem>}
+              <Button variant="outline" className="self-start" disabled={run.busy || status.running} onClick={runNow}>
+                {(run.busy || status.running) && <Spinner data-icon="inline-start" aria-hidden="true" />}
+                {status.running ? "Running now" : run.busy ? "Starting" : "Run the day now"}
+              </Button>
+            </LastRun>
+            {status.paper && <Paper paper={status.paper} />}
+            <Lately activity={status.activity ?? []} />
           </div>
         </>
       )}
@@ -101,87 +101,40 @@ export function OverviewPage() {
 }
 
 function Needs({ found }: { found: Need[] }) {
-  return (
-    <ul aria-label="What needs you" className="flex max-w-3xl flex-col gap-3">
-      {found.map((need) => (
-        <li key={need.text + need.detail} className="flex gap-3">
-          <TriangleAlertIcon className="mt-1 size-5 shrink-0 text-destructive" aria-hidden="true" />
-          <div className="min-w-0">
-            <p className="font-semibold">
-              {need.text}
-              {need.link && (
-                <>
-                  .{" "}
-                  <Link href={need.link[0]} className="font-normal underline">
-                    {need.link[1]}
-                  </Link>
-                </>
-              )}
-            </p>
-            {need.detail && <p className="break-words text-muted-foreground first-letter:uppercase">{need.detail}</p>}
-          </div>
-        </li>
-      ))}
-    </ul>
-  )
-}
-
-function Envelope({ pal, url }: { pal: Pal; url: string }) {
-  const totals = pal.totals
-  const figures: [string, number][] = totals
-    ? [
-        [totals.received === 1 ? "letter received" : "letters received", totals.received],
-        ["replied to", totals.replied],
-        ["still waiting", totals.waiting],
-        [totals.by_email === 1 ? "reply by email" : "replies by email", totals.by_email],
-        [totals.by_paper === 1 ? "reply on paper" : "replies on paper", totals.by_paper],
-        [totals.diary_entries === 1 ? "diary entry" : "diary entries", totals.diary_entries],
-      ]
-    : []
-  return (
-    <article className="flex flex-col-reverse justify-between gap-x-24 gap-y-8 bg-card p-6 shadow-[0_1px_0_var(--border),3px_4px_0_#d5e0f0] sm:flex-row sm:p-8">
-      <div className="flex min-w-0 flex-1 flex-col gap-6">
-        <div>
-          <h2 className="flex flex-wrap items-center gap-3 text-2xl leading-tight font-semibold sm:text-3xl">
-            {pal.name}
-            {pal.paused && <Badge variant="secondary">Paused</Badge>}
-          </h2>
-          {pal.place && <p className="text-muted-foreground">{pal.place.name}, {pal.place.country}</p>}
-        </div>
-        {pal.error && <p>Their letters cannot be shown: {pal.error}.</p>}
-        {totals && (
-          <>
-            <dl className="grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-3">
-              {figures.map(([name, figure]) => (
-                <div key={name} className="flex flex-col-reverse">
-                  <dt className="leading-snug text-muted-foreground">{name}</dt>
-                  <dd className="font-heading text-2xl leading-none font-semibold">{figure}</dd>
-                </div>
-              ))}
-            </dl>
-            <p>
-              {`${count(pal.days_lived ?? 0, "day")} lived. `}
-              {totals.last_in ? `Last letter in ${when(totals.last_in)}. ` : "No letter has come yet. "}
-              {totals.last_out ? `Last reply out ${when(totals.last_out)}.` : "No reply has gone out yet."}
-            </p>
-          </>
-        )}
-        {pal.page && (
-          <p>
-            <a className="underline" href={new URL(pal.page, url).href}>
-              {pal.name}’s diary
-            </a>
-          </p>
-        )}
+  const item = (need: Need) => (
+    <li key={need.text + need.detail} className="flex gap-3">
+      <TriangleAlertIcon className="mt-1 size-5 shrink-0 text-destructive" aria-hidden="true" />
+      <div className="min-w-0">
+        <p className="font-semibold">
+          {need.text}
+          {need.link && (
+            <>
+              .{" "}
+              <Link href={need.link[0]} className="font-normal underline">
+                {need.link[1]}
+              </Link>
+            </>
+          )}
+        </p>
+        {need.detail && <p className="break-words text-muted-foreground first-letter:uppercase">{need.detail}</p>}
       </div>
-      {pal.place && <Stamp picture={pal.avatar ? new URL(pal.avatar, url).href : null} name={pal.name} place={pal.place.name} mark={[pal.days_lived ?? 0, pal.days_lived === 1 ? "day" : "days"]} />}
-    </article>
+    </li>
+  )
+  return (
+    <section aria-label="What needs you" className="max-w-3xl">
+      <ul className="flex flex-col gap-3">{found.slice(0, 2).map(item)}</ul>
+      {found.length > 2 && (
+        <More name={`${found.length - 2} more`} className="mt-3 ml-8">
+          <ul className="flex flex-col gap-3 pt-3">{found.slice(2).map(item)}</ul>
+        </More>
+      )}
+    </section>
   )
 }
 
-function Section({ title, id, children }: { title: string; id: string; children: ReactNode }) {
+function Slip({ title, id, children }: { title: string; id: string; children: ReactNode }) {
   return (
-    <section aria-labelledby={id} className="flex flex-col gap-4">
+    <section aria-labelledby={id} className="flex min-w-0 flex-col gap-3 border-t-2 border-foreground pt-4">
       <h2 id={id} className="text-xl font-semibold">
         {title}
       </h2>
@@ -190,12 +143,13 @@ function Section({ title, id, children }: { title: string; id: string; children:
   )
 }
 
-function LastRun({ status }: { status: Status }) {
+function LastRun({ status, children }: { status: Status; children: ReactNode }) {
   const last = status.last_run
+  const lines = last?.lines ?? []
   const name = (slug: string | null) => status.pals.find((pal) => pal.pal === slug)?.name
   return (
-    <Section title="The last run" id="last-run">
-      <p className="text-muted-foreground">
+    <Slip title="The last run" id="last-run">
+      <p>
         {!last
           ? "The house has not had its first run yet."
           : last.finished
@@ -204,105 +158,72 @@ function LastRun({ status }: { status: Status }) {
               ? `Began ${when(last.started)} and is still going.`
               : `Began ${when(last.started)} and stopped half way. The next one picks up where it left off.`}
       </p>
-      {!!last?.lines?.length && (
-        <ol className="flex flex-col gap-2">
-          {last.lines.map((line, i) => (
-            <li key={i} className="flex gap-3">
-              {line.error ? (
-                <TriangleAlertIcon className="mt-1 size-4 shrink-0 text-destructive" aria-label="Failed" />
-              ) : (
-                <CheckIcon className="mt-1 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-              )}
-              <span className="min-w-0 break-words">
-                {name(line.pal) && <span className="font-semibold">{name(line.pal)}: </span>}
-                {line.text}
-                {line.error && <span className="block text-destructive">{line.error}</span>}
-              </span>
-            </li>
-          ))}
-        </ol>
-      )}
-    </Section>
-  )
-}
-
-function House({ status, url, children }: { status: Status; url: string; children: ReactNode }) {
-  const paper = status.paper
-  return (
-    <Section title="The house" id="house">
-      <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-3">
-        <dt className="text-muted-foreground">Next run expected</dt>
-        <dd>{status.last_ping ? `${day(nextRun(status.last_ping)).replace(/^\w+day /, "")}`.concat(`, around ${time(nextRun(status.last_ping))}`) : "Once a day, by itself"}</dd>
-        {paper && (
-          <>
-            <dt className="text-muted-foreground">Paper this month</dt>
-            <dd className="flex flex-col gap-2">
-              {!paper.enabled && !paper.sent_this_month ? (
-                "Off"
-              ) : paper.sent_this_month === null ? (
-                "Cannot be counted just now"
-              ) : (
-                <>
-                  <span>
-                    {paper.sent_this_month} of {count(paper.cap, "reply", "replies")}
-                  </span>
-                  <Progress value={paper.cap ? Math.min(100, (100 * paper.sent_this_month) / paper.cap) : 100} className="h-1.5 max-w-48" aria-label="Paper replies this month against the cap" />
-                </>
-              )}
-            </dd>
-          </>
-        )}
-        <dt className="text-muted-foreground">Public diary</dt>
-        <dd className="min-w-0 break-words">
-          <a className="underline" href={url}>
-            {new URL(url).host}
-          </a>
-        </dd>
-      </dl>
-      {children}
-    </Section>
-  )
-}
-
-const ICONS: Record<string, typeof MailIcon> = {
-  arrived: MailIcon,
-  read: MailOpenIcon,
-  answered: PenLineIcon,
-  sent: SendIcon,
-  handed: TruckIcon,
-  diary: NotebookPenIcon,
-  born: SproutIcon,
-}
-
-function Recent({ activity }: { activity: Activity[] }) {
-  const days: [string, Activity[]][] = []
-  for (const one of activity) {
-    const name = day(one.at)
-    if (days.at(-1)?.[0] === name) days.at(-1)![1].push(one)
-    else days.push([name, [one]])
-  }
-  return (
-    <Section title="Recent activity" id="recent">
-      {!days.length && <p className="text-muted-foreground">Nothing has happened yet. Letters and diary days will be listed here.</p>}
-      {days.map(([name, items]) => (
-        <div key={name} className="flex flex-col gap-2">
-          <h3 className="font-sans font-semibold">{name}</h3>
-          <ul className="flex flex-col gap-2">
-            {items.map((one, i) => {
-              const Icon = one.kind === "sent" && one.channel === "paper" ? PrinterIcon : (ICONS[one.kind] ?? MailIcon)
-              return (
-                <li key={i} className="flex gap-3">
-                  <Icon className="mt-1 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-                  <span className="min-w-0 flex-1">{say(one)}</span>
-                  <time dateTime={one.at} className="text-muted-foreground">
-                    {time(one.at)}
-                  </time>
+      {lines.length > 0 && (
+        <>
+          <div className="flex flex-wrap gap-1" aria-hidden="true">
+            {lines.map((line, i) => (
+              <span key={i} className={`h-5 w-1.5 -skew-x-12 ${line.error ? "bg-[#b8425a]" : "bg-[#5068b4]"}`} />
+            ))}
+          </div>
+          <More name={`The ${count(lines.length, "step")}`}>
+            <ol className="flex flex-col gap-2 pt-2">
+              {lines.map((line, i) => (
+                <li key={i} className="break-words">
+                  {name(line.pal) && <span className="font-semibold">{name(line.pal)}: </span>}
+                  {line.text}
+                  {line.error && <span className="block text-destructive">{line.error}</span>}
                 </li>
-              )
-            })}
-          </ul>
+              ))}
+            </ol>
+          </More>
+        </>
+      )}
+      {children}
+    </Slip>
+  )
+}
+
+const STAMPS = 24
+
+function Paper({ paper }: { paper: NonNullable<Status["paper"]> }) {
+  const sent = paper.sent_this_month
+  return (
+    <Slip title="Paper this month" id="paper">
+      <p>
+        {!paper.enabled && !sent ? "Replies on paper are off." : sent === null ? "Cannot be counted just now." : `${sent} of ${count(paper.cap, "reply", "replies")} posted.`}
+      </p>
+      {(paper.enabled || !!sent) && sent !== null && paper.cap <= STAMPS && (
+        <div className="flex flex-wrap gap-1.5" aria-hidden="true">
+          {[...Array(Math.max(paper.cap, sent))].map((_, i) =>
+            i < sent ? (
+              <span key={i} className="h-9 w-7 border-3 border-dotted border-card bg-[#5068b4]" />
+            ) : (
+              <span key={i} className="h-9 w-7 border border-dashed border-input" />
+            ),
+          )}
         </div>
-      ))}
-    </Section>
+      )}
+    </Slip>
+  )
+}
+
+function Lately({ activity }: { activity: Activity[] }) {
+  return (
+    <Slip title="Lately" id="lately">
+      {activity.length ? (
+        <>
+          <p>
+            {say(activity[0])}, {when(activity[0].at)}.
+          </p>
+          {activity.length > 1 && (
+            <More name="Everything lately">
+              <Happened activity={activity} />
+            </More>
+          )}
+        </>
+      ) : (
+        <p>Letters and diary days will be listed here.</p>
+      )}
+    </Slip>
   )
 }

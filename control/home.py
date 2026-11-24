@@ -35,8 +35,6 @@ tail -n 15 {BASE}/install.log 2>/dev/null
 """
 
 
-PAGES = f"""{OURS}cd "/data/penpals/$1/letters/$2-out" && ls page-*
-"""
 # Text, because exec marks the streams in its reply with control bytes.
 FILE = f"""{OURS}base64 -w0 -- "$1"
 """
@@ -131,13 +129,7 @@ class Home:
         except ValueError:
             raise CommandFailed(f"penpal {args[0]} did not print JSON: {output[-500:]}") from None
 
-    def pages(self, pal, letter):
-        """The page images of a letter a pen pal wrote: names, in order."""
-        names = self.check(PAGES, pal, letter).split()
-        return sorted(names, key=lambda name: int("0" + "".join(filter(str.isdigit, name))))
-
-    def page(self, pal, letter, name):
-        path = f"/data/penpals/{pal}/letters/{letter}-out/{name}"
+    def file(self, path):
         return base64.b64decode(self.check(FILE, path))
 
     def check(self, script, *args, stdin=b"", timeout=60):
@@ -146,7 +138,7 @@ class Home:
             raise NotInstalled
         if result.code:
             try:
-                message = json.loads(result.stdout)["error"]
+                message = json.loads(result.stdout)["error"].removeprefix("ValueError: ")  # written for people
             except (ValueError, TypeError, KeyError):
                 message = result.stderr.strip() or result.stdout.strip()
             raise CommandFailed(message[-1000:])

@@ -9,7 +9,7 @@ const format = (options: Intl.DateTimeFormatOptions) => {
 export const time = format({ hour: "2-digit", minute: "2-digit" })
 const longDay = format({ weekday: "long", day: "numeric", month: "long" })
 // A pen pal's own date, which has no time in it and must not shift with the reader's zone.
-const plainDate = format({ day: "numeric", month: "long", timeZone: "UTC" })
+export const plainDate = format({ day: "numeric", month: "long", timeZone: "UTC" })
 
 export function day(at: string | number, now = Date.now()) {
   const midnight = (moment: number) => new Date(moment).setHours(0, 0, 0, 0)
@@ -84,9 +84,10 @@ export function needs({ home, version, status, problem }: Overview, now = Date.n
       found.push({
         text: `${mail(name(one.pal), one.letter)}, ${channel}, ${one.status === "failed" ? "could not be sent" : "has not been sent"}`,
         detail: one.reason,
+        link: [`/penpals/${one.pal}`, "Look at it"],
       })
   if (status.unsorted.length)
-    found.push({ text: `${count(status.unsorted.length, "letter names", "letters name")} nobody who lives here`, detail: "They are kept, unanswered, until you say who they are for." })
+    found.push({ text: `${count(status.unsorted.length, "letter names", "letters name")} nobody who lives here`, detail: "They are kept, unanswered, until you say who they are for.", link: ["/unsorted", "Sort them"] })
   for (const birth of status.births)
     if (birth.error && now - new Date(birth.started).getTime() < 3 * DAY) found.push({ text: `${birth.name ?? "A pen pal"} could not be brought to life`, detail: birth.error })
   if (status.last_run?.errors) found.push({ text: `The last run had ${count(status.last_run.errors, "error")}`, link: ["#last-run", "See what it did"] })

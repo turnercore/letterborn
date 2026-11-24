@@ -223,9 +223,7 @@ def test_only_the_daily_ping_is_marked(fake, home):
     assert by_hand[-2:] == ["run", "--force"] and ping[-1] == "run"
 
 
-def test_letter_pages_come_in_order_and_as_text(fake, home):
+def test_a_file_comes_as_text(fake, home):
     home.build()
-    fake.reply = says("page-1.png\npage-10.png\npage-2.png\n")
-    assert home.pages("x", "0000") == ["page-1.png", "page-2.png", "page-10.png"]
     fake.reply = says("iVBORw0=")
-    assert home.page("x", "0000", "page-1.png") == b"\x89PNG\r"
+    assert home.file("/data/penpals/x/letters/0000-out/page-1.png") == b"\x89PNG\r"

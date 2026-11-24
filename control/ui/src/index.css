@@ -146,6 +146,11 @@
       radial-gradient(circle, transparent 4px, #000 4.5px) -7px -7px / 14px 14px;
   }
 
+  /* For a letter's words, where there is no picture of the letter: those have the paper in them. */
+  .paper {
+    background: url("./paper.png") #fbf6ea;
+  }
+
   /* A sheet with the red and blue edge of an airmail envelope. */
   .airmail {
     border: 9px solid transparent;

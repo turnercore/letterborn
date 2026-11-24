@@ -13,7 +13,9 @@ import { LetterPage } from "@/pages/letter"
 import { Login } from "@/pages/login"
 import { MindPage } from "@/pages/mind"
 import { OverviewPage } from "@/pages/overview"
+import { PenpalPage } from "@/pages/penpal"
 import { SettingsPage } from "@/pages/settings"
+import { UnsortedPage } from "@/pages/unsorted"
 import { Welcome } from "@/pages/welcome"
 import wordmark from "@/wordmark.svg"
 
@@ -28,6 +30,7 @@ const PAGES: Record<string, ReactNode> = {
   "/birth": <BirthPage />,
   "/letter": <LetterPage />,
   "/settings": <SettingsPage />,
+  "/unsorted": <UnsortedPage />,
 }
 const PANEL = [
   ["/", "Overview"],
@@ -37,7 +40,7 @@ const PANEL = [
 export default function App() {
   const path = usePath()
   const { busy, error, act } = useAction()
-  const panel = PANEL.some(([href]) => href === path)
+  const panel = PANEL.some(([href]) => href === path) || path === "/unsorted" || path.startsWith("/penpals/")
   return (
     <div className="mx-auto flex min-h-svh w-full max-w-5xl flex-col gap-10 px-5 py-6 sm:px-8 sm:py-8">
       <header className="flex flex-wrap items-center justify-between gap-x-8 gap-y-3">
@@ -60,7 +63,7 @@ export default function App() {
         )}
       </header>
       <main key={path} className="flex flex-1 flex-col gap-8">
-        {PAGES[path] ?? PAGES["/"]}
+        {path.startsWith("/penpals/") ? <PenpalPage /> : (PAGES[path] ?? PAGES["/"])}
       </main>
       {path !== "/login" && (
         <footer className="flex flex-wrap items-center justify-end gap-4">
