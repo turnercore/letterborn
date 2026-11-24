@@ -334,7 +334,7 @@ def test_box_is_signed_in_to_first(client, home, monkeypatch):
 def test_a_scan_is_shown_as_pages(client, home, path, command, folder):
     sign_in(client)
     asked = []
-    home.penpal = lambda *args: asked.append(args) or {"pages": [f"/data/cache/pages-{folder}/01.jpg"]}
+    home.penpal = lambda *args, timeout: asked.append(args) or {"pages": [f"/data/cache/pages-{folder}/01.jpg"]}
     home.file = lambda path: asked.append(path) or (4, iter([b"page"]))
     [page] = client.get(f"/api/{path}/pages", **HTTPS).json["pages"]
     reply = client.get(page, **HTTPS)

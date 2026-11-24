@@ -63,7 +63,7 @@ export default function App() {
         )}
       </header>
       <main key={path} className="flex flex-1 flex-col gap-8">
-        {path.startsWith("/penpals/") ? <PenpalPage /> : (PAGES[path] ?? PAGES["/"])}
+        {path.startsWith("/penpals/") ? <PenpalPage key={path} /> : (PAGES[path] ?? PAGES["/"])}
       </main>
       {path !== "/login" && (
         <footer className="flex flex-wrap items-center justify-end gap-4">

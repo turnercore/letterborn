@@ -340,7 +340,7 @@ def create_app(home=None):
         return pages("unsorted", name_in_path(item))
 
     def pages(of, *which):
-        found = home.penpal(of, "pages", *which)["pages"]
+        found = home.penpal(of, "pages", *which, timeout=50)["pages"]
         return jsonify(pages=[path.replace("/data/cache/pages-", "/api/pages/", 1) for path in found])
 
     @app.get("/api/pages/<folder>/<name>")
