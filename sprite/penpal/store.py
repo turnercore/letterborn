@@ -148,6 +148,7 @@ SETTINGS = {
     "paper.enabled": lambda value: isinstance(value, bool),
     "paper.colour": lambda value: isinstance(value, bool),
     "paper.monthly_cap": lambda value: type(value) is int and 0 <= value <= 100,
+    "house.penpals_write_each_other": lambda value: isinstance(value, bool),
     "letters.max_pages": lambda value: type(value) is int and 1 <= value <= 4,
     "pingen.client_id": _text,
     "pingen.client_secret": _text,
@@ -155,7 +156,10 @@ SETTINGS = {
     "dropscan.connector": _gateway,
 }
 SECRET = ("pingen.client_secret",)
-DEFAULTS = {"provider": {"name": "claude"}, "letters": {"max_pages": 2}, "paper": {"enabled": False, "colour": False, "monthly_cap": 8}}
+DEFAULTS = {
+    "provider": {"name": "claude"}, "letters": {"max_pages": 2}, "paper": {"enabled": False, "colour": False, "monthly_cap": 8},
+    "house": {"penpals_write_each_other": False},
+}
 
 
 def _settings_path():

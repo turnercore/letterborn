@@ -1,6 +1,6 @@
 """What has happened, for the control panel. Only numbers, times and names: no soul, no letter text, no address."""
 
-from . import letters, store
+from . import between, letters, store
 from .pal import BLOCK
 
 RECENT = 30
@@ -13,7 +13,8 @@ STEPS = {
     "send": "Tried to send the reply to letter", "diary": "Wrote their diary",
     "privacy check": "Checked the diary for anything private", "notes": "Kept notes",
     "diary summary": "Summed up the diary", "memory": "Put things in memory", "shoebox": "Filed letters in the shoebox",
-    "deliveries": "Asked what became of posted letters", "day": "Lived the day through",
+    "note from another pen pal": "Read a note from another pen pal",
+    "note to another pen pal": "Thought of writing to another pen pal", "deliveries": "Asked what became of posted letters", "day": "Lived the day through",
 }
 
 
@@ -48,7 +49,7 @@ def show(pal):
             {"date": date, "text": text.strip(), "published": published == "yes"}
             for date in reversed(pal.diary_dates()) for published, _, text in reversed(BLOCK.findall(pal.read(f"diary/{date}.md")))
         ],
-        "activity": activity([pal]),
+        "between": between.shown(pal), "activity": activity([pal]),
     }
 
 
@@ -126,6 +127,9 @@ def activity(living):
             if entry["state"] == "sent":
                 add(reply["sent_at"], "sent", number, channel)
                 add(reply.get("handed_at"), "handed", number, channel)
+        for _, note in between.notes(pal):
+            if note["from"] == pal.slug:
+                add(note["written"], "note", to=note["to"], to_name=note["to_name"])
         for date in pal.diary_dates()[-RECENT:]:
             for _, run_id, _ in BLOCK.findall(pal.read(f"diary/{date}.md")):
                 add(_ended(pal, run_id), "diary", date=date)

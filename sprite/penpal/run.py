@@ -2,7 +2,7 @@
 
 from datetime import datetime, timedelta
 
-from . import day, letters, memory, pages, pal as pals, shoebox, store, town, world
+from . import between, day, letters, memory, pages, pal as pals, shoebox, store, town, world
 from .log import Log
 
 REST = timedelta(hours=12)
@@ -132,6 +132,9 @@ def _live(pal, run_id, log, waiting, only):
         store.write(lived, f"{pal.date}\n{account}")
         return
 
+    if store.setting("house.penpals_write_each_other"):
+        between.read_and_answer(pal, log, run_id, sources, feeling, bias)
+
     # Letters read and answered whose news is not in the diary yet, including any a killed run left.
     fresh = [
         number for number, entry in sorted(pal.ledger()["letters"].items())
@@ -142,6 +145,8 @@ def _live(pal, run_id, log, waiting, only):
         f"Letter {n} from your pen pal:\n{pal.read(f'letters/{n}-in.md')}\nYour answer:\n{pal.read(f'letters/{n}-out.md')}"
         for n in fresh
     )
+    folders, told = between.fresh(pal)
+    correspondence = "\n\n".join(filter(None, [correspondence, *told]))
     with log.timed("diary"):
         entry_text, published, problem = day.keep_diary(pal, context, account, correspondence, run_id)
     if problem:
@@ -154,6 +159,9 @@ def _live(pal, run_id, log, waiting, only):
         entry = pal.ledger()["letters"][number]
         entry["noted"] = True
         pal.save_letter(number, entry)
+    between.noted(folders)
+    if published and store.setting("house.penpals_write_each_other"):
+        between.perhaps_write(pal, log, entry_text, sources, feeling, bias)
     with log.step("diary summary"):
         day.summarise(pal)
 

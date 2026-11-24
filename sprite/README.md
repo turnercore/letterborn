@@ -53,7 +53,8 @@ last_run    {run, only ("post", "diary" or null; not in records from before), st
 last_ping   when a ping last called `run` (with PENPAL_PING=1 in its environment), whether or not one started, or null
 paper       {enabled, sent_this_month, cap}, as the cap counts. sent_this_month is null if a ledger cannot be read
 activity    the latest 30, newest first: {at, kind, pal, name, letter, channel}. kind is arrived, read, answered, sent (the
-            provider took it), handed (paper, with the post), diary (with the pen pal's own date) or born. letter and channel are
+            provider took it), handed (paper, with the post), diary (with the pen pal's own date), note (to another pen pal, with their slug to and
+            to_name) or born. letter and channel are
             null where they do not apply; channel is email, paper or (arrived) box. Never a letter's text
 births      the last 10: {birth, started, finished, place, country, step, name, pal, error}.
             step is soul, weather, gossip, map, avatar, first day, intro letter, first diary entry, send, public pages, done.
@@ -79,6 +80,8 @@ letters     all of them, by number: [{letter, state, error, in, out}]. state is 
             read, answered, sent and handed are times or null; text is null until it is read or written; files are the scans,
             photos or text that came in and pages the images of the reply, never the cover or the PDF
 diary       newest first: [{date, text, published}]
+between     newest first, the notes they and the other pen pals wrote each other: [{id, from, to, from_name, to_name, written, text,
+            pages}]. from and to are slugs, and may be of somebody archived; pages are between/<id>/page-N.png, with page-N.json
 activity    theirs, as in status
 ```
 
@@ -89,6 +92,8 @@ Letters as images: `/data/penpals/<slug>/letters/NNNN-in-*` are the scans and ph
 `/data/penpals/<slug>/town.md` is what is known of their town, a note a line, each with its source. It is looked up when somebody is first imagined in a place, through Exa, and kept in `/data/cache`; the next run looks it up for a pen pal who has none, and once a week while nothing is found. It is in their prompts and never on a page. `weather.json` has `notable`: whether the day's weather is worth talking about. If not, they are given it in words, without figures.
 
 Nothing is sent before it was looked at (`look.py`). The pages are measured: edges, the corner kept for the post office, white at the top and bottom, holes, a mostly blank last page. Then the model reads them, and lines with words that do not read right are drawn again, up to 5 times. If more than 1 word in 50 still does not, or the greeting or the signature, or if it still claims things that have no source, the letter is held with the reason, by email too, and stays out of the diary until it is sent. Drawing it again does not put a claim right, so such a letter can only be released. `redraw` without the owner's doing means the look itself failed and the next run tries again.
+
+With `house.penpals_write_each_other` on and at least two pen pals not paused, each run that keeps a diary asks the judge whether somebody's diary of the day has something in it for one of the others; mostly not, and at most once in four days each. If so they write a note of a page. It is drawn and looked at as a letter is, and one that does not read well is thrown away. It goes into `between/<id>/` of both of them, costs no postage and never leaves the Sprite. Who it is for reads it in their next run and answers it once, and both mention it in their diaries if it struck them. A note is written from what its writer has published in their diary, never from the owner's letters or notes on them, and is itself on no public page.
 
 Settings (all optional):
 
@@ -107,6 +112,7 @@ Settings (all optional):
 | `provider.image_model` | OpenRouter only: the model for portraits |
 | `paper.enabled`, `paper.monthly_cap` | Paper replies on or off (default off), and how many a month (default 8) |
 | `paper.colour` | Paper letters in blue ink with the portrait in colour, or black and grey (default off) |
+| `house.penpals_write_each_other` | Pen pals who live here may write each other notes by hand (default off). See above |
 | `letters.max_pages` | The most pages a letter may have, on paper or by email: 1 to 4 (default 2). The word limit follows from it |
 | `pingen.client_id`, `pingen.client_secret` | Both, or paper replies stay in files |
 | `dropscan.scanbox`, `dropscan.connector` | The number in the scanbox's address, and the connector's gateway address. Both, and `post begin`, or no paper is fetched |
