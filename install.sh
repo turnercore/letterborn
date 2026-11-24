@@ -127,14 +127,21 @@ main() {
   ping=$(machine_id ping)
   if [ "$ping" ]; then
     say "Updating the daily ping"
-    "$fly" machine update "$ping" -a "$app" --image "$image" --yes --skip-start
     # Until it has been started once, an updated Machine does not follow its schedule.
     # The run itself skips if another finished less than 12 hours ago.
-    "$fly" machine start "$ping" -a "$app"
-  else
+    if ! { "$fly" machine update "$ping" -a "$app" --image "$image" --yes --skip-start &&
+      "$fly" machine start "$ping" -a "$app"; }; then
+      # Its host may be full. A Machine cannot move, so it is made again on another one.
+      say "That did not work. Making the daily ping again"
+      "$fly" machine destroy "$ping" -a "$app" --force
+      ping=
+    fi
+  fi
+  if [ -z "$ping" ]; then
     say "Creating the daily ping"
     "$fly" machine run -a "$app" --name ping --schedule daily --restart no \
-      --vm-size shared-cpu-1x --vm-memory 256 "$image" -- python -m control ping
+      --vm-size shared-cpu-1x --vm-memory 256 "$image" -- python -m control ping ||
+      die "The daily ping could not be made, so there is none now. Run the same command again."
   fi
 
   ping=$(machine_id ping)

@@ -205,7 +205,7 @@ def test_a_missing_key_is_said(client, home, body):
 
 
 @pytest.mark.parametrize("path", [
-    "penpals/x/SOUL.md", "penpals/x/letters/0001-out/letter.json", "penpals/x/letters/0001-out/page-1.svg",
+    "penpals/x/SOUL.md", "penpals/x/letters/0001-out/letter.json", "penpals/x/letters/0001-out/page-1.svg", "penpals/x/letters/0001-in-1.json",
     "penpals/x/letters/..%2f0001-out/page-1.png", "penpals/..%2fx/letters/0001-in-1.png", "penpals/..",
     "penpals/x/letters/0001-out/../page-1.png", "penpals/-x", "unsorted/a/x.pdf", "unsorted/a/1.json", "pages/x/1.png", "pages/..%2fx/1.jpg", "pages/-x/1.jpg", "penpals/x/letters/1/pages", "unsorted/..%2fa/1.png",
 ])
@@ -217,7 +217,7 @@ def test_only_letters_are_shown(client, home, path):
 
 @pytest.mark.parametrize("path, kind", [
     ("penpals/x/letters/0000-out/page-1.png", "image/png"), ("penpals/x/letters/0002-in-1.jpg", "image/jpeg"),
-    ("unsorted/ab-1/1.pdf", "application/pdf"),
+    ("penpals/x/letters/0000-out/page-1.json", "application/json"), ("unsorted/ab-1/1.pdf", "application/pdf"),
 ])
 def test_a_page_is_shown(client, home, path, kind):
     sign_in(client)
@@ -225,7 +225,7 @@ def test_a_page_is_shown(client, home, path, kind):
     home.file = lambda path: asked.append(path) or (4, iter([b"pa", b"ge"]))
     reply = client.get(f"/api/{path}", **HTTPS)
     assert reply.data == b"page" and reply.mimetype == kind and reply.headers["Content-Length"] == "4"
-    ours = path.endswith("-out/page-1.png")  # and may be kept a while; what came in may not
+    ours = "-out/page-1." in path  # and may be kept a while; what came in may not
     assert reply.headers["Cache-Control"] == ("private, max-age=600" if ours else "no-store")
     assert reply.headers.get("Content-Disposition") == ("attachment" if kind.endswith("pdf") else None)
     assert asked == [f"/data/{path}"]
