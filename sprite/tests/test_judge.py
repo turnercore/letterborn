@@ -50,6 +50,11 @@ def test_how_sure_jev_was_is_kept_with_the_step(jev, answers, margriet):
             assert judge.decide("Sure?", "Rain.") == "yes"
         jev[0]["noul"] = 0.953
         judge.decide("Wet?", "Rain.")
+    with log.step("diary"):
+        jev[0]["noul"] = 0.7
+        answers["judge"] = "perhaps"
+        judge.decide("Fails?", "Rain.")
+    answers["judge"] = "yes"
     with log.step("notes"):
         jev[0]["refuse"] = 503
         judge.decide("Wet?", "Rain.")
@@ -60,6 +65,7 @@ def test_how_sure_jev_was_is_kept_with_the_step(jev, answers, margriet):
             {"answer": "no", "confidence": 0.89, "sure": True}, {"answer": "yes", "confidence": 0.62, "sure": False, "then": "yes"},
         ],
         "Looked at the weather": [{"answer": "yes", "confidence": 0.953, "sure": True}], "Kept notes": None,
+        "Wrote their diary": [{"answer": "yes", "confidence": 0.7, "sure": False}],
     }
 
 

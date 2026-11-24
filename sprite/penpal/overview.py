@@ -160,10 +160,11 @@ def lines(record, living):
 
 def _steps(record):
     """(step, its error or None, what Jev judged in it). A step that failed has its error noted right before its time."""
-    failed = None
-    for step in record.get("steps", ()):
+    failed, steps = None, record.get("steps", [])
+    for step, after in zip(steps, [*steps[1:], {}]):
         if step["step"] != failed or "error" in step:
-            yield step["step"], step.get("error"), {"judged": step["judged"]} if "judged" in step else {}
+            timed = after if "error" in step and after.get("step") == step["step"] else step
+            yield step["step"], step.get("error"), {"judged": timed["judged"]} if "judged" in timed else {}
         failed = step["step"] if "error" in step else None
 
 
