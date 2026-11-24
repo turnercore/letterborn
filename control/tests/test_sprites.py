@@ -1,4 +1,5 @@
 import io
+import subprocess
 import tarfile
 
 import pytest
@@ -20,11 +21,16 @@ def fake():
 
 @pytest.fixture
 def home(fake):
-    return Home("my-app-home", Sprites(TOKEN, fake.url))
+    return Home("my-app", Sprites(TOKEN, fake.url))
 
 
 def says(stdout, code=0):
     return lambda argv: b"\x01" + stdout.encode() + bytes([3, code])
+
+
+def ours(then):
+    """Answers `then`, except to the question whose home it is."""
+    return lambda argv: says("my-app" if "unmarked" in argv[2] else then)(argv)
 
 
 def test_exec_reply_is_split_into_streams_and_exit_code():
@@ -50,10 +56,11 @@ def test_errors_carry_the_status_and_never_the_token(fake):
 
 def test_build_makes_a_public_home_and_can_be_repeated(fake, home):
     home.build()
-    sprite = fake.sprites["my-app-home"]
+    sprite = fake.sprites["letterborn"]
     sprite["services"]["diary"]["status"] = "stopped"
+    fake.reply = ours("")
     home.build()
-    assert list(fake.sprites) == ["my-app-home"] and sprite["public"]
+    assert list(fake.sprites) == ["letterborn"] and sprite["public"]
     assert sprite["services"]["diary"]["status"] == "running"
     assert sprite["services"]["diary"]["definition"]["args"][-1] == "/data/public"
     assert f"{BASE}/install.sh" in sprite["files"]
@@ -92,7 +99,7 @@ def test_penpal_runs_the_cli_and_reads_its_json(fake, home):
     home.sprites.create(home.name)
     fake.reply = says('{"run": "r1"}')
     assert home.penpal("run", "--force") == {"run": "r1"}
-    assert fake.sprites["my-app-home"]["commands"][-1][-2:] == ["run", "--force"]
+    assert fake.sprites["letterborn"]["commands"][-1][-2:] == ["run", "--force"]
     fake.reply = says("boom", 1)
     with pytest.raises(CommandFailed, match="boom"):
         home.penpal("run")
@@ -126,18 +133,57 @@ def test_update_only_touches_an_out_of_date_home(fake, home):
     home.sprites.create(home.name)
     fake.reply = says(f"{VERSION}\nidle\n0\nDone\n")
     assert cli.update(home)["home"] == "ready"
-    assert not fake.sprites["my-app-home"]["files"]
-    fake.reply = lambda argv: says("old\nidle\n0\nDone\n")(argv)
+    assert not fake.sprites["letterborn"]["files"]
+    fake.reply = ours("old\nidle\n0\nDone\n")
     assert cli.update(home)["home"] == "installing"
-    assert fake.sprites["my-app-home"]["files"]
+    assert fake.sprites["letterborn"]["files"]
     # Nothing is being installed and the old version is still there.
     assert cli.report(home.state())["home"] == "failed"
 
 
-def test_the_home_is_named_after_the_app_unless_told_otherwise(monkeypatch):
+def test_the_home_is_named_letterborn_unless_told_otherwise(monkeypatch):
     monkeypatch.setenv("FLY_APP_NAME", "my-app")
     monkeypatch.setenv("SPRITES_TOKEN", TOKEN)
     monkeypatch.delenv("SPRITE_NAME", raising=False)
-    assert from_environment().name == "my-app-home"
-    monkeypatch.setenv("SPRITE_NAME", "my-app-home-2")
-    assert from_environment().name == "my-app-home-2"
+    assert from_environment().name == "letterborn"
+    monkeypatch.setenv("SPRITE_NAME", "penpal-dev-home-2")
+    assert from_environment().name == "penpal-dev-home-2"
+
+
+@pytest.mark.parametrize(
+    "marker, folder, name, refused",
+    [
+        ("my-app", True, None, False),
+        ("other-app", True, None, True),
+        ("other-app", True, "mine", True),
+        (None, True, None, True),
+        (None, True, "mine", False),
+        (None, False, None, True),
+        (None, False, "mine", True),
+    ],
+)
+def test_only_this_apps_own_home_is_built_on(fake, tmp_path, marker, folder, name, refused):
+    def really_run(argv):
+        script = [part.replace(BASE, str(base)) for part in argv]
+        done = subprocess.run(script, capture_output=True)
+        return b"\x01" + done.stdout + bytes([3, done.returncode])
+
+    base = tmp_path / "penpal"
+    if folder:
+        base.mkdir()
+    if marker:
+        (base / "app").write_text(marker)
+    home = Home("my-app", Sprites(TOKEN, fake.url), name)
+    home.sprites.create(home.name)
+    fake.reply = lambda argv: really_run(argv) if "sudo" not in argv[2] else b"\x03\x00"
+    if refused:
+        with pytest.raises(CommandFailed, match=f"{home.name}.*SPRITE_NAME"):
+            home.build()
+        assert not fake.sprites[home.name]["files"] and not fake.sprites[home.name]["public"]
+    else:
+        home.build()
+        assert fake.sprites[home.name]["files"][f"{BASE}/app"] == b"my-app"
+    if marker == "other-app":
+        for use in (home.state, lambda: home.penpal("status")):
+            with pytest.raises(CommandFailed, match="home of another Letterborn app, other-app"):
+                use()
