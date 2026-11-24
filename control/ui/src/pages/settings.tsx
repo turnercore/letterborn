@@ -110,7 +110,7 @@ function Form({ settings, saved }: { settings: Settings; saved: (now: Settings) 
         <FieldSet>
           <FieldLegend>Portrait maker</FieldLegend>
           <FieldDescription>Who paints those born from now on. It need not be who writes.</FieldDescription>
-          <Painters settings={settings} mind={provider} value={painter} onChange={(name) => { setPainter(name); setImage(""); setDone(false) }} keysOnly />
+          <Painters settings={settings} mind={provider} value={painter} onChange={(name) => { setPainter(name); setImage(name === settings.portrait?.provider ? (settings.portrait.model ?? "") : ""); setDone(false) }} keysOnly />
           {painter !== SIGNATURE && (painter || paints(provider)) && (
             <Field className="mt-3">
               <FieldLabel htmlFor="image">Model for portraits</FieldLabel>

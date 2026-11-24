@@ -1,5 +1,5 @@
 import { CheckIcon } from "lucide-react"
-import { useEffect, useState, type FormEvent, type ReactNode } from "react"
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react"
 
 import { Minds, Painters } from "@/components/minds"
 import { Problem } from "@/components/notice"
@@ -46,7 +46,7 @@ function Mind({ setup, saved }: { setup: Setup; saved: (now: Settings) => void }
 
       {provider === "claude" && <Claude sprite={sprite} />}
       {provider === "codex" && <ChatGpt />}
-      <Key settings={settings} name={provider} saved={saved} changed={() => setWorks(null)} />
+      <Key key={provider} settings={settings} name={provider} saved={saved} changed={() => setWorks(null)} />
 
       <div className="flex flex-col items-start gap-4">
         {test.error && <Problem title="It did not answer">{test.error}</Problem>}
@@ -83,12 +83,22 @@ function Portraits({ settings, mind, saved }: { settings: Settings; mind: string
   const [chosen, setPainter] = useState<string | null>(null)
   const painter = chosen ?? usual(settings, mind)
   const { busy, error, act } = useAction()
+  const [done, setDone] = useState(false)
+  const tried = useRef<string | null>(null)
   const ready = hasKey(settings, painter)
+  const kept = painter === (settings.portrait?.provider ?? "")
+  // What nobody chose follows the writer, and not one that is only being looked at.
+  const meant = chosen !== null || mind === settings.provider.name
   useEffect(() => {
-    if (ready && painter !== (settings.portrait?.provider ?? ""))
-      act(async () => saved(await api<Settings>("settings", { portrait: { provider: painter || null, model: null } })))
-    // once for each choice, and not again if it was refused
-  }, [painter, ready])
+    if (kept) tried.current = null
+    if (busy || kept || !ready || !meant || tried.current === painter) return
+    tried.current = painter // not again if it is refused
+    setDone(false)
+    act(async () => {
+      saved(await api<Settings>("settings", { portrait: { provider: painter || null, model: null } }))
+      setDone(true)
+    })
+  }, [painter, ready, kept, meant, busy])
   return (
     <section aria-labelledby="portraits" className="flex flex-col gap-5">
       <div>
@@ -97,12 +107,15 @@ function Portraits({ settings, mind, saved }: { settings: Settings; mind: string
         </h2>
         <p className="text-muted-foreground">Who paints their portraits? It need not be who writes.</p>
       </div>
-      <Painters settings={settings} mind={mind} value={painter} onChange={setPainter} disabled={busy} />
+      <Painters settings={settings} mind={mind} value={painter} onChange={setPainter} />
+      <p role="status" className="empty:hidden">
+        {kept && done ? <Done>Saved.</Done> : !ready && chosen !== null ? "It is saved once its key is connected." : null}
+      </p>
       {error && <Problem title="This was not saved">{error}</Problem>}
       {painter !== mind && painter === "codex" && <ChatGpt />}
-      {painter !== mind && <Key settings={settings} name={painter} saved={saved} />}
+      {painter !== mind && <Key key={painter} settings={settings} name={painter} saved={saved} />}
       {/* Their home paints with what is saved. */}
-      {ready && !busy && painter === (settings.portrait?.provider ?? "") && painter !== SIGNATURE && (painter || (paints(mind) && mind === settings.provider.name)) && <PaintTest key={painter || mind} />}
+      {ready && !busy && kept && painter !== SIGNATURE && (painter || (paints(mind) && mind === settings.provider.name)) && <PaintTest key={painter || mind} />}
     </section>
   )
 }
