@@ -49,7 +49,8 @@ function Address({ setup: { settings, status }, saved }: { setup: Setup; saved: 
         if (dropscan.ok && !dropscan.begun) await api("post/begin", {})
         const wrong = [dropscan, pingen].filter((one) => !one.ok).map((one) => one.message)
         if (wrong.length) throw new Error(wrong.join(" "))
-        if (!had || !dropscan.begun) saved(await api<Settings>("settings", { paper: { enabled: true } }))
+        // Somebody who lives here may have had it switched off on purpose, in Settings.
+        if (!living || !had || !dropscan.begun) saved(await api<Settings>("settings", { paper: { enabled: true } }))
       }
       go(living ? "/settings" : "/birth")
     })

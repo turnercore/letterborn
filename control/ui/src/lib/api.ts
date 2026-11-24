@@ -30,7 +30,9 @@ export type Pal = {
     last_out: string | null
   }
 }
-export type Unsent = { pal: string; letter: string; status: string; reason: string | null }
+export type Unsent = { pal: string; letter: string; status: string; reason: string | null; proactive?: boolean }
+/** A letter on paper that is ready and waits for the owner's go-ahead. */
+export type Waiting = { pal: string; letter: string; proactive: boolean; pages: string[] }
 export type Unsorted = { id: string; received: string; state: string; text: string | null; files: string[] }
 export type Letter = {
   letter: string
@@ -48,6 +50,7 @@ export type Letter = {
     text: string | null
     pages: string[]
     choices?: string[]
+    proactive?: boolean
   } | null
 }
 /** A letter from one pen pal to another. Either may have moved out since. */
@@ -77,6 +80,7 @@ export type Activity = {
   channel: string | null
   date?: string
   to_name?: string
+  proactive?: boolean
 }
 export type Birth = {
   birth: string
@@ -99,10 +103,11 @@ export type Status = {
     lines?: { pal: string | null; text: string; error: string | null }[]
   } | null
   births: Birth[]
+  waiting?: Waiting[]
   held_paper: Unsent[]
   unsent_email: Unsent[]
   unsorted: Unsorted[]
-  paper?: { enabled: boolean; sent_this_month: number | null; cap: number }
+  paper?: { enabled: boolean; sent_this_month: number | null; cap: number; auto_send?: boolean }
   owner?: { email_confirmed: boolean }
   last_ping?: string | null
   activity?: Activity[]
@@ -123,7 +128,8 @@ export type Settings = {
   deepseek?: { connector?: string }
   portrait?: { provider?: string; model?: string }
   letters: { max_pages: number }
-  paper: { enabled: boolean; monthly_cap: number; colour?: boolean }
+  paper: { enabled: boolean; monthly_cap: number; colour?: boolean; auto_send?: boolean }
+  proactive?: { enabled: boolean; min_days: number; allow_paper: boolean }
   pingen?: { client_id?: string }
   house?: { penpals_write_each_other: boolean; open_letters?: boolean; open_letters_daily_cap?: number; open_letters_url?: string }
 }
