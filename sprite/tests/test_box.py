@@ -84,7 +84,7 @@ class Box:
         parent = "0"
         for name in names:
             parent = next(i["id"] for i in self.items[parent] if i["name"] == name)
-        return {i["name"]: self.content[i["id"]] for i in self.items[parent]}
+        return {i["name"]: self.content.get(i["id"]) for i in self.items[parent]}
 
 
 @pytest.fixture
@@ -141,6 +141,26 @@ def test_pages_are_in_upload_order(account, inbox):
     account.put(inbox, "a.jpg", JPEG, minutes=40)
     account.put(inbox, "z.png", PNG, minutes=50)
     assert taken() == [[PNG, JPEG]]
+
+
+def test_a_folder_to_a_pen_pal_skips_the_judge(account, margriet, answers):
+    answers["transcribe"] = "Dear whoever"
+    answers["judge"] = "none"
+    root = account.put("0", "Letterborn")
+    account.put(account.put(root, "To margriet"), "1.jpg", JPEG)
+    account.put(account.put(root, "To Nobody"), "2.jpg", JPEG)
+    [first] = post.fetch()  # and the run dies before done
+    letters.fetch()
+    for folder in letters.unsorted():
+        letters.route(folder, [margriet])
+    assert [e["source"] for e in margriet.ledger()["letters"].values() if e["kind"] == "box"] == [first.source]
+    assert first.to == margriet.slug and letters.unsorted() == []
+
+
+def test_the_folders_of_the_living_are_made(account, margriet):
+    taken()
+    assert [i["name"] for i in account.items["0"]] == ["Taxes", "Letterborn"]
+    assert set(account.files("Letterborn")) >= {"Inbox", "To Margriet"}
 
 
 def test_files_in_letterborn_itself_are_not_post(account):

@@ -94,7 +94,7 @@ Settings (all optional):
 | `exa.connector` | The connector's gateway address, for town news and for looking things up |
 | `typesafe.connector` | The connector's gateway address, for Jev. Without it the main model judges |
 | `pinecone.connector` | The connector's gateway address. Its index `letterborn` must exist: the connector cannot make one |
-| `box.connector` | The connector's gateway address. Photos and PDFs in the Box folder `Letterborn/Inbox` are post; both folders are made if missing |
+| `box.connector` | The connector's gateway address. Photos and PDFs in the Box folders `Letterborn/Inbox` and `Letterborn/To <name>` are post, and letters are filed in `Letterborn/<name>`; the folders are made if missing |
 | `provider.name` | `claude` (default), `codex`, `openrouter`, or `fake` (canned answers, for development) |
 | `provider.model` | Left out, the provider's own default |
 | `provider.base_url` | OpenRouter only: the connector's gateway address, to which `/chat/completions` is added |
