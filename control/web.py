@@ -201,6 +201,14 @@ def create_app(home=None):
                 raise CommandFailed("It did not answer within 40 seconds. Try again.") from None
             raise
 
+    @app.post("/api/portrait/test")
+    @private
+    def test_portrait():
+        try:
+            return jsonify(home.penpal("provider", "test", "--portrait", timeout=50))
+        except SpriteDown:
+            raise CommandFailed("There was no picture within 50 seconds. Try again.") from None
+
     @app.get("/api/codex")
     @private
     def codex_state():

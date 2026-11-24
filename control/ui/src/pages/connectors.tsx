@@ -43,7 +43,7 @@ const SERVICES: Service[] = [
     id: "pinecone",
     name: "Pinecone",
     needed: false,
-    text: "A long memory. Without it they reread their own papers, which is fine for the first months.",
+    text: "Their memory is kept in the cloud too, and found by what it means.",
     how: "Make a key at",
     link: ["https://app.pinecone.io", "app.pinecone.io"],
   },
@@ -55,21 +55,25 @@ export function ConnectorsPage() {
       {({ settings, status }, saved) => {
         const ready = SERVICES.every((service) => !service.needed || settings[service.id]?.connector)
         const living = status.pals.length > 0
+        const connect = (id: Service["id"]) => <Connect key={id} service={SERVICES.find((service) => service.id === id)!} settings={settings} saved={saved} />
         return (
           <div className="flex max-w-2xl flex-col gap-10">
             <p>
               Each key or sign-in is kept in a connector in your Fly account and lent to their home, which can use it and never sees it. It is tried the moment you give it.
             </p>
             <Group title="What they need">
-              {SERVICES.filter((service) => service.needed).map((service) => (
-                <Connect key={service.id} service={service} settings={settings} saved={saved} />
-              ))}
+              {SERVICES.filter((service) => service.needed).map(({ id }) => connect(id))}
             </Group>
-            <Group title="Extras" text="Each can be added later, under Settings.">
-              {SERVICES.filter((service) => !service.needed).map((service) => (
-                <Connect key={service.id} service={service} settings={settings} saved={saved} />
-              ))}
+            <Group title="Their memory" text="Pinecone can be added later, under Settings.">
+              <OnSprite text="Built in, no account needed. They reread their own papers." lost="this memory" />
+              {connect("pinecone")}
+            </Group>
+            <Group title="Letters and photos" text="Box can be added later, under Settings.">
+              <OnSprite text="Built in, no account needed. You find every letter and photo in this panel." lost="these files" />
               <Box connected={!!settings.box?.connector} saved={saved} />
+            </Group>
+            <Group title="Extra" text="It can be added later, under Settings.">
+              {connect("typesafe")}
             </Group>
             <div className="flex flex-col items-start gap-2">
               <Button disabled={!ready && !living} onClick={() => go(living ? "/settings" : "/address")} aria-describedby="missing">
@@ -116,7 +120,7 @@ function Connect({ service, settings, saved }: { service: Service; settings: Set
   return (
     <Card
       name={service.name}
-      connected={connected}
+      badge={connected && "Connected"}
       text={
         <>
           <p>{service.text}</p>
@@ -162,6 +166,22 @@ function Connect({ service, settings, saved }: { service: Service; settings: Set
   )
 }
 
+/** What is always there. The connector below it is kept as well, not instead. */
+function OnSprite({ text, lost }: { text: string; lost: string }) {
+  return (
+    <Card
+      name="On this Sprite"
+      badge="In use"
+      text={
+        <>
+          <p>{text}</p>
+          <p className="mt-2 text-muted-foreground">Stored on your Sprite’s disk. If something happens to your Sprite, {lost} could be lost.</p>
+        </>
+      }
+    />
+  )
+}
+
 function Box({ connected, saved }: { connected: boolean; saved: (now: Settings) => void }) {
   const [link, setLink] = useState<string | null>(null)
   const { busy, error, act } = useAction()
@@ -184,10 +204,10 @@ function Box({ connected, saved }: { connected: boolean; saved: (now: Settings) 
   return (
     <Card
       name="Box"
-      connected={connected}
+      badge={connected && "Connected"}
       text={
         <>
-          <p>Photos of letters written by hand come in here, and a copy of each letter is filed, in a folder per pen pal.</p>
+          <p>A photo inbox and an archive in the cloud: photos of letters written by hand come in here, and a copy of each letter is filed, in a folder per pen pal.</p>
           <p className="mt-2">
             Use a Box account kept only for this. The connection can open the whole account, though only its folder “Letterborn” is used. Letters on paper carry your address, so keep that folder private.
           </p>
@@ -238,14 +258,14 @@ function Box({ connected, saved }: { connected: boolean; saved: (now: Settings) 
   )
 }
 
-function Card({ name, connected, text, button, children }: { name: string; connected: boolean; text: ReactNode; button: ReactNode; children: ReactNode }) {
+function Card({ name, badge, text, button, children }: { name: string; badge: string | false; text: ReactNode; button?: ReactNode; children?: ReactNode }) {
   return (
     <article className="flex flex-col gap-4 bg-card p-5 shadow-[0_1px_0_var(--border),3px_4px_0_#d5e0f0] sm:p-6">
       <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
         <div className="min-w-0 flex-1 basis-72">
           <h3 className="flex flex-wrap items-center gap-3 text-lg font-semibold">
             {name}
-            {connected && <Badge variant="secondary">Connected</Badge>}
+            {badge && <Badge variant="secondary">{badge}</Badge>}
           </h3>
           {text}
         </div>
