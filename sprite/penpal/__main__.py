@@ -180,6 +180,22 @@ def letter_choose(args):
     return {"pal": args.slug, "letter": args.number, "status": args.choice}
 
 
+def letter_pages(args):
+    pal = pals.named(args.slug)
+    entry = pal.ledger()["letters"].get(args.number)
+    if not entry:
+        raise ValueError(f"{args.slug} has no letter {args.number!r}")
+    files = [pal.dir / name for name in entry.get("files", [])]
+    return {"pages": letters.shown(f"{pal.slug}-{args.number}", files)}
+
+
+def unsorted_pages(args):
+    folder = next((f for f in letters.unsorted() if f.name == args.id), None)
+    if not folder:
+        raise ValueError(f"there is no unsorted letter {args.id!r}")
+    return {"pages": letters.shown(folder.name, letters._scans(folder))}
+
+
 def unsorted_assign(args):
     try:
         letters.assign(args.id, args.slug)
@@ -325,6 +341,10 @@ def parse():
         made.add_argument("slug")
         made.add_argument("number")
         made.set_defaults(choice=choice)
+    made = command("letter pages", letter_pages, "the owner's letter as images")
+    made.add_argument("slug")
+    made.add_argument("number")
+    command("unsorted pages", unsorted_pages).add_argument("id")
     made = command("unsorted assign", unsorted_assign)
     made.add_argument("id")
     made.add_argument("slug")
