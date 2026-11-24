@@ -92,8 +92,8 @@ def test_an_answer_with_nothing_in_it(asked, name, said):
 ])
 def test_another_paints_than_thinks(asked, name, path, model, said):
     asked[1][path] = said
-    store.change_settings({"provider": {"name": "claude"}})
-    assert models.portrait("Somebody.") is None, "Claude does not paint"
+    store.change_settings({"provider": {"name": "claude"}, "portrait": {"provider": "none"}})
+    assert models.portrait("Somebody.") is None
     store.change_settings({"portrait": {"provider": name}})
     with Image.open(io.BytesIO(models.portrait("Somebody."))) as picture:
         assert picture.size == (800, 600)
@@ -116,6 +116,13 @@ def test_who_paints(data):
     assert painter({"name": "openai", "model": "sol"}, provider="codex") == ("codex", "")
     assert painter({"name": "openrouter", "image_model": "old"}) == ("openrouter", "old")
     assert painter({"name": "openrouter", "image_model": "old"}, model="new") == ("openrouter", "new")
+    assert painter({"name": "claude"}) == ("claude", "")
+    for name in ("openai", "openrouter", "gemini"):
+        section, key = models.KEYED[name][0].split(".")
+        store.change_settings({section: {key: f"https://api.sprites.dev/v1/gateway/{name}/made-up"}})
+        assert painter({"name": "deepseek"})[0] == painter({"name": "claude"})[0] == name, "one that has a connector"
+    assert painter({"name": "codex"}) == ("codex", "") and painter({"name": "claude"}, provider="none") == ("none", "")
+    store.change_settings({"openai": {"connector": None}, "gemini": {"connector": None}, "provider": {"base_url": None}})
     assert painter({"name": "deepseek"}) == ("deepseek", "")
     code, answer = penpal("provider", "test", "--portrait")  # another process, so nothing here that would ask anybody
     assert code == 1 and "deepseek cannot paint" in answer["error"]
