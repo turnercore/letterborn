@@ -23,7 +23,7 @@ from .sprites import SpriteDown, SpritesError
 
 PAGES = ("/", "/login", "/welcome", "/home", "/mind", "/connectors", "/address", "/birth", "/letter", "/settings", "/unsorted", "/penpals/<name>")
 FILES = {"png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg", "webp": "image/webp", "pdf": "application/pdf"}
-WRITTEN = r"(?:letters/\d{4}-out|between/\d{8}T\d{12}-[0-9a-f]{4})/page-\d+"  # by a pen pal, in their folder
+WRITTEN = r"(?:letters/[0-9]{4}-out|between/[0-9]{8}T[0-9]{12}-[0-9a-f]{4})/page-[0-9]+"  # by a pen pal, in their folder
 
 
 def create_app(home=None):
