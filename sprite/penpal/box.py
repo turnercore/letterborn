@@ -84,17 +84,21 @@ def fetch():
         if whole and not letter["done"]:  # a run died: the same letter, whatever Box has now
             yield _item(source, pages, known)
 
-    letters = []
+    letters, wrong = [], []
     root = folder("Letterborn", "0")
     for place, to in [("Inbox", None), *((f"To {pal.setup['name']}", pal.slug) for pal in pals.pals())]:
-        letters += [(f"{name} in your Box folder {place!r}", files, to) for name, files in _letters(folder(place, root))]
+        try:
+            letters += [(f"{name} in your Box folder {place!r}", files, to) for name, files in _letters(folder(place, root))]
+        except OSError as error:
+            wrong.append(f"your Box folder {place!r}: {error}")
 
-    wrong = []
     for name, files, to in letters:
         try:
             new = [f for f in files() if f["id"] not in taken]
             if new and store.now() - max(_put(f) for f in new) >= SETTLED:
-                yield _letter(new, known, to)
+                item = _letter(new, known, to)
+                taken.update(f["id"] for f in new)  # they may be moved to a folder not read yet
+                yield item
         except (Unreadable, OSError) as error:
             wrong.append(f"{name}: {error}")
     if wrong:

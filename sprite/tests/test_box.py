@@ -53,6 +53,8 @@ class Box:
         self.asked.append((request.get_method(), parts.path))
         if request.get_method() == "POST":
             body = json.loads(request.data)
+            if any(item["name"] == body["name"] for item in self.items[body["parent"]["id"]]):
+                raise urllib.error.HTTPError(request.full_url, 409, "Conflict", {}, io.BytesIO(b""))
             return io.BytesIO(json.dumps({"id": self.put(body["parent"]["id"], body["name"])}).encode())
         kind, id, _ = parts.path.split("/")
         assert id != "9"
@@ -155,6 +157,25 @@ def test_a_folder_to_a_pen_pal_skips_the_judge(account, margriet, answers):
         letters.route(folder, [margriet])
     assert [e["source"] for e in margriet.ledger()["letters"].values() if e["kind"] == "box"] == [first.source]
     assert first.to == margriet.slug and letters.unsorted() == []
+
+
+def test_a_page_moved_during_the_run_is_read_once(account, inbox, margriet):
+    account.put(inbox, "1.jpg", JPEG)
+    sub = account.put(account.put(account.items["0"][1]["id"], "To Margriet"), "Tuesday")
+    account.put(sub, "2.png", PNG)
+    post_in = post.fetch()
+    assert [f.name for f in next(post_in).files] == ["1.jpg"]
+    account.items[sub].append(account.items[inbox].pop())
+    assert [[f.name for f in item.files] for item in post_in] == [["1.png"]]
+
+
+def test_a_folder_that_cannot_be_made_does_not_hold_up_the_rest(account, inbox, margriet):
+    account.put(inbox, "1.jpg", JPEG)
+    account.put(account.items["0"][1]["id"], "To Margriet", b"a file")
+    post_in = post.fetch()
+    assert next(post_in).to is None
+    with pytest.raises(box.Unreadable, match="To Margriet"):
+        next(post_in)
 
 
 def test_the_folders_of_the_living_are_made(account, margriet):
