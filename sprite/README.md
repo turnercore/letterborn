@@ -25,7 +25,7 @@ Everything the control app does goes through `python -m penpal <command>`. Each 
 | `pal archive SLUG` | `{"pal": slug, "kept": folder}`. Removes their page, keeps their files |
 | `pal show SLUG` | Everything about one pen pal but their soul, for their page in the panel. See below |
 | `pal soul SLUG` | `{"pal": slug, "soul": text}`. Only for the panel, behind its sign-in: it is never published or logged |
-| `pal soul SLUG --set` | `{"pal": slug, "ok": true}` after replacing `SOUL.md` with standard input, from the next step of a run on. Empty input is an error |
+| `pal soul SLUG --set` | `{"pal": slug, "ok": true}` after replacing `SOUL.md` with standard input, from the next step of a run on. Empty input, more than 20000 characters or a NUL is an error |
 | `letter release SLUG NUMBER`, `letter redraw SLUG NUMBER` | `{"pal", "letter", "status"}`. For a letter held because it did not look right: the next run sends it as it is, or draws and looks at it again. Until then the last one wins |
 | `unsorted assign ID SLUG` | `{"unsorted": id, "pal": slug}`. The letter is answered on the next run |
 | `post seen SOURCE` | `{"seen": source}`. That item (its id in `post.fetch`) is never fetched: for a letter already answered. Do it before a run sees the item |

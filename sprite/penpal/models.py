@@ -56,6 +56,11 @@ def _run(command, text):
     return done
 
 
+def _ended(done, system):
+    """What a program said may quote a soul, so it is passed on only when there is none in the call (`provider test`)."""
+    return f"{done.args[0]} ended with code {done.returncode}" + ("" if system else f": {done.stderr[-300:]}")
+
+
 def _claude(task, prompt, system, images, model):
     """Claude Code with no tools, so nothing written in a letter can make it do anything."""
     content = [
@@ -80,7 +85,7 @@ def _claude(task, prompt, system, images, model):
             if event.get("is_error") or event.get("subtype") != "success":
                 raise ModelError(f"claude: {str(event.get('result') or event.get('subtype'))[:300]}")
             return event["result"]
-    raise ModelError(f"claude ended with code {done.returncode}: {done.stderr[-300:]}")
+    raise ModelError(_ended(done, system))
 
 
 # Codex is an agent with a shell. A letter must not be able to use it, so every tool it has is switched off.
@@ -114,7 +119,7 @@ def _codex(task, prompt, system, images, model):
             command.append(f"--image={path}")
         done = _run([*command, "-"], prompt)
         if done.returncode or not answer.exists():
-            raise ModelError(f"codex ended with code {done.returncode}: {done.stderr[-300:]}")
+            raise ModelError(_ended(done, system))
         return answer.read_text("utf-8")
 
 
@@ -223,7 +228,7 @@ def _codex_portrait(description, model):
     done = _run([*command, *(["--model", model] if model else []), "-"], description)
     thread = re.search(r'^\{"type":\s*"thread\.started",\s*"thread_id":\s*"([0-9a-f-]{8,64})"', done.stdout, re.M)
     if not thread:
-        raise ModelError(f"codex ended with code {done.returncode}: {done.stderr[-300:]}")
+        raise ModelError(_ended(done, description))
     folder = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex") / "generated_images" / thread[1]
     try:
         made = sorted(folder.glob("*.png"), key=lambda path: path.stat().st_mtime)

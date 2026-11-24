@@ -143,6 +143,8 @@ def pal_soul(args):
     soul = sys.stdin.read().strip()
     if not soul:
         raise ValueError("a soul cannot be empty")
+    if len(soul) > 20_000 or "\0" in soul:  # it goes on a command line
+        raise ValueError("a soul must be plain text of at most 20000 characters")
     with store.locked(store.data() / "locks" / "pals", wait=5):  # not while they are being archived
         store.write(pals.named(args.slug).dir / "SOUL.md", soul + "\n")
     return {"pal": args.slug, "ok": True}

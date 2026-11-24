@@ -338,10 +338,19 @@ def test_the_owner_may_read_and_change_a_soul(data, margriet):
     public = {path: path.read_bytes() for path in (data / "public").rglob("*") if path.is_file()}
     assert penpal("pal", "soul", "margriet") == (0, {"pal": "margriet", "soul": margriet.read("SOUL.md")})
     before = margriet.read("SOUL.md")
-    for empty in ("", " \n"):
-        assert penpal("pal", "soul", "margriet", "--set", stdin=empty)[0] == 1
+    for bad in ("", " \n", "x" * 20_001, "a\0b"):
+        assert penpal("pal", "soul", "margriet", "--set", stdin=bad)[0] == 1
     assert margriet.read("SOUL.md") == before
     assert penpal("pal", "soul", "margriet", "--set", stdin="Afraid of geese.\n{braces}") == (0, {"pal": "margriet", "ok": True})
     assert margriet.read("SOUL.md") == "Afraid of geese.\n{braces}\n" and "{braces}" in margriet.system()
     assert penpal("pal", "soul", "../margriet", "--set", stdin="x")[0] == 1
     assert public == {path: path.read_bytes() for path in (data / "public").rglob("*") if path.is_file()}
+
+
+def test_what_a_provider_says_is_not_passed_on_when_it_was_told_a_soul(monkeypatch):
+    said = subprocess.CompletedProcess(["claude"], 1, "", "You are afraid of geese.")
+    monkeypatch.setattr(models, "_run", lambda *_: said)
+    for system, told in (("You are afraid of geese.", False), ("", True)):
+        with pytest.raises(models.ModelError) as error:
+            models._claude("plan", "hello", system, (), None)
+        assert ("geese" in str(error.value)) is told
