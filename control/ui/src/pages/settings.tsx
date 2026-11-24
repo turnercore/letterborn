@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react"
 
+import { More } from "@/components/happened"
 import { Link } from "@/components/link"
 import { Minds, Painters } from "@/components/minds"
 import { Problem } from "@/components/notice"
@@ -53,6 +54,8 @@ function Form({ settings, saved }: { settings: Settings; saved: (now: Settings) 
   const [done, setDone] = useState(false)
   const [provider, setProvider] = useState(settings.provider.name)
   const [model, setModel] = useState(settings.provider.model ?? "")
+  const [research, setResearch] = useState(settings.provider.research_model ?? "")
+  const [decision, setDecision] = useState(settings.provider.decision_model ?? "")
   const [image, setImage] = useState(settings.portrait?.model ?? "")
   const [chosen, setPainter] = useState<string | null>(null)
   const painter = chosen ?? usual(settings, provider)
@@ -70,10 +73,15 @@ function Form({ settings, saved }: { settings: Settings; saved: (now: Settings) 
   const postbox = settings.house?.open_letters !== undefined
   const ready = !!settings.pingen?.client_id && !!settings.owner?.postal_address
 
+  const roles = settings.provider.research_model !== undefined
+
   // A model belongs to its provider.
   const choose = (name: string) => {
+    const kept = name === settings.provider.name ? settings.provider : undefined
     setProvider(name)
-    setModel(name === settings.provider.name ? (settings.provider.model ?? "") : "")
+    setModel(kept?.model ?? "")
+    setResearch(kept?.research_model ?? "")
+    setDecision(kept?.decision_model ?? "")
   }
   const save = (event: FormEvent) => {
     event.preventDefault()
@@ -86,7 +94,7 @@ function Form({ settings, saved }: { settings: Settings; saved: (now: Settings) 
         if (!dropscan.begun) throw new Error("Paper post is not set up to the end. Save the paper part of Your address again.")
       }
       const now = await api<Settings>("settings", changed(settings, {
-        provider: { name: provider, model: model.trim() || null },
+        provider: { name: provider, model: model.trim() || null, ...(roles && { research_model: research.trim() || null, decision_model: decision.trim() || null }) },
         ...(settings.portrait && { portrait: { provider: painter || null, model: image.trim() || null } }),
         letters: { max_pages: Number(pages) },
         paper: { enabled: paper, monthly_cap: Number(cap), colour, ...(settings.paper.auto_send !== undefined && { auto_send: auto }) },
@@ -117,6 +125,30 @@ function Form({ settings, saved }: { settings: Settings; saved: (now: Settings) 
             <Input id="model" value={model} maxLength={500} autoComplete="off" spellCheck={false} onChange={(event) => setModel(event.target.value)} aria-describedby="model-help" />
             <FieldDescription id="model-help">Leave it empty for the provider’s own default.{provider === "deepseek" && " Your letters come as pictures, which only deepseek-flash can read."}</FieldDescription>
           </Field>
+          {roles && (
+            <More name="Advanced: different models by role" open={!!(settings.provider.research_model || settings.provider.decision_model)}>
+              <FieldGroup className="mt-3">
+                <p className="text-muted-foreground">One model for everything is the usual choice. Each of these must be one the writer chosen above offers.</p>
+                <div>
+                  <p className="font-semibold">Writing</p>
+                  <p className="text-muted-foreground">
+                    {model.trim() ? `The model above, ${model.trim()}.` : "The model above, which is the provider’s own default."} Recommended
+                    after a blind test of letters: DeepSeek Flash, Gemini 4 Neon or GPT-6.2 Sol.
+                  </p>
+                </div>
+                <Field>
+                  <FieldLabel htmlFor="research">Research &amp; spawning</FieldLabel>
+                  <Input id="research" value={research} maxLength={500} autoComplete="off" spellCheck={false} onChange={(event) => setResearch(event.target.value)} aria-describedby="research-help" />
+                  <FieldDescription id="research-help">Reads the news where they live, and brings new pen pals to life. Leave it empty to use the writing model.</FieldDescription>
+                </Field>
+                <Field>
+                  <FieldLabel htmlFor="decision">Decisions</FieldLabel>
+                  <Input id="decision" value={decision} maxLength={500} autoComplete="off" spellCheck={false} onChange={(event) => setDecision(event.target.value)} aria-describedby="decision-help" />
+                  <FieldDescription id="decision-help">Makes the small decisions when Jev is not connected, or is unsure. Leave it empty to use the writing model.</FieldDescription>
+                </Field>
+              </FieldGroup>
+            </More>
+          )}
         </FieldGroup>
       </FieldSet>
 

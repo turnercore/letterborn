@@ -190,13 +190,13 @@ def test_a_provider_that_does_not_answer_is_not_kept(client, home, monkeypatch, 
             raise error
         if args == ("settings", "set"):
             changes.append(json.loads(stdin)["provider"])
-        return {"provider": {"name": "claude", "model": "m"}}
+        return {"provider": {"name": "claude", "model": "m", "research_model": "r", "decision_model": ""}}
 
     monkeypatch.setattr(home, "penpal", penpal)
     for name in ("claude", "codex"):
         assert client.post("/api/provider/test", json={"name": name}, **HTTPS).status_code == (502 if error else 200)
-    back = [{"name": "claude", "model": "m"}] if error else []
-    assert changes == [{"name": "codex", "model": None}, *back]
+    back = [{"name": "claude", "model": "m", "research_model": "r"}] if error else []
+    assert changes == [{"name": "codex", "model": None, "research_model": None}, *back]
 
 
 def test_a_painter_may_be_slow(client, home, monkeypatch):

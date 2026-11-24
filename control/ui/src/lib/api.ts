@@ -122,7 +122,7 @@ export type Settings = {
   pinecone?: { connector?: string }
   box?: { connector?: string }
   dropscan?: { connector?: string; scanbox?: string }
-  provider: { name: string; model?: string; base_url?: string; image_model?: string }
+  provider: { name: string; model?: string; base_url?: string; image_model?: string; research_model?: string; decision_model?: string }
   openai?: { connector?: string }
   gemini?: { connector?: string }
   deepseek?: { connector?: string }
