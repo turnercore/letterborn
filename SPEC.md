@@ -308,7 +308,7 @@ Each of these changes the build if it fails.
 4. OpenRouter can generate a portrait (Codex can, headless, checked 23 Nov on a desktop machine; not yet on a Sprite).
 5. The AgentMail connector, limited to the one inbox, can handle attachments both ways, report sender checks on incoming mail, and take a 3-page letter under 6 MB.
 6. Exa's connector is available to the org ("availability varies during rollout"). Fallback: another search connector.
-7. Dropscan's API works as a Custom API connector (the token itself works, checked 23 Nov). Whether a `c/o` line is delivered.
+7. Dropscan's API works as a Custom API connector (checked from a Sprite on 23 Nov, except a real PDF download). Only if that fails: Dropscan's own Box integration, which uploads every scan to Box (Turner). Whether a `c/o` line is delivered.
 8. Pingen's staging accepts our PDF, laid out from the official template.
 9. Jev's request shape and limits; which Pinecone and Box endpoints their connectors forward (Box must forward file downloads, or photos have no way in), and whether Pinecone can embed text itself.
 10. The handwriting port's speed on a Sprite.
