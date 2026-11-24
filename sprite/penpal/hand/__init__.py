@@ -36,7 +36,7 @@ def render_letter(
     text, out_dir, *, style, bias, variant="plain", recipient=None, name=None, place=None, portrait=None, colour=False,
     max_pages=2, seed=None, line_seeds={}, texture=True,
 ):
-    """Write `text` by hand into page-1.png, ... and letter.pdf in `out_dir`.
+    """Write `text` by hand into page-1.png, ... and letter.pdf in `out_dir`, with each page's strokes in page-1.json, ...
 
     A newline starts a new line and a blank line a new paragraph. The last short line
     before any P.S. is the signature, and is written larger.
@@ -103,10 +103,12 @@ def render_letter(
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     for number in range(1, MOST_PAGES + 1):  # pages of an earlier, longer render
-        (out_dir / f"page-{number}.png").unlink(missing_ok=True)
+        for kind in ("png", "json"):
+            (out_dir / f"page-{number}.{kind}").unlink(missing_ok=True)
     paths = [out_dir / f"page-{i + 1}.png" for i in range(n_pages)]
     for path, strokes in zip(paths, pages):
         layout.draw_png(path, strokes, ink, layout.TEXTURE if texture else layout.PLAIN)
+        layout.save_strokes(path.with_suffix(".json"), strokes, ink)
     pdf = out_dir / "letter.pdf"
     layout.draw_pdf(pdf, pages, ink, cover)
     return Letter(paths, pdf, lines)

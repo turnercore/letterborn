@@ -1,3 +1,4 @@
+import json
 import pickle
 import re
 import subprocess
@@ -187,6 +188,29 @@ def test_the_texture_is_read_before_threads_share_it():
     subprocess.run([sys.executable, "-c", read], check=True)
 
 
+def rounded(points):
+    """The curve through the points, as the README says."""
+    if len(points) < 4:
+        return points
+    p0, p1, p2, p3 = np.vstack([points[:1], points[:-2]]), points[:-1], points[1:], np.vstack([points[2:], points[-1:]])
+    steps = [p1 + t / 2 * (p2 - p0 + t * (2 * p0 - 5 * p1 + 4 * p2 - p3 + t * (3 * (p1 - p2) + p3 - p0))) for t in (0, 0.25, 0.5, 0.75)]
+    return np.vstack([np.stack(steps, axis=1).reshape(-1, 2), points[-1:]])
+
+
+def test_the_strokes_draw_the_page(fake_hand, tmp_path):
+    for variant, how in (("plain", {}), ("paper", {"recipient": ADDRESS, "name": "Jan", "place": "Delft, Netherlands"})):
+        letter = render_letter(SAMPLE, tmp_path, style=0, bias=0.8, seed=1, variant=variant, max_pages=4, **how)
+        assert len(letter.pages) > 1
+        for path in letter.pages:
+            page = json.loads(path.with_suffix(".json").read_text())
+            assert (page["size"], page["pen_width"], tuple(page["ink"])) == (
+                [210, 297], layout.PEN_WIDTH, layout.BLUE if variant == "plain" else layout.BLACK)
+            strokes = [rounded(np.array(stroke)) for stroke in page["strokes"]]
+            layout.draw_png(tmp_path / "again.png", strokes, page["ink"], layout.TEXTURE)
+            first, again = ink(path), ink(tmp_path / "again.png")
+            assert (first & again).sum() > 0.95 * (first | again).sum()
+
+
 def check_email(letter):
     """Four pages and the PDF, base64-encoded, fit in AgentMail's 6 MB with room for the text."""
     assert len(letter.pages) == 4
@@ -200,7 +224,7 @@ def test_full_letter_fits_in_an_email(fake_hand, tmp_path):
 def test_rerender_removes_stale_pages(fake_hand, tmp_path):
     render_letter(SAMPLE, tmp_path, style=0, bias=0.8, max_pages=3)
     render_letter("Hello.", tmp_path, style=0, bias=0.8)
-    assert sorted(p.name for p in tmp_path.iterdir()) == ["letter.pdf", "page-1.png"]
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["letter.pdf", "page-1.json", "page-1.png"]
 
 
 @pytest.mark.parametrize("max_pages, pages", [(1, 2), (2, 3), (3, 4), (4, 5)])
