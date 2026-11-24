@@ -151,8 +151,15 @@ def _message(reply):
     return reply["choices"][0]["message"]
 
 
+GEMINI_MOST = 7_000_000  # Fly's connector refuses more than 8 MB; this is for the pictures
+
+
 def _gemini(task, prompt, system, images, model):
     _, default, less = KEYED["gemini"]
+    for quality in (60, 35, 15):
+        if sum(map(len, images)) * 4 / 3 <= GEMINI_MOST:
+            break
+        images = [jpeg(Image.open(io.BytesIO(image)), quality) for image in images]
     parts = [{"inlineData": {"mimeType": "image/jpeg", "data": _b64(image)}} for image in images] + [{"text": prompt}]
     body = {"contents": [{"role": "user", "parts": parts}]} | (less if task in QUICK else {})
     if system:
@@ -323,4 +330,5 @@ def test():
 
 def test_portrait():
     if not portrait("A small quiet painting of one red apple on a wooden table. Generate the picture, nothing else.", private=False):
-        raise ModelError(f"{painter()[0]} cannot paint: choose who paints in portrait.provider")
+        who = painter()[0]
+        raise ModelError("nobody paints: portrait.provider is none" if who == "none" else f"{who} cannot paint: choose who paints in portrait.provider")
