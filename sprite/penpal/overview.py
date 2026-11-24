@@ -34,6 +34,41 @@ def avatar(slug):
     return next((f"/{name}" for name in names if (store.data() / "public" / name).exists()), None)
 
 
+def show(pal):
+    """Everything their page in the panel needs. The letters' text and pages, but never the soul, an address or a PDF."""
+    entries = pal.ledger()["letters"]
+    return {
+        "pal": pal.slug, "name": pal.setup["name"], "place": pal.place, "country": pal.place["country"],
+        "born": pal.setup["born"], "days_lived": pal.days_lived(), "paused": pal.setup["paused"], "page": f"/{pal.slug}/",
+        "avatar": avatar(pal.slug), "portrait": "portrait.png" if (pal.dir / "portrait.png").exists() else None,
+        "weather": store.read_json(pal.dir / "weather.json"), "totals": totals(pal, entries),
+        "letters": [_letter(pal, number, entry) for number, entry in sorted(entries.items())],
+        "diary": [
+            {"date": date, "text": text.strip(), "published": published == "yes"}
+            for date in reversed(pal.diary_dates()) for published, _, text in reversed(BLOCK.findall(pal.read(f"diary/{date}.md")))
+        ],
+        "activity": activity([pal]),
+    }
+
+
+def _letter(pal, number, entry):
+    reply = entry.get("reply")
+    intro = entry["kind"] == "intro"
+    return {
+        "letter": number, "state": entry["state"], "error": entry.get("error"),
+        "in": None if intro else {
+            "channel": entry["kind"], "received": entry["received"], "read": entry.get("read_at"),
+            "text": pal.read(f"letters/{number}-in.md").strip() or None, "files": entry.get("files", []),
+        },
+        "out": reply and {
+            "channel": reply["payload"]["channel"], "status": reply["status"], "reason": reply.get("reason"),
+            "answered": reply.get("written_at"), "sent": reply.get("sent_at"), "handed": reply.get("handed_at"),
+            "delivery": reply.get("delivery"), "text": pal.read(f"letters/{number}-out.md").strip() or None,
+            "pages": reply["payload"]["pages"],
+        },
+    }
+
+
 def paper():
     try:
         sent = letters.paper_this_month()
