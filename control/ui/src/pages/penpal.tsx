@@ -1,6 +1,7 @@
-import { useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 
 import { Confirm } from "@/components/confirm"
+import { GoAhead } from "@/components/go-ahead"
 import { Happened, More } from "@/components/happened"
 import { Problem } from "@/components/notice"
 import { Page } from "@/components/page"
@@ -17,7 +18,7 @@ import { Waking } from "@/components/waking"
 import { api, picture, type Between, type HomeReply, type Letter, type Penpal } from "@/lib/api"
 import { go, usePath } from "@/lib/router"
 import { useAction, useLoad } from "@/lib/use-load"
-import { count, plainDate, when } from "@/lib/words"
+import { count, mail, plainDate, sealed, when } from "@/lib/words"
 
 export function PenpalPage() {
   const slug = usePath().split("/")[2]
@@ -70,7 +71,7 @@ export function PenpalPage() {
         </h2>
         <ol className="flex flex-col gap-12">
           {pal.letters.toReversed().map((one) => (
-            <Exchange key={one.letter} pal={pal} one={one} change={change} />
+            <Exchange key={one.letter} pal={pal} one={one} change={change} load={load} />
           ))}
         </ol>
       </section>
@@ -189,7 +190,7 @@ function Care({ pal, url, change }: { pal: Penpal; url?: string; change: Change 
   )
 }
 
-const STATES: Record<string, string> = { ready: "Waiting to go out", sending: "Being sent", release: "Goes out with the next run", redraw: "Is drawn again with the next run", held: "Held for you", failed: "Could not be sent" }
+const STATES: Record<string, string> = { ready: "Waiting to go out", sending: "Being sent", release: "Released, not out yet", redraw: "Is drawn again with the next run", held: "Held for you", failed: "Could not be sent", waiting: "Ready to be posted, once you say so", discarded: "Discarded, and never posted" }
 const CHANNELS: Record<string, string> = { email: "Email", paper: "Paper", box: "Photo" }
 
 /** Where their letter is. */
@@ -199,17 +200,28 @@ function state({ status, handed, sent, delivery }: NonNullable<Letter["out"]>) {
   return sent ? `Went out ${when(sent)}${delivery ? `, ${delivery}` : ""}` : status
 }
 
-function Exchange({ pal, one, change }: { pal: Penpal; one: Letter; change: Change }) {
+function Exchange({ pal, one, change, load }: { pal: Penpal; one: Letter; change: Change; load: () => void }) {
   const { busy, error, act } = useAction()
+  const update = (how: Partial<NonNullable<Letter["out"]>>) =>
+    change((now) => ({ letters: now.letters.map((each) => (each.letter === one.letter && each.out ? { ...each, out: { ...each.out, ...how } } : each)) }))
   const choose = (choice: string) =>
     act(async () => {
       const { status } = await api<{ status: string }>(`penpals/${pal.pal}/letters/${one.letter}/${choice}`, {})
-      change((now) => ({ letters: now.letters.map((each) => (each.letter === one.letter && each.out ? { ...each, out: { ...each.out, status } } : each)) }))
+      update({ status })
     })
   const scans = one.in?.files.filter((file) => /\.(png|jpe?g|webp)$/.test(file)) ?? []
   const papers = one.in?.files.filter((file) => file.endsWith(".pdf")) ?? []
   const out = one.out
+  const reply = useRef<HTMLDivElement>(null)
+  const chose = useRef(false)
+  useEffect(() => {
+    if (chose.current) reply.current?.focus({ preventScroll: true }) // the button that had it is gone
+    chose.current = false
+  }, [out?.status])
   const choices = out?.choices ?? []
+  const sheets = !!out?.pages.length && <Sheets pages={out.pages.map((page) => picture(pal.pal, page, out))} of={`${pal.name}’s letter`} />
+  const words = out?.text && <Words text={out.text} open={!out.pages.length} />
+  const waits = choices.includes("discard")
   return (
     <li className="grid items-start gap-x-12 gap-y-8 border-t border-input pt-6 md:grid-cols-2">
       {one.in ? (
@@ -222,11 +234,11 @@ function Exchange({ pal, one, change }: { pal: Penpal; one: Letter; change: Chan
         </div>
       ) : (
         <div className="flex flex-col gap-4">
-          <h3 className="font-semibold">The first letter</h3>
-          <p>How {pal.name} began.</p>
+          <h3 className="font-semibold">{Number(one.letter) ? "Unprompted" : "The first letter"}</h3>
+          <p>{Number(one.letter) ? `${pal.name} wrote without having been written to.` : `How ${pal.name} began.`}</p>
         </div>
       )}
-      <div className="flex min-w-0 flex-col gap-4">
+      <div ref={reply} tabIndex={-1} aria-label={out ? `${mail(pal.name, one.letter, out.proactive)}: ${state(out)}` : undefined} role="group" className="flex min-w-0 flex-col gap-4 outline-none">
         {out ? (
           <>
             <Head
@@ -234,9 +246,31 @@ function Exchange({ pal, one, change }: { pal: Penpal; one: Letter; change: Chan
               channel={out.channel}
               text={state(out)}
             />
-            {out.pages.length > 0 && <Sheets pages={out.pages.map((page) => picture(pal.pal, page, out))} of={`${pal.name}’s letter`} />}
-            {out.reason && out.status !== "sent" && <p className="text-destructive first-letter:uppercase">{out.reason}</p>}
-            {choices.length > 0 && (
+            {sealed(out) ? (
+              <More name="Read it here">
+                <div className="flex flex-col gap-4 pt-3">
+                  {sheets}
+                  {words}
+                </div>
+              </More>
+            ) : (
+              sheets
+            )}
+            {out.reason && !["sent", "waiting"].includes(out.status) && <p className="text-destructive first-letter:uppercase">{out.reason}</p>}
+            {waits && (
+              <GoAhead
+                pal={pal.pal}
+                letter={one.letter}
+                of={mail(pal.name, one.letter, out.proactive)}
+                release={out.status !== "release"}
+                onDone={(status) => {
+                  chose.current = true
+                  update(status === "release" ? { status, reason: null } : { status, reason: null, choices: [] })
+                  if (status === "sending") setTimeout(load, 20_000) // by then it is known what became of it
+                }}
+              />
+            )}
+            {choices.length > 0 && !waits && (
               <div className="flex flex-col items-start gap-3">
                 {error && <Problem>{error}</Problem>}
                 <div className="flex flex-wrap gap-3">
@@ -253,7 +287,7 @@ function Exchange({ pal, one, change }: { pal: Penpal; one: Letter; change: Chan
                 </div>
               </div>
             )}
-            {out.text && <Words text={out.text} open={!out.pages.length} />}
+            {!sealed(out) && words}
           </>
         ) : (
           <p className="text-muted-foreground">No reply yet.</p>

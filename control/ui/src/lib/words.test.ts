@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { test } from "node:test"
 
 import type { Overview, Settings, Status } from "./api.ts"
-import { needs, nextRun, painter, say } from "./words.ts"
+import { needs, nextRun, painter, say, sealed } from "./words.ts"
 
 const NOW = Date.parse("2026-11-24T12:00:00Z")
 const quiet: Status = {
@@ -65,6 +65,19 @@ test("what needs the owner is said", () => {
   )
 })
 
+test("a letter that costs postage asks first, and one on its way does not", () => {
+  const one = { pal: "g", letter: "0005", status: "", reason: null }
+  const waiting = [{ ...one, proactive: true, pages: ["1", "2"] }, { ...one, letter: "0004", proactive: false, pages: ["1"] }]
+  assert.deepEqual(texts(overview({ waiting })), ["Guanglu’s unprompted letter is ready to be posted", "Guanglu’s reply to letter 4 is ready to be posted"])
+  const held = (status: string, running: boolean, reason: string | null = null) => texts(overview({ running, held_paper: [{ ...one, status, reason }] })).length
+  assert.deepEqual([held("release", false), held("release", false, "used up"), held("sending", true), held("sending", false)], [0, 1, 0, 1])
+})
+
+test("a letter that waits is not shown before it is opened", () => {
+  const out = (status: string, choices: string[] = []) => sealed({ status, choices } as never)
+  assert.deepEqual([out("waiting"), out("release", ["release", "discard"]), out("release", ["release", "redraw"]), out("discarded"), out("sent"), out("held")], [true, true, false, true, false, false])
+})
+
 test("a home that is behind, private or unreadable is said, one that is updating is not", () => {
   const home = overview({}).home!
   assert.deepEqual(texts(overview({}, { version: "v2" })), ["Their home is on an older version"])
@@ -81,6 +94,7 @@ test("activity is said in plain words", () => {
   const said = (change: object) => say({ ...one, kind: "sent", ...change })
   assert.equal(said({}), "Guanglu’s reply to letter 3 went to the printer")
   assert.equal(said({ channel: "email", letter: "0000" }), "Guanglu’s first letter went out by email")
+  assert.equal(said({ proactive: true, kind: "handed" }), "Guanglu’s unprompted letter was handed to the post")
   assert.equal(said({ kind: "arrived" }), "A letter came for Guanglu, on paper")
   assert.equal(said({ kind: "arrived", pal: null, name: null, letter: null }), "A letter came that names nobody here")
   assert.equal(said({ kind: "diary", date: "2026-11-23", letter: null, channel: null }), "Guanglu wrote the diary for 23 November")

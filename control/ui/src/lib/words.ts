@@ -1,4 +1,4 @@
-import type { Activity, Overview, Settings } from "@/lib/api"
+import type { Activity, Letter, Overview, Settings, Waiting } from "@/lib/api"
 
 const DAY = 24 * 60 * 60 * 1000
 
@@ -53,8 +53,12 @@ export const count = (n: number, one: string, many = `${one}s`) => `${n} ${n ===
 /** "letter 3"; number 0000 is the pen pal's own first letter. */
 export const letter = (number: string) => (Number(number) ? `letter ${Number(number)}` : "the first letter")
 
-/** What goes out: their answer, or the letter they begin with. */
-const mail = (who: string, number: string) => (Number(number) ? `${who}’s reply to ${letter(number)}` : `${who}’s first letter`)
+/** What goes out: their answer, the letter they begin with, or one they wrote of their own accord. */
+export const mail = (who: string, number: string, proactive?: boolean) =>
+  proactive ? `${who}’s unprompted letter` : Number(number) ? `${who}’s reply to ${letter(number)}` : `${who}’s first letter`
+
+/** A letter that is better opened when it comes by post, or that never will. */
+export const sealed = (out: NonNullable<Letter["out"]>) => ["waiting", "sending", "discarded"].includes(out.status) || !!out.choices?.includes("discard")
 
 /** Fly starts the ping once a day, at about the same minute. */
 export function nextRun(lastPing: string, now = Date.now()) {
@@ -62,10 +66,10 @@ export function nextRun(lastPing: string, now = Date.now()) {
   return last + Math.max(1, Math.ceil((now - last) / DAY)) * DAY
 }
 
-export function say({ kind, name, letter: number, channel, date, to_name }: Activity) {
+export function say({ kind, name, letter: number, channel, date, to_name, proactive }: Activity) {
   const who = name ?? "A pen pal"
   const which = number ? letter(number) : "a letter"
-  const reply = mail(who, number ?? "0")
+  const reply = mail(who, number ?? "0", proactive)
   switch (kind) {
     case "arrived":
       return name ? `A letter came for ${name}${channel === "paper" ? ", on paper" : channel === "box" ? ", as a photo" : channel ? `, by ${channel}` : ""}` : "A letter came that names nobody here"
@@ -88,7 +92,7 @@ export function say({ kind, name, letter: number, channel, date, to_name }: Acti
   }
 }
 
-export type Need = { text: string; detail?: string | null; link?: [string, string] }
+export type Need = { text: string; detail?: string | null; link?: [string, string]; waiting?: Waiting & { name: string } }
 
 /** What the owner has to look at, most urgent first. */
 export function needs({ home, version, status, problem }: Overview, now = Date.now()): Need[] {
@@ -106,13 +110,20 @@ export function needs({ home, version, status, problem }: Overview, now = Date.n
     if (pal.error) found.push({ text: `${pal.name}’s letters cannot be shown`, detail: pal.error })
     for (const one of pal.problems ?? []) found.push({ text: `${pal.name} had trouble with ${letter(one.letter)}`, detail: one.error })
   }
+  for (const one of status.waiting ?? [])
+    found.push({
+      text: `${mail(name(one.pal), one.letter, one.proactive)} is ready to be posted`,
+      detail: `${count(one.pages.length, "page")} on paper, which costs postage. It waits until you say so.`,
+      waiting: { ...one, name: name(one.pal) },
+    })
   for (const [channel, items] of [["on paper", status.held_paper], ["by email", status.unsent_email]] as const)
     for (const one of items)
-      found.push({
-        text: `${mail(name(one.pal), one.letter)}, ${channel}, ${one.status === "failed" ? "could not be sent" : "has not been sent"}`,
-        detail: one.reason,
-        link: [`/penpals/${one.pal}`, "Look at it"],
-      })
+      if (!(one.status === "release" && !one.reason) && !(one.status === "sending" && status.running)) // on its way
+        found.push({
+          text: `${mail(name(one.pal), one.letter, one.proactive)}, ${channel}, ${one.status === "failed" ? "could not be sent" : "has not been sent"}`,
+          detail: one.reason,
+          link: [`/penpals/${one.pal}`, "Look at it"],
+        })
   if (status.unsorted.length)
     found.push({ text: `${count(status.unsorted.length, "letter names", "letters name")} nobody who lives here`, detail: "They are kept, unanswered, until you say who they are for.", link: ["/unsorted", "Sort them"] })
   for (const birth of status.births)

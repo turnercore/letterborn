@@ -259,6 +259,7 @@ def test_a_page_is_shown(client, home, path, kind):
         ("soul", {}, ("pal", "soul", "x")),
         ("letters/0002/release", {}, ("letter", "release", "x", "0002")),
         ("letters/0002/redraw", {}, ("letter", "redraw", "x", "0002")),
+        ("letters/0002/discard", {}, ("letter", "discard", "x", "0002")),
     ],
 )
 def test_the_owner_looks_after_a_pen_pal(client, home, path, body, command):

@@ -63,6 +63,10 @@ function Form({ settings, saved }: { settings: Settings; saved: (now: Settings) 
   const [each, setEach] = useState(!!settings.house?.penpals_write_each_other)
   const [open, setOpen] = useState(!!settings.house?.open_letters)
   const [daily, setDaily] = useState(String(settings.house?.open_letters_daily_cap ?? 20))
+  const [auto, setAuto] = useState(!!settings.paper.auto_send)
+  const [alone, setAlone] = useState(!!settings.proactive?.enabled)
+  const [apart, setApart] = useState(String(settings.proactive?.min_days ?? 7))
+  const [onPaper, setOnPaper] = useState(!!settings.proactive?.allow_paper)
   const postbox = settings.house?.open_letters !== undefined
   const ready = !!settings.pingen?.client_id && !!settings.owner?.postal_address
 
@@ -85,7 +89,8 @@ function Form({ settings, saved }: { settings: Settings; saved: (now: Settings) 
         provider: { name: provider, model: model.trim() || null },
         ...(settings.portrait && { portrait: { provider: painter || null, model: image.trim() || null } }),
         letters: { max_pages: Number(pages) },
-        paper: { enabled: paper, monthly_cap: Number(cap), colour },
+        paper: { enabled: paper, monthly_cap: Number(cap), colour, ...(settings.paper.auto_send !== undefined && { auto_send: auto }) },
+        ...(settings.proactive && { proactive: { enabled: alone, allow_paper: onPaper, ...(alone && { min_days: Number(apart) }) } }),
         ...(settings.house && {
           house: {
             penpals_write_each_other: each,
@@ -153,6 +158,33 @@ function Form({ settings, saved }: { settings: Settings; saved: (now: Settings) 
             <Switch id="each" checked={each} onCheckedChange={(on) => { setEach(on); setDone(false) }} aria-describedby="each-help" />
           </Field>
         )}
+        {settings.proactive && (
+          <FieldGroup className="mt-3">
+            <Field orientation="horizontal">
+              <FieldContent>
+                <FieldLabel htmlFor="alone">Let pen pals write unprompted</FieldLabel>
+                <FieldDescription id="alone-help">They write on their own only when something genuinely unusual or personal happens in their day.</FieldDescription>
+              </FieldContent>
+              <Switch id="alone" checked={alone} onCheckedChange={(on) => { setAlone(on); setDone(false) }} aria-describedby="alone-help" />
+            </Field>
+            {alone && (
+              <Field>
+                <FieldLabel htmlFor="apart">Minimum days between unprompted letters</FieldLabel>
+                <Input id="apart" type="number" inputMode="numeric" min={3} max={30} step={1} required className="max-w-28" value={apart} onChange={(event) => setApart(event.target.value)} aria-describedby="apart-help" />
+                <FieldDescription id="apart-help">From 3 to 30, for each pen pal. A few random days are added, so that it feels natural.</FieldDescription>
+              </Field>
+            )}
+            {alone && paper && (
+              <Field orientation="horizontal">
+                <FieldContent>
+                  <FieldLabel htmlFor="on-paper">Allow unprompted letters on paper</FieldLabel>
+                  <FieldDescription id="on-paper-help">Off, they come by email, and the postage stays predictable.</FieldDescription>
+                </FieldContent>
+                <Switch id="on-paper" checked={onPaper} onCheckedChange={(on) => { setOnPaper(on); setDone(false) }} aria-describedby="on-paper-help" />
+              </Field>
+            )}
+          </FieldGroup>
+        )}
       </FieldSet>
 
       {postbox && (
@@ -210,8 +242,21 @@ function Form({ settings, saved }: { settings: Settings; saved: (now: Settings) 
             </FieldContent>
             <Switch id="paper" checked={paper} disabled={!ready && !paper} onCheckedChange={(on) => { setPaper(on); setDone(false) }} aria-describedby="paper-help" />
           </Field>
+          {settings.paper.auto_send !== undefined && (
+            <Field orientation="horizontal">
+              <FieldContent>
+                <FieldLabel htmlFor="auto">Post paper letters automatically</FieldLabel>
+                <FieldDescription id="auto-help">
+                  {auto
+                    ? "They are posted as soon as they are written, up to the number below. What waits now goes out with the next run."
+                    : "A letter that is ready waits here, on the overview, until you send it or discard it. Nothing costs postage before."}
+                </FieldDescription>
+              </FieldContent>
+              <Switch id="auto" checked={auto} onCheckedChange={(on) => { setAuto(on); setDone(false) }} aria-describedby="auto-help" />
+            </Field>
+          )}
           <Field>
-            <FieldLabel htmlFor="cap">Most paper replies in a month</FieldLabel>
+            <FieldLabel htmlFor="cap">Most paper letters in a month</FieldLabel>
             <Input id="cap" type="number" inputMode="numeric" min={0} max={100} step={1} required className="max-w-28" value={cap} onChange={(event) => setCap(event.target.value)} aria-describedby="cap-help" />
             <FieldDescription id="cap-help">From 0 to 100, for all pen pals together.</FieldDescription>
           </Field>
