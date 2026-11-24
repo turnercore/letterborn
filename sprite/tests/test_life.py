@@ -300,6 +300,73 @@ def test_paper_switched_off_while_a_reply_is_drawn_does_not_go(data, margriet, a
     assert letter(margriet)["reply"]["status"] == "held" and len(outbox(data)) == 1
 
 
+def test_an_answer_finds_a_reply_whose_sending_was_cut_short(data, margriet, monkeypatch):
+    drop(data, "margriet/hello.txt")
+    real = post.send
+
+    def lost(*args):
+        real(*args)
+        raise TimeoutError
+
+    with monkeypatch.context() as patch:
+        patch.setattr(post, "send", lost)
+        live()
+    assert letter(margriet)["reply"]["status"] == "sending"
+    asked = []
+    monkeypatch.setattr(letters, "_whose", lambda *_: asked.append(1))
+    drop(data, "margriet/answer.txt", "Dear Margriet,\n\nThank you.\n\nSam")
+    real_fetch = letters.fetch
+    monkeypatch.setattr(letters, "fetch", lambda: (real_fetch(), letter(margriet)["reply"]["status"] == "sent" or 1 / 0))
+    assert not live()["errors"] and not asked
+    assert letter(margriet, "0002")["state"] == "sent" and len(outbox(data)) == 3
+
+
+def test_a_lost_reply_that_was_not_sent_waits_for_the_pen_pals_turn(data, margriet, monkeypatch):
+    drop(data, "margriet/hello.txt")
+    with monkeypatch.context() as patch:
+        patch.setattr(post, "send", lambda *_: 1 / 0)
+        live()
+    margriet.set_paused(True)
+    live()
+    assert letter(margriet)["reply"]["status"] == "sending" and len(outbox(data)) == 1
+
+
+def test_a_letter_of_an_archived_pen_pal_does_not_come_again(data, margriet):
+    item = post.Item("agentmail:1", "email", [drop(data, "a.txt")], lambda: None)
+    letters.receive(margriet, item.source, item.kind, item.files, "Hello")
+    pals.archive("margriet")
+    assert letters._seen("agentmail:1") and not letters._seen("agentmail:2")
+    archived = next((data / "archive").glob("*/ledger.json"))
+    archived.write_text('{"letters": {"0001": {"source": "box:é"')
+    assert letters._seen("box:é") and not letters._seen("box:2")
+    archived.write_text('{"letters": [1]}')
+    assert not letters._seen("box:2")
+
+
+def test_a_letter_for_somebody_who_is_gone_is_the_owners_to_assign(data, margriet, monkeypatch):
+    monkeypatch.setattr(letters, "_whose", lambda *_: margriet)
+    monkeypatch.setattr(letters, "_thread", lambda *_: margriet)
+    monkeypatch.setattr(post, "fetch", lambda: [post.Item("box:1", "box", [drop(data, "x.txt")], lambda: None, to="gone")])
+    letters.fetch()
+    letters.route(letters.unsorted()[0], pals.pals())
+    assert len(letters.unsorted()) == 1 and "0001" not in margriet.ledger()["letters"]
+    assert store.read_json(letters.unsorted()[0] / "item.json")["state"] == "unsorted"
+
+
+@pytest.mark.parametrize("paper", [False, True])
+def test_a_letter_from_a_folder_goes_to_whose_it_is(data, margriet, monkeypatch, paper):
+    other = pals.named(birth.birth(store.new_id(), PLACE)["pal"])
+    if paper:
+        store.change_settings({"owner": {"postal_address": ["Sam", "Markt 1"]}, "paper": {"enabled": True}})
+    monkeypatch.setattr(letters, "_whose", lambda *_: 1 / 0)
+    photo = drop(data, "x.txt")
+    monkeypatch.setattr(post, "fetch", lambda: [post.Item("box:1", "box", [photo], lambda: None, to=other.slug)])
+    live()
+    entry = letter(other)
+    assert entry["kind"] == "box" and entry["state"] == "sent" and "0001" not in margriet.ledger()["letters"]
+    assert entry["reply"]["payload"]["channel"] == ("paper" if paper else "email")
+
+
 def test_one_letter_is_given_once(data, margriet):
     fenna = pals.named(birth.birth(store.new_id(), PLACE)["pal"])
     drop(data, "a.txt")
