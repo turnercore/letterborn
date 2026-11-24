@@ -110,6 +110,10 @@ class Sprites:
         """Try a credential without keeping it."""
         return json.loads(self.request("POST", "/v1/oauth/connections/custom_api/test", body=body, timeout=30))["result"]
 
+    def box_sign_in(self):
+        """Where to sign in to Box. Coming back from there, to Sprites, makes the connection."""
+        return json.loads(self.request("GET", "/v1/oauth/box/authorize"))["authorize_url"]
+
     def set_policy(self, connection, policy):
         self.request("PUT", f"/v1/oauth/connections/{connection}", body={"access_policy": policy})
 

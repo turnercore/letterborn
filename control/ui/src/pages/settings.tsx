@@ -9,7 +9,7 @@ import { Field, FieldContent, FieldDescription, FieldGroup, FieldLabel, FieldLeg
 import { Input } from "@/components/ui/input"
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import { Switch } from "@/components/ui/switch"
-import { api, type Settings } from "@/lib/api"
+import { api, type PaperTest, type Settings } from "@/lib/api"
 import { useAction, useLoad } from "@/lib/use-load"
 import { PROVIDERS } from "@/lib/words"
 
@@ -66,6 +66,12 @@ function Form({ settings, saved }: { settings: Settings; saved: (now: Settings) 
     event.preventDefault()
     setDone(false)
     act(async () => {
+      if (paper && !settings.paper.enabled) {
+        const { dropscan, pingen } = await api<PaperTest>("paper/test", {})
+        const wrong = [dropscan, pingen].filter((one) => !one.ok).map((one) => one.message)
+        if (wrong.length) throw new Error(wrong.join(" "))
+        if (!dropscan.begun) throw new Error("Paper post is not set up to the end. Save the paper part of Your address again.")
+      }
       const now = await api<Settings>("settings", changed(settings, {
         provider: { name: provider, model: model.trim() || null, image_model: image.trim() || null },
         letters: { max_pages: Number(pages) },
@@ -132,7 +138,7 @@ function Form({ settings, saved }: { settings: Settings; saved: (now: Settings) 
             <Link href="/connectors" className="underline">
               Their connections
             </Link>
-            : the inbox, the news, judging and memory
+            : the inbox, the news, judging, memory and Box
           </li>
           <li>
             <Link href="/address" className="underline">
