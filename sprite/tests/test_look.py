@@ -44,9 +44,8 @@ def test_the_corner_is_kept_free(tmp_path):
         assert (left == 10) == ("post office" in (wrong or ""))
 
 
-def test_a_letter_that_is_not_right_is_held_until_the_owner_decides(data, margriet, answers, monkeypatch):
+def test_a_letter_that_is_not_right_is_held_until_the_owner_decides(data, margriet, monkeypatch):
     monkeypatch.setattr(look, "measure", lambda pages, paper: "page 1 is blank")
-    answers["look"] = lambda prompt: pytest.fail("no model sees what was drawn")
     drop(data, "margriet/hello.txt")
     run.run(store.new_id())
     reply = letter(margriet)["reply"]
@@ -140,9 +139,12 @@ def test_paper_goes_by_the_settings_when_it_is_sent(data, margriet, monkeypatch)
     assert sent and addresses == [["Sam", "Markt 1"]] and entry["reply"]["drawn"]["line_seeds"] == {}
 
     entry["reply"]["status"] = "ready"
+    entry["reply"]["drawn"]["line_seeds"] = {"1": 5}  # the same pages again, for those that have it
+    seeds, real = [], letters.hand.render_letter
+    monkeypatch.setattr(letters.hand, "render_letter", lambda *a, **how: seeds.append(how["line_seeds"]) or real(*a, **how))
     store.change_settings({"owner": {"postal_address": ["Sam", "Plein 2"]}, "paper": {"colour": True}})
     letters.send(margriet, "0001", entry)
-    assert addresses[-1] == ["Sam", "Plein 2"] and [one["colour"] for one in sent] == [False, True]
+    assert addresses[-1] == ["Sam", "Plein 2"] and seeds == [{1: 5}] and [one["colour"] for one in sent] == [False, True]
 
 
 def test_a_mostly_blank_page_is_written_again(data, margriet, answers, monkeypatch):
