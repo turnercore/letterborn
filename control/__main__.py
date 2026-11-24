@@ -63,11 +63,18 @@ def checkpoint(home, run):
         if not last or last["run"] != run or not last["finished"]:
             return None
         made = home.sprites.checkpoint(home.name, OURS + last["finished"][:10])
-        ours = [one for one in home.sprites.checkpoints(home.name) if one.get("comment", "").startswith(OURS)]
-        for old in sorted(ours, key=lambda one: one["create_time"])[:-KEPT]:
-            home.sprites.drop_checkpoint(home.name, old["id"])
+        try:
+            prune(home)
+        except Exception as error:
+            print(f"the old checkpoints are still there: {error}", flush=True)
         return made
     return None
+
+
+def prune(home):
+    ours = [one for one in home.sprites.checkpoints(home.name) if (one.get("comment") or "").startswith(OURS)]
+    for old in sorted(ours, key=lambda one: one["create_time"])[:-KEPT]:
+        home.sprites.drop_checkpoint(home.name, old["id"])
 
 
 def update(home):

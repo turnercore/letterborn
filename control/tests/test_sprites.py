@@ -136,12 +136,13 @@ DONE = {"running": False, "last_run": {"run": "r1", "finished": "2026-11-26T12:0
 
 def test_a_finished_run_leaves_a_checkpoint_and_the_last_five_are_kept(fake, home, run):
     home.sprites.checkpoint(home.name, "the owner's")
+    home.sprites.checkpoint(home.name, None)
     for n in range(6):
         home.sprites.checkpoint(home.name, f"{cli.OURS}{n}")
     run += [{"running": True, "last_run": None}, b"", DONE]
     assert cli.daily(home) == {"started": True, "run": "r1", "checkpoint": "Checkpoint made"} and not run
-    assert [one["comment"].removeprefix(cli.OURS) for one in fake.sprites[home.name]["checkpoints"]] == [
-        "2026-11-26", "5", "4", "3", "2", "the owner's",
+    assert [(one["comment"] or "").removeprefix(cli.OURS) or None for one in fake.sprites[home.name]["checkpoints"]] == [
+        "2026-11-26", "5", "4", "3", "2", None, "the owner's",
     ]
 
 
@@ -162,6 +163,13 @@ def test_the_run_stands_when_the_checkpoint_fails(fake, home, run, reply, capsys
     run.append(DONE)
     assert cli.daily(home) == {"started": True, "run": "r1"}
     assert "no checkpoint: " in capsys.readouterr().out
+
+
+def test_a_checkpoint_stands_when_the_old_ones_cannot_go(fake, home, run, monkeypatch, capsys):
+    monkeypatch.setattr(home.sprites, "checkpoints", lambda name: [{}] * 7 + [{"comment": f"{cli.OURS}1"}])
+    run.append(DONE)
+    assert cli.daily(home)["checkpoint"] == "Checkpoint made"
+    assert "still there" in capsys.readouterr().out
 
 
 def test_a_run_without_an_end_is_not_waited_for_for_ever(fake, home, run, monkeypatch):
