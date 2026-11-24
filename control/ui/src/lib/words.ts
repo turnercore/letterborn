@@ -27,6 +27,7 @@ export const KEYS = [
   ["openai", "OpenAI", "A key from OpenAI, apart from a ChatGPT subscription", "platform.openai.com/api-keys"],
   ["gemini", "Gemini", "A key from Google AI Studio", "aistudio.google.com/apikey"],
   ["deepseek", "DeepSeek", "A key from DeepSeek, which writes but does not paint", "platform.deepseek.com/api_keys"],
+  ["ollama", "Ollama Cloud", "A key from Ollama, whose open models write but do not paint", "ollama.com/settings/keys"],
 ]
 export const PROVIDERS = [...SUBSCRIPTIONS, ...KEYS]
 export const PAINTERS = [
@@ -41,7 +42,7 @@ export const paints = (name: string) => PAINTERS.some(([painter]) => painter ===
 
 /** Whether it has the key it needs, if it needs one. */
 export const hasKey = (settings: Settings, name: string) =>
-  name === "openrouter" ? !!settings.provider.base_url : !KEYS.some(([key]) => key === name) || !!settings[name as "openai" | "gemini" | "deepseek"]?.connector
+  name === "openrouter" ? !!settings.provider.base_url : !KEYS.some(([key]) => key === name) || !!settings[name as "openai" | "gemini" | "deepseek" | "ollama"]?.connector
 
 /** Who paints until somebody is chosen: "" is the writer, or else the only one whose key is there. */
 export function painter(settings: Settings, writer: string) {

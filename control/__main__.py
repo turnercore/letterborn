@@ -10,6 +10,11 @@ from .home import VERSION, CommandFailed, NotInstalled, from_environment
 from .sprites import SpritesError
 
 
+RUN = 2 * 60 * 60  # at most this long is waited for a run to finish
+KEPT = 5
+OURS = "Letterborn, after the run of "  # a checkpoint whose comment starts otherwise is not ours to delete
+
+
 def is_scheduled():
     """False for the start the installer makes, right after it has built the image this runs from."""
     built = re.search(r":penpal-(\d+)", os.environ.get("FLY_IMAGE_REF", ""))
@@ -29,6 +34,40 @@ def ping(home):
                 raise
             print(f"{error}; trying again in {wait} s", flush=True)
             time.sleep(wait)
+
+
+def daily(home):
+    """The run, and a checkpoint when it has finished. The checkpoint is extra: whatever goes wrong with it is only printed."""
+    started = ping(home)
+    if started.get("started"):
+        try:
+            started["checkpoint"] = checkpoint(home, started["run"])
+        except Exception as error:
+            print(f"no checkpoint: {error}", flush=True)
+    return started
+
+
+def checkpoint(home, run):
+    """Wait for the run, keep the Sprite's disk as it then is, and let go of our oldest. None if the run did not finish."""
+    give_up = time.monotonic() + RUN
+    while time.monotonic() < give_up:
+        time.sleep(60)
+        try:
+            status = home.penpal("status")
+        except (SpritesError, CommandFailed) as error:
+            print(f"{error}; looking again in 60 s", flush=True)
+            continue
+        if status["running"]:
+            continue
+        last = status["last_run"]
+        if not last or last["run"] != run or not last["finished"]:
+            return None
+        made = home.sprites.checkpoint(home.name, OURS + last["finished"][:10])
+        ours = [one for one in home.sprites.checkpoints(home.name) if one.get("comment", "").startswith(OURS)]
+        for old in sorted(ours, key=lambda one: one["create_time"])[:-KEPT]:
+            home.sprites.drop_checkpoint(home.name, old["id"])
+        return made
+    return None
 
 
 def update(home):
@@ -59,7 +98,7 @@ def main():
 
         return serve(create_app(), listen="*:8080", threads=8)
     home = from_environment()
-    action = {"ping": ping, "update": update, "state": lambda home: report(home.state())}[command]
+    action = {"ping": daily, "update": update, "state": lambda home: report(home.state())}[command]
     try:
         print(json.dumps({"control": VERSION, command: action(home)}), flush=True)
     except (SpritesError, CommandFailed) as error:

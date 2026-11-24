@@ -102,7 +102,7 @@ export type Status = {
     finished: string | null
     errors: number
     only?: "post" | "diary" | null
-    lines?: { pal: string | null; text: string; error: string | null }[]
+    lines?: { pal: string | null; text: string; error: string | null; confidence?: number | null }[]
   } | null
   births: Birth[]
   waiting?: Waiting[]
@@ -129,6 +129,7 @@ export type Settings = {
   openai?: { connector?: string }
   gemini?: { connector?: string }
   deepseek?: { connector?: string }
+  ollama?: { connector?: string }
   portrait?: { provider?: string; model?: string }
   letters: { max_pages: number }
   paper: { enabled: boolean; monthly_cap: number; colour?: boolean; auto_send?: boolean }

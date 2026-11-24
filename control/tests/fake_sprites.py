@@ -14,6 +14,8 @@ class FakeSprites(ThreadingHTTPServer):
         self.sprites = {}  # name -> {"public", "files", "services", "commands"}
         self.reply = lambda argv: b"\x03\x00"  # what exec answers
         self.exec_status = 200
+        self.made = 0  # checkpoints, in all
+        self.checkpoint_reply = b'{"type":"info","data":"..."}\n{"type":"complete","data":"Checkpoint made"}\n'
         self.stdin = None  # of the last command: the query's say, and the body
         threading.Thread(target=self.serve_forever, daemon=True).start()
 
@@ -45,7 +47,7 @@ class Handler(BaseHTTPRequestHandler):
             name = json.loads(body)["name"]
             if name in fake.sprites:
                 return self.answer(409, {"error": "already exists"})
-            fake.sprites[name] = {"public": False, "files": {}, "services": {}, "commands": []}
+            fake.sprites[name] = {"public": False, "files": {}, "services": {}, "commands": [], "checkpoints": []}
             return self.answer(201, {"name": name})
         sprite = fake.sprites.get(path[0])
         if sprite is None:
@@ -71,6 +73,16 @@ class Handler(BaseHTTPRequestHandler):
             case "POST", ["services", service, "start"]:
                 sprite["services"][service]["status"] = "running"
                 return self.answer(200, {})
+            case "POST", ["checkpoint"]:
+                fake.made += 1
+                new = {"id": f"v{fake.made}", "create_time": f"2026-11-24T13:07:{fake.made:02}Z", **json.loads(body)}
+                sprite["checkpoints"].insert(0, new)
+                return self.answer(200, fake.checkpoint_reply)
+            case "GET", ["checkpoints"]:
+                return self.answer(200, [{"id": "Current", "create_time": "2026-11-24T13:08:00Z"}, *sprite["checkpoints"]])
+            case "DELETE", ["checkpoints", which]:
+                sprite["checkpoints"] = [one for one in sprite["checkpoints"] if one["id"] != which]
+                return self.answer(200, b"")
             case "POST", ["exec"]:
                 argv = [value for key, value in query if key == "cmd"]
                 sprite["commands"].append(argv)
@@ -78,4 +90,4 @@ class Handler(BaseHTTPRequestHandler):
                 return self.answer(fake.exec_status, fake.reply(argv))
         self.answer(404, {"error": "no such endpoint"})
 
-    do_GET = do_PUT = do_POST = handle_any
+    do_GET = do_PUT = do_POST = do_DELETE = handle_any

@@ -20,6 +20,8 @@ It installs the Fly command line tool if you don't have it, signs you in, and as
 
 **To update**, paste it again and give the same app name. That updates the web page, the daily ping and, if the pen pals have a home, the code in it. Nothing they have written is touched.
 
+**To go back a day**, restore a checkpoint: `sprite checkpoint list -s letterborn`, then `sprite restore -s letterborn <id>`. One is made after every daily run that finishes, and the last five are kept, so what you delete is still in them for that long. They are on the same Sprite, so they are not a backup of it.
+
 What it creates on Fly:
 
 | What | Costs while idle |

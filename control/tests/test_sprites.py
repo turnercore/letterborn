@@ -1,4 +1,5 @@
 import io
+import json
 import subprocess
 import tarfile
 import time
@@ -113,6 +114,61 @@ def test_ping_tries_again_then_gives_up(fake, home, monkeypatch):
     fake.reply = says("no", 1)
     with pytest.raises(CommandFailed):
         cli.ping(home)
+
+
+@pytest.fixture
+def run(fake, home, monkeypatch):
+    """What the home answers to `run`, and then to each `status`."""
+    monkeypatch.setattr(cli.time, "sleep", lambda seconds: None)
+    home.sprites.create(home.name)
+    replies = [{"started": True, "run": "r1"}]
+
+    def reply(argv):
+        answer = replies.pop(0)
+        return answer if isinstance(answer, bytes) else b"\x01" + json.dumps(answer).encode() + b"\x03\x00"
+
+    fake.reply = reply
+    return replies
+
+
+DONE = {"running": False, "last_run": {"run": "r1", "finished": "2026-11-26T12:00:00Z"}}
+
+
+def test_a_finished_run_leaves_a_checkpoint_and_the_last_five_are_kept(fake, home, run):
+    home.sprites.checkpoint(home.name, "the owner's")
+    for n in range(6):
+        home.sprites.checkpoint(home.name, f"{cli.OURS}{n}")
+    run += [{"running": True, "last_run": None}, b"", DONE]
+    assert cli.daily(home) == {"started": True, "run": "r1", "checkpoint": "Checkpoint made"} and not run
+    assert [one["comment"].removeprefix(cli.OURS) for one in fake.sprites[home.name]["checkpoints"]] == [
+        "2026-11-26", "5", "4", "3", "2", "the owner's",
+    ]
+
+
+@pytest.mark.parametrize("last", [None, DONE["last_run"] | {"run": "r0"}, DONE["last_run"] | {"finished": None}])
+def test_a_run_that_did_not_finish_leaves_none(fake, home, run, last):
+    run.append({"running": False, "last_run": last})
+    assert cli.daily(home)["checkpoint"] is None and not fake.made
+
+
+def test_a_run_that_did_not_start_is_not_waited_for(fake, home, run):
+    run[:] = [{"started": False, "reason": "a run is already going"}]
+    assert cli.daily(home) == {"started": False, "reason": "a run is already going"} and not fake.made
+
+
+@pytest.mark.parametrize("reply", [b"", b"not json", b'{"type":"error","error":"no room"}'])
+def test_the_run_stands_when_the_checkpoint_fails(fake, home, run, reply, capsys):
+    fake.checkpoint_reply = reply
+    run.append(DONE)
+    assert cli.daily(home) == {"started": True, "run": "r1"}
+    assert "no checkpoint: " in capsys.readouterr().out
+
+
+def test_a_run_without_an_end_is_not_waited_for_for_ever(fake, home, run, monkeypatch):
+    monkeypatch.setattr(cli, "RUN", 0.2)
+    started = says('{"started": true, "run": "r1"}')
+    fake.reply = lambda argv: started(argv) if argv[-1] == "run" else says('{"running": true}')(argv)
+    assert cli.daily(home)["checkpoint"] is None and not fake.made
 
 
 def test_update_only_touches_an_out_of_date_home(fake, home):

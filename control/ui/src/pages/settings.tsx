@@ -123,7 +123,7 @@ function Form({ settings, saved }: { settings: Settings; saved: (now: Settings) 
           <Field>
             <FieldLabel htmlFor="model">Model</FieldLabel>
             <Input id="model" value={model} maxLength={500} autoComplete="off" spellCheck={false} onChange={(event) => setModel(event.target.value)} aria-describedby="model-help" />
-            <FieldDescription id="model-help">Leave it empty for the provider’s own default.{provider === "deepseek" && " Your letters come as pictures, which only deepseek-flash can read."}</FieldDescription>
+            <FieldDescription id="model-help">Leave it empty for the provider’s own default.{provider === "deepseek" && " Your letters come as pictures, which only deepseek-flash can read."}{provider === "ollama" && " Your letters come as pictures, so choose one that can read them, such as gemma4:31b."}</FieldDescription>
           </Field>
           {roles && (
             <More name="Advanced: different models by role" open={!!(settings.provider.research_model || settings.provider.decision_model)}>
@@ -236,8 +236,8 @@ function Form({ settings, saved }: { settings: Settings; saved: (now: Settings) 
             {open && (
               <Field>
                 <FieldLabel htmlFor="daily">Most postcards in a day</FieldLabel>
-                <Input id="daily" type="number" inputMode="numeric" min={1} max={100} step={1} required className="max-w-28" value={daily} onChange={(event) => setDaily(event.target.value)} aria-describedby="daily-help" />
-                <FieldDescription id="daily-help">From 1 to 100, for all pen pals together.</FieldDescription>
+                <Input id="daily" type="number" inputMode="numeric" min={1} max={200} step={1} required className="max-w-28" value={daily} onChange={(event) => setDaily(event.target.value)} aria-describedby="daily-help" />
+                <FieldDescription id="daily-help">From 1 to 200, for all pen pals together.</FieldDescription>
               </Field>
             )}
           </FieldGroup>

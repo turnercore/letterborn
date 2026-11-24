@@ -173,6 +173,9 @@ function Slip({ title, id, className, children }: { title: string; id: string; c
   )
 }
 
+/** How sure the judge was, from 0 to 1. */
+const sure = (confidence: number) => `(${Math.round(confidence * 100)}% sure)`
+
 function LastRun({ status, children }: { status: Status; children: ReactNode }) {
   const last = status.last_run
   const lines = last?.lines ?? []
@@ -202,6 +205,7 @@ function LastRun({ status, children }: { status: Status; children: ReactNode }) 
                 <li key={i} className="break-words">
                   {name(line.pal) && <span className="font-semibold">{name(line.pal)}: </span>}
                   {line.text}
+                  {typeof line.confidence === "number" && <span className="text-muted-foreground"> {sure(line.confidence)}</span>}
                   {line.error && <span className="block text-destructive">{line.error}</span>}
                 </li>
               ))}
