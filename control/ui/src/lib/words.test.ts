@@ -93,6 +93,7 @@ test("the only painter there is, is chosen", () => {
   assert.equal(who("claude", {}), "")
   assert.equal(who("claude", { gemini: key, deepseek: key }), "gemini")
   assert.equal(who("claude", { gemini: key, openai: key }), "") // theirs to pick
+  assert.equal(who("claude", { openai: key, portrait: { provider: "" } }), "openai")
   assert.equal(who("codex", { gemini: key }), "") // paints as well
   assert.equal(who("claude", { gemini: key, portrait: { provider: "none" } }), "none")
 })

@@ -46,7 +46,7 @@ export const hasKey = (settings: Settings, name: string) =>
 /** Who paints until somebody is chosen: "" is the writer, or else the only one whose key is there. */
 export function painter(settings: Settings, writer: string) {
   const found = KEYS.map(([name]) => name).filter((name) => paints(name) && hasKey(settings, name))
-  return settings.portrait?.provider ?? (!paints(writer) && found.length === 1 ? found[0] : "")
+  return settings.portrait?.provider || (!paints(writer) && found.length === 1 ? found[0] : "")
 }
 
 export const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`

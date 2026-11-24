@@ -34,13 +34,16 @@ export function SettingsPage() {
   )
 }
 
+/** What is empty is also sent as null. */
+const was = (value: unknown) => (value === "" ? null : value)
+
 /** Only what was changed, so that a page left open does not undo what was set since. */
 function changed(before: Settings, after: Record<string, Record<string, unknown>>) {
   const old = before as unknown as Record<string, Record<string, unknown> | undefined>
   return Object.fromEntries(
     Object.entries(after).map(([section, values]) => [
       section,
-      Object.fromEntries(Object.entries(values).filter(([key, value]) => value !== (old[section]?.[key] ?? (key === "colour" ? false : null)))),
+      Object.fromEntries(Object.entries(values).filter(([key, value]) => value !== (was(old[section]?.[key]) ?? (key === "colour" ? false : null)))),
     ]),
   )
 }
