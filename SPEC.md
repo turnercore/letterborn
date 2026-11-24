@@ -179,7 +179,7 @@ With the Pinecone connector, every letter both ways, every diary entry and every
 
 ### The shoebox
 
-With the Box connector, each scan of the owner's letter and every letter a pen pal sends, on paper or by email, is filed as a PDF in a Box folder per pen pal. The folder is private; the owner may share it. Nothing is read back from the archive.
+With the Box connector, each scan of the owner's letter and every letter a pen pal sends, on paper or by email, is filed as a PDF in a Box folder per pen pal, inside one folder called "Letterborn" that we use if it is there and make if not. We never read or change anything outside it. The folder is private; the owner may share it. Nothing is read back from the archive.
 
 Box is also how photos of handwritten letters come in (decision 46), because the AgentMail connector refuses attachment downloads (checked 24 Nov). Each pen pal has a folder "To <name>", made by us. The owner puts photos or a PDF in it, with Box's phone app for example. The daily run reads what is there as one letter, pages in upload order, and transcribes it like a scan; it waits a day if the newest file is under 30 minutes old. Each file is read once. The folder says who it is for, and only people the owner lets into it can write to that pen pal.
 
