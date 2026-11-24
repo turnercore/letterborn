@@ -14,7 +14,7 @@ from pathlib import Path
 import pypdfium2
 from PIL import Image
 
-from . import hand, judge, look, memory, models, pal as pals, post, search, shoebox, store
+from . import hand, judge, look, memory, models, pal as pals, post, search, store
 from .hand.text import normalise, split
 
 MAX_PAGES_IN = 20
@@ -604,11 +604,3 @@ def check_deliveries(pal):
                 if status == "delivered":
                     reply["handed_at"] = store.stamp()
                 pal.save_letter(number, entry)
-
-
-def file_away(pal, numbers):
-    for number in numbers:
-        entry = pal.ledger()["letters"][number]
-        for name in [*entry.get("files", []), entry["reply"]["payload"]["pdf"]]:
-            if not name.endswith(TEXT):
-                shoebox.keep(pal, pal.dir / name)

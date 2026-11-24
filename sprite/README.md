@@ -116,7 +116,7 @@ Each outside service goes behind one small module. The fallback is what is there
 | `search.py` | `news`, `lookup`, through Exa | No search |
 | `judge.py` | `decide`, through Jev | The main model, which also decides when Jev is down or less than 80% sure of a yes, a no or whose letter it is |
 | `memory.py` | `search`, `store`, through Pinecone | Their own files, reread; also when Pinecone is down |
-| `shoebox.py` | `keep` | None |
+| `shoebox.py` | `keep`, through Box | None |
 
 With the fallback post, drop a text file, a photo, a scan PDF, or a folder of photos into `/data/inbox/`, or into `/data/inbox/<slug>/` to stand in for a mail in that pen pal's thread. A PDF counts as paper, anything else as email. Copy a file in under a name starting with a dot, then rename it, so a run never takes half a letter. Replies land in `/data/outbox/<key>/`.
 
