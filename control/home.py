@@ -74,6 +74,10 @@ class Home:
             "log": log,
         }
 
+    def url(self):
+        """Where its public pages are. Does not wake it."""
+        return (self.sprites.get(self.name) or {}).get("url")
+
     def build(self):
         """Create, repair or update the home. Returns while the code is still being installed."""
         run = self.sprites
@@ -130,6 +134,9 @@ class Home:
             return json.loads(output)
         except ValueError:
             raise CommandFailed(f"penpal {args[0]} did not print JSON: {output[-500:]}") from None
+
+    def postcard(self, slug, card, timeout):
+        return self.penpal("pal", "postcard", slug, stdin=json.dumps(card).encode(), timeout=timeout)
 
     def file(self, path):
         """Its size, and its bytes in pieces."""
