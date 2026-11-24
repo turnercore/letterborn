@@ -16,68 +16,88 @@ def lock_path():
     return store.data() / "locks" / "run"
 
 
-def last_finished():
+def last_finished(only=None):
+    """The last whole run, or if later the last that was the same half of one."""
     records = sorted((store.data() / "runs").glob("*.json"), reverse=True)
-    return next((r for r in map(store.read_json, records) if r["finished"]), None)
+    return next((r for r in map(store.read_json, records) if r["finished"] and r.get("only") in (None, only)), None)
 
 
-def guard(force):
+def guard(force, only=None):
     """The run lock, held, if a run may start."""
     try:
         lock = store.lock(lock_path())
     except store.Locked:
         raise Skip("a run is already going") from None
-    last = last_finished()
+    last = last_finished(only)
     if last and not force and store.now() - datetime.fromisoformat(last["finished"]) < REST:
         lock.close()
         raise Skip("a run finished under 12 hours ago")
     return lock
 
 
-def run(run_id):
-    """Everything below the guard. The caller holds the lock and keeps the Sprite awake."""
+def run(run_id, only=None, force=False):
+    """Everything below the guard. The caller holds the lock and keeps the Sprite awake. `only` "post" or "diary" is half of it."""
     log = Log(store.data() / "runs" / f"{run_id}.json", run_id)
-    log.record["pals"] = {}
+    log.record |= {"only": only, "pals": {}}
     living = pals.pals()
 
-    for one in living:
-        with log.step("lost post"):
-            with store.locked(one.lock_path):
-                letters.recover(one)
-    with log.step("fetch post"):
-        letters.fetch()
-    for folder in letters.unsorted():
-        with log.step("route post"):
-            letters.route(folder, living)
+    if only != "diary":
+        for one in living:
+            with log.step("lost post"):
+                with store.locked(one.lock_path):
+                    letters.recover(one)
+        with log.step("fetch post"):
+            letters.fetch(now=force and only == "post")
+        for folder in letters.unsorted():
+            with log.step("route post"):
+                letters.route(folder, living)
     for one in living:
         with log.step(f"pen pal {one.slug}"):
             with store.locked(one.lock_path):
-                log.record["pals"][one.slug] = live(one, run_id)
+                log.record["pals"][one.slug] = live(one, run_id, only)
     with log.step("public pages"):
         pages.build()
     log.finish()
     return log.record
 
 
-def live(pal, run_id):
+def live(pal, run_id, only=None):
     log = Log(pal.dir / "log" / f"{run_id}.json", run_id)
     try:
         if not pal.setup["paused"]:
-            _day(pal, run_id, log)
+            _day(pal, run_id, log, only)
     except Exception as error:
         log.error("day", error)
     log.finish()
     return "ok" if not log.record["errors"] else f"{log.record['errors']} errors"
 
 
-def _day(pal, run_id, log):
+def _day(pal, run_id, log, only):
     pal.date = pal.today()
-    # Replies an earlier run left unsent.
-    for number, entry in letters.unsent(pal):
-        with log.step(f"send {number}"):
-            letters.send(pal, number, entry)
+    waiting = []
+    if only != "diary":
+        # Replies an earlier run left unsent.
+        for number, entry in letters.unsent(pal):
+            with log.step(f"send {number}"):
+                letters.send(pal, number, entry)
+        for number, entry in sorted(pal.ledger()["letters"].items()):
+            if entry["state"] == "received":
+                with log.step(f"read {number}"):
+                    _tried(pal, number, entry, lambda: letters.transcribe(pal, number, entry))
+        waiting = letters.to_answer(pal)
+    if waiting or only != "post":
+        _live(pal, run_id, log, waiting, only)
+    if only != "diary":
+        with log.step("shoebox"):
+            shoebox.keep(pal)
+        with log.step("deliveries"):
+            letters.check_deliveries(pal)
 
-    if not pal.read("town.md"):
+
+def _live(pal, run_id, log, waiting, only):
+    """Their day, the letters they answer in it, and their diary. With "post" nothing new is heard in town, and the next
+    diary entry has the letters, and the day that was in them."""
+    if only != "post" and not pal.read("town.md"):
         with log.step("town"):
             town.keep(pal)
     weather = None  # yesterday's is not today's
@@ -85,31 +105,32 @@ def _day(pal, run_id, log):
         last, weather = store.read_json(pal.dir / "weather.json"), world.weather(pal.place)
         with log.step("how unusual the weather is"):
             weather["notable"] = day.notable(pal, weather, last)
-        store.write_json(pal.dir / "weather.json", weather)
-    new_gossip = day.hear(pal, log) or []
+        if only != "post":
+            store.write_json(pal.dir / "weather.json", weather)
+    new_gossip = day.hear(pal, log) or [] if only != "post" else []
     sources = day.sources(pal, weather, day.worth_telling(pal, log))
     feeling, bias = "calm", pal.setup["hand"]["bias"]
     with log.step("mood"):
         feeling, bias = day.mood(pal, weather)
-    with log.timed("their day"):
-        account = day.live(pal, day.remember(pal, sources), feeling)
+    context = day.remember(pal, sources)
+    lived = pal.dir / "day.md"
+    written, _, account = pal.read("day.md").partition("\n")
+    if written != pal.date:
+        with log.timed("their day"):
+            account = day.live(pal, context, feeling)
 
-    for number, entry in sorted(pal.ledger()["letters"].items()):
-        if entry["state"] == "received":
-            with log.step(f"read {number}"):
-                _tried(pal, number, entry, lambda: letters.transcribe(pal, number, entry))
-
-    context = f"{day.remember(pal, sources)}\n\n## what happened today\n{account}\n\nYou feel {feeling}."
+    context = f"{context}\n\n## what happened today\n{account}\n\nYou feel {feeling}."
     date = world.date_words(world.local_now(pal.place))
-    for number in letters.to_answer(pal):
+    for number in waiting:
         entry = pal.ledger()["letters"][number]
         with log.step(f"answer {number}"):
-            _tried(pal, number, entry, lambda: letters.answer(
-                pal, number, entry, context, date, sources, feeling, bias
-            ))
+            _tried(pal, number, entry, lambda: letters.answer(pal, number, entry, context, date, sources, feeling, bias))
         if entry["state"] == "answered":
             with log.step(f"send {number}"):
                 letters.send(pal, number, entry)
+    if only == "post":
+        store.write(lived, f"{pal.date}\n{account}")
+        return
 
     # Letters read and answered whose news is not in the diary yet, including any a killed run left.
     fresh = [
@@ -125,6 +146,7 @@ def _day(pal, run_id, log):
         entry_text, published, problem = day.keep_diary(pal, context, account, correspondence, run_id)
     if problem:
         log.error("privacy check", problem)
+    lived.unlink(missing_ok=True)
     log.record["diary_published"] = published
     with log.timed("notes"):
         day.keep_notes(pal, context, account, correspondence, fresh)
@@ -142,10 +164,6 @@ def _day(pal, run_id, log):
         memory.store(pal, "diary", f"{pal.today()}-{run_id}", entry_text)
         for text, _, url in new_gossip:
             memory.store(pal, "gossip", url, text)
-    with log.step("shoebox"):
-        shoebox.keep(pal)
-    with log.step("deliveries"):
-        letters.check_deliveries(pal)
 
 
 def _tried(pal, number, entry, work):

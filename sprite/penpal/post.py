@@ -27,8 +27,8 @@ class Item(NamedTuple):
     to: str | None = None  # the slug of the pen pal it is for, if the way it came says so
 
 
-def fetch():
-    """New post from the owner, for whichever pen pal.
+def fetch(now=False):
+    """New post from the owner, for whichever pen pal. `now`: they say it is all there, so Box does not wait for more of it.
 
     Drop a file in, or a folder of files for a letter of several. A PDF is a paper scan; anything else came by email,
     and one in a folder named after a pen pal is in their thread.
@@ -38,7 +38,7 @@ def fetch():
     for where in (agentmail, box, paperpost):  # one that is down does not hold up the others
         try:
             if where.ready():
-                yield from where.fetch()
+                yield from box.fetch(now) if where is box else where.fetch()
         except Exception as error:
             problems.append(error)
     if len(problems) > 1:

@@ -72,7 +72,7 @@ def _path():
     return store.data() / "config" / "box.json"
 
 
-def fetch():
+def fetch(now=False):
     """Letters not taken before. One that cannot be read is left there, named, and does not hold up the rest."""
     known = store.read_json(_path(), {})  # {source: {"files": [ids], "to": slug or None, "done": bool}}
     taken = set()
@@ -95,7 +95,7 @@ def fetch():
     for name, files, to in letters:
         try:
             new = [f for f in files() if f["id"] not in taken]
-            if new and store.now() - max(_put(f) for f in new) >= SETTLED:
+            if new and (now or store.now() - max(_put(f) for f in new) >= SETTLED):
                 item = _letter(new, known, to)
                 taken.update(f["id"] for f in new)  # they may be moved to a folder not read yet
                 yield item
