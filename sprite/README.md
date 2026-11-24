@@ -75,6 +75,7 @@ Settings (all optional):
 | `exa.connector` | The connector's gateway address, for town news and for looking things up |
 | `typesafe.connector` | The connector's gateway address, for Jev. Without it the main model judges |
 | `pinecone.connector` | The connector's gateway address. Its index `letterborn` must exist: the connector cannot make one |
+| `box.connector` | The connector's gateway address. Photos and PDFs in the Box folder `Letterborn/Inbox` are post; both folders are made if missing |
 | `provider.name` | `claude` (default), `codex`, `openrouter`, or `fake` (canned answers, for development) |
 | `provider.model` | Left out, the provider's own default |
 | `provider.base_url` | OpenRouter only: the connector's gateway address, to which `/chat/completions` is added |
@@ -90,7 +91,7 @@ Each outside service goes behind one small module. The fallback is what is there
 
 | Module | Functions | Fallback |
 |---|---|---|
-| `post.py` | `fetch`, `send`, `find`, `delivery`; email through `agentmail.py` | `/data/inbox` and `/data/outbox` |
+| `post.py` | `fetch`, `send`, `find`, `delivery`; email through `agentmail.py`, photos in through `box.py` | `/data/inbox` and `/data/outbox` |
 | `search.py` | `news`, `lookup`, through Exa | No search |
 | `judge.py` | `decide`, through Jev | The main model, which also decides when Jev is down or less than 80% sure of a yes, a no or whose letter it is |
 | `memory.py` | `search`, `store`, through Pinecone | Their own files, reread; also when Pinecone is down |
