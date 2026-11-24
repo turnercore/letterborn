@@ -17,7 +17,7 @@ from . import call
 
 API = "https://api.pingen.com"
 TOKENS = "https://identity.pingen.com/auth/access-tokens"
-MAX_PAGES = 4  # the most `letters.max_pages` allows
+MAX_PAGES = 6  # a cover sheet (two pages), and the most `letters.max_pages` allows (four)
 
 # The documentation does not list the statuses. These are the ones in Pingen's own app and in
 # https://github.com/JensVosch/PingenApiNet; one missing here is reported as "unknown", by name.
@@ -78,11 +78,12 @@ def _id(letter):
     return letter["id"]
 
 
-def send(client_id, client_secret, pdf, key, auto_send=True):
+def send(client_id, client_secret, pdf, key, auto_send=True, colour=False):
     """Print and post a PDF, and return the letter's id. This costs money, unless `auto_send` is off.
 
     `key` belongs to this letter forever. The same key never makes a second letter: Pingen replays the first answer for
     24 hours, and after that the letter is found by name (https://api.pingen.com/documentation, Idempotency).
+    So the first try also settles the colour.
     """
     name = _name(key)
     try:
@@ -107,7 +108,7 @@ def send(client_id, client_secret, pdf, key, auto_send=True):
             "auto_send": auto_send,
             "delivery_product": "cheap",
             "print_mode": "duplex",
-            "print_spectrum": "grayscale",
+            "print_spectrum": "color" if colour else "grayscale",
         }
     except (OSError, ValueError, LookupError, pypdfium2.PdfiumError) as e:
         raise NotSent(_why(e)) from e
