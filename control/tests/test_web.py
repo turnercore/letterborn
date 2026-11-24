@@ -181,7 +181,8 @@ def test_a_person_who_is_gone_is_told_from_a_home_that_is_away(client, home, mon
 
 
 @pytest.mark.parametrize("error", [None, CommandFailed("not signed in"), SpriteDown(0, "slow", "x")])
-def test_a_provider_that_does_not_answer_is_not_kept(client, home, monkeypatch, error):
+@pytest.mark.parametrize("models", [{}, {"research_model": "", "decision_model": ""}, {"research_model": "r", "decision_model": "d"}])
+def test_a_provider_that_does_not_answer_is_not_kept(client, home, monkeypatch, error, models):
     sign_in(client)
     changes = []
 
@@ -190,13 +191,14 @@ def test_a_provider_that_does_not_answer_is_not_kept(client, home, monkeypatch, 
             raise error
         if args == ("settings", "set"):
             changes.append(json.loads(stdin)["provider"])
-        return {"provider": {"name": "claude", "model": "m"}}
+        return {"provider": {"name": "claude", "model": "m", **models}}
 
     monkeypatch.setattr(home, "penpal", penpal)
     for name in ("claude", "codex"):
         assert client.post("/api/provider/test", json={"name": name}, **HTTPS).status_code == (502 if error else 200)
-    back = [{"name": "claude", "model": "m"}] if error else []
-    assert changes == [{"name": "codex", "model": None}, *back]
+    models = {key: value for key, value in models.items() if value}
+    back = [{"name": "claude", "model": "m", **models}] if error else []
+    assert changes == [{"name": "codex", "model": None, **dict.fromkeys(models)}, *back]
 
 
 def test_a_painter_may_be_slow(client, home, monkeypatch):

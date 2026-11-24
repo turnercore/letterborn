@@ -5,9 +5,9 @@ import type { Activity } from "@/lib/api"
 import { day, say, time } from "@/lib/words"
 
 /** Something to open for those who want to see it all. */
-export function More({ name, className, children }: { name: string; className?: string; children: ReactNode }) {
+export function More({ name, className, open, children }: { name: string; className?: string; open?: boolean; children: ReactNode }) {
   return (
-    <details className={className}>
+    <details className={className} open={open}>
       <summary className="w-fit cursor-pointer rounded-sm py-1 underline underline-offset-4 marker:text-muted-foreground">{name}</summary>
       {children}
     </details>

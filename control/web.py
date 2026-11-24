@@ -193,13 +193,14 @@ def create_app(home=None):
         before, name = home.penpal("settings", "get", timeout=10)["provider"], body().get("name")
         switch = lambda provider: home.penpal("settings", "set", stdin=json.dumps({"provider": provider}).encode(), timeout=10)
         changed = bool(name) and name != before.get("name")
+        models = {key: before.get(key) for key in ("model", "research_model", "decision_model") if key == "model" or before.get(key)}
         if changed:
-            switch({"name": name, "model": None})  # a model belongs to its provider
+            switch({"name": name, **dict.fromkeys(models)})  # a model belongs to its provider
         try:
             return jsonify(home.penpal("provider", "test", timeout=40))  # Fly's proxy waits 60 seconds
         except (CommandFailed, SpritesError) as error:
             if changed:
-                switch({"name": before.get("name"), "model": before.get("model")})
+                switch({"name": before.get("name"), **models})
             if isinstance(error, SpriteDown):
                 raise CommandFailed("It did not answer within 40 seconds. Try again.") from None
             raise
