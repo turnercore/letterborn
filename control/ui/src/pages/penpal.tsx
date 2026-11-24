@@ -5,6 +5,7 @@ import { Happened, More } from "@/components/happened"
 import { Problem } from "@/components/notice"
 import { Page } from "@/components/page"
 import { Pulse } from "@/components/pulse"
+import { Scans } from "@/components/scans"
 import { Sheets } from "@/components/sheets"
 import { Stamp } from "@/components/stamp"
 import { Badge } from "@/components/ui/badge"
@@ -184,22 +185,15 @@ function Exchange({ pal, one, change }: { pal: Penpal; one: Letter; change: Chan
   const scans = one.in?.files.filter((file) => /\.(png|jpe?g|webp)$/.test(file)) ?? []
   const papers = one.in?.files.filter((file) => file.endsWith(".pdf")) ?? []
   const out = one.out
-  // A home from before it named them takes both for most held letters.
-  const choices = out ? (out.choices ?? (["held", "release", "redraw"].includes(out.status) ? ["release", "redraw"] : [])) : []
+  const choices = out?.choices ?? []
   return (
     <li className="grid items-start gap-x-12 gap-y-8 border-t border-input pt-6 md:grid-cols-2">
       {one.in ? (
         <div className="flex min-w-0 flex-col gap-4">
           <Head title="You" channel={one.in.channel} text={`Came ${when(one.in.received)}`} />
           {one.error && <Problem title="This letter gave trouble">{one.error}</Problem>}
-          {scans.length > 0 && <Sheets pages={scans.map((file) => picture(pal.pal, file))} of={`your letter to ${pal.name}`} />}
-          {papers.map((file) => (
-            <p key={file}>
-              <a className="underline" href={picture(pal.pal, file)} download>
-                Download the scan
-              </a>
-            </p>
-          ))}
+          {scans.length > 0 && !papers.length && <Sheets pages={scans.map((file) => picture(pal.pal, file))} of={`your letter to ${pal.name}`} />}
+          {papers.length > 0 && <Scans from={`penpals/${pal.pal}/letters/${one.letter}/pages`} files={papers.map((file) => picture(pal.pal, file))} of={`your letter to ${pal.name}`} />}
           {one.in.text ? <Words text={one.in.text} open={!scans.length} /> : <p className="text-muted-foreground">Not read yet.</p>}
         </div>
       ) : (
