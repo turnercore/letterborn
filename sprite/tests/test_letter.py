@@ -87,6 +87,7 @@ def check_paper(letter):
     assert not back.any() and not blank, "the back of the cover is not blank"
     assert all(line in words for line in [*ADDRESS, "From Łucja"])
     assert cover[box(*WINDOW)].any()
+    assert cover[box(85, 272, 40, 8)].any() and not cover[box(0, 250, 210, 22)].any(), "no wordmark at the foot"
     cover[box(*WINDOW)] = False
     assert not cover[box(*POSTAGE)].any(), "ink beside the address, inside the zone kept for it"
     assert not any(text for _, text in written), "something typed on the letter itself"
@@ -125,7 +126,7 @@ def test_cover_portrait(fake_hand, tmp_path, size, shade):
     )
     check_paper(letter)
     with pypdfium2.PdfDocument(letter.pdf) as document:
-        cover = document[0].render(scale=4).to_numpy()[:, :, 2::-1].astype(int)
+        cover = document[0].render(scale=4).to_numpy()[: round(250 / 25.4 * 72 * 4), :, 2::-1].astype(int)
         assert "Łódź" in document[0].get_textpage().get_text_bounded()
     blue = (cover[:, :, 2] - cover[:, :, 0] > 10).nonzero() if shade == 240 else (np.ptp(cover, axis=2) > 200).nonzero()
     top, bottom, left, right = (f(axis) / 4 * 25.4 / 72 for axis in blue for f in (np.min, np.max))

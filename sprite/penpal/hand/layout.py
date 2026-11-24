@@ -1,5 +1,6 @@
 """Place lines on A4 pages and write them out. All lengths are millimetres from the top left."""
 
+import json
 from pathlib import Path
 from typing import NamedTuple
 
@@ -44,7 +45,8 @@ GREETING = (LEFT, 90, 24)  # the first line, when the place is at the top right
 PLACE = (128, 74)
 
 # The cover sheet, for every pen pal: the address, then below the window who the letter is from.
-SERVICE = ""  # shortcut: the service has no name yet, put it here for the foot of the cover
+WORDMARK = json.loads((Path(__file__).parent / "letterborn.json").read_text("utf-8"))  # the service's name, drawn
+WORDMARK_AT = 85, 279
 PORTRAIT_TOP, PORTRAIT_MOST = 122, (110, 101)
 SIGNED = 0.46, 0.25  # the most of the portrait's width and height that the signature takes
 SIGNATURE_MOST = 90, 40  # its size without a portrait
@@ -272,15 +274,15 @@ def draw_cover(canvas, cover, ink):
             px = image.width / width
             under = (*((corner - (left, PORTRAIT_TOP)) * px), *((corner + extent * scale - (left, PORTRAIT_TOP)) * px))
             dark = np.mean(image.convert("L").crop(tuple(map(round, under)))) < 160
-            ink = (255, 255, 255) if dark else ink
+            signed = (255, 255, 255) if dark else ink
         else:
+            signed = ink
             corner = np.array([(PAGE_W - extent[0] * scale) / 2, PORTRAIT_TOP])
             bottom = PORTRAIT_TOP + extent[1] * scale
-        draw_strokes(canvas, [(s - start) * scale + corner for s in cover.signature], ink, COVER_PEN)
+        draw_strokes(canvas, [(s - start) * scale + corner for s in cover.signature], signed, COVER_PEN)
     type_centred(f"From {cover.name}", 17, bottom + 13)
     type_centred(cover.place, 12.5, bottom + 20.5)
-    if SERVICE:
-        type_centred(SERVICE, 10.5, PAGE_H - 18)
+    draw_strokes(canvas, [s + np.array(WORDMARK_AT) for s in WORDMARK["strokes"]], ink, WORDMARK["pen_width"])
 
 
 def draw_pdf(path, pages, ink, cover=None):
