@@ -313,7 +313,7 @@ def birth(birth_id, place, candidate_id=None, picked=None):
         store.write_json(folder / "ledger.json", {"letters": {}})
         pal = pals.Pal(folder)
         with log.step("town"):
-            store.write(folder / "town.md", town.dossier(place))
+            town.keep(pal)
         with step("weather"):
             weather = None
             with log.step("weather"):

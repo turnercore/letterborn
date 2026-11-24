@@ -79,10 +79,10 @@ def _day(pal, run_id, log):
 
     if not pal.read("town.md"):
         with log.step("town"):
-            store.write(pal.dir / "town.md", town.dossier(pal.place))
-    weather = store.read_json(pal.dir / "weather.json")
+            town.keep(pal)
+    weather = None  # yesterday's is not today's
     with log.step("weather"):
-        last, weather = weather, world.weather(pal.place)
+        last, weather = store.read_json(pal.dir / "weather.json"), world.weather(pal.place)
         with log.step("how unusual the weather is"):
             weather["notable"] = day.notable(pal, weather, last)
         store.write_json(pal.dir / "weather.json", weather)
