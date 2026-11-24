@@ -1,4 +1,4 @@
-"""Box, through its connector. Photos of handwritten letters come in: the owner drops them in Letterborn/Inbox.
+"""Box, through its connector. Photos of handwritten letters come in: the owner drops them in Letterborn/Inbox, or in Letterborn/To <name>.
 
 Box covers the owner's whole account, so nothing outside the Letterborn folder is opened, and nothing of the rest is kept.
 https://developer.box.com/reference
@@ -14,7 +14,7 @@ from pathlib import Path
 import pypdfium2
 from PIL import Image
 
-from . import paper, post, store
+from . import pal as pals, paper, post, store
 
 PICTURES = (".jpg", ".jpeg", ".png")
 SETTLED = timedelta(minutes=30)  # a letter with a newer file may not be all there yet
@@ -74,7 +74,7 @@ def _path():
 
 def fetch():
     """Letters not taken before. One that cannot be read is left there, named, and does not hold up the rest."""
-    known = store.read_json(_path(), {})  # {source: {"files": [ids], "done": bool}}
+    known = store.read_json(_path(), {})  # {source: {"files": [ids], "to": slug or None, "done": bool}}
     taken = set()
     for source, letter in known.items():
         pages = sorted(_cache(source).glob("[0-9]*"), key=lambda page: int(page.stem))
@@ -84,28 +84,41 @@ def fetch():
         if whole and not letter["done"]:  # a run died: the same letter, whatever Box has now
             yield _item(source, pages, known)
 
-    inside = list(_items(folder("Inbox", folder("Letterborn", "0"))))
-    loose = [item for item in inside if item["type"] == "file"]
-    letters = [("the loose files", lambda: [f for f in loose if not f["name"].lower().endswith(".pdf")])]
-    letters += [(repr(f["name"]), lambda f=f: [f]) for f in loose if f["name"].lower().endswith(".pdf")]
-    for item in inside:
-        if item["type"] == "folder":
-            files = lambda id=item["id"]: [f for f in _items(id) if f["type"] == "file"]
-            letters.append((f"the folder {item['name']!r}", files))
+    letters, wrong = [], []
+    root = folder("Letterborn", "0")
+    for place, to in [("Inbox", None), *((f"To {pal.setup['name']}", pal.slug) for pal in pals.pals())]:
+        try:
+            letters += [(f"{name} in your Box folder {place!r}", files, to) for name, files in _letters(folder(place, root))]
+        except OSError as error:
+            wrong.append(f"your Box folder {place!r}: {error}")
 
-    wrong = []
-    for name, files in letters:
+    for name, files, to in letters:
         try:
             new = [f for f in files() if f["id"] not in taken]
             if new and store.now() - max(_put(f) for f in new) >= SETTLED:
-                yield _letter(new, known)
+                item = _letter(new, known, to)
+                taken.update(f["id"] for f in new)  # they may be moved to a folder not read yet
+                yield item
         except (Unreadable, OSError) as error:
-            wrong.append(f"{name} in your Box Inbox: {error}")
+            wrong.append(f"{name}: {error}")
     if wrong:
         raise Unreadable("; ".join(wrong))
 
 
-def _letter(files, known):
+def _letters(id):
+    """What is in a folder, a letter at a time: what to call it, and a way to get its files."""
+    inside = list(_items(id))
+    loose = [item for item in inside if item["type"] == "file"]
+    yield "the loose files", lambda: [f for f in loose if not f["name"].lower().endswith(".pdf")]
+    for item in loose:
+        if item["name"].lower().endswith(".pdf"):
+            yield repr(item["name"]), lambda item=item: [item]
+    for item in inside:
+        if item["type"] == "folder":
+            yield f"the folder {item['name']!r}", lambda id=item["id"]: [f for f in _items(id) if f["type"] == "file"]
+
+
+def _letter(files, known, to):
     files.sort(key=lambda f: (_put(f), f["name"]))
     waits = "The letter waits until you swap it or take it out"
     if sum(f["size"] for f in files) > LIMIT:
@@ -132,7 +145,7 @@ def _letter(files, known):
     except Exception:
         shutil.rmtree(_cache(source), ignore_errors=True)
         raise
-    known[source] = {"files": ids, "done": False}  # before anything is done with it, so it never comes in as two letters
+    known[source] = {"files": ids, "to": to, "done": False}  # before anything is done with it, so it never comes in as two letters
     store.write_json(_path(), known)
     return _item(source, pages, known)
 
@@ -147,7 +160,7 @@ def _item(source, pages, known):
         store.write_json(_path(), known)
         shutil.rmtree(_cache(source), ignore_errors=True)
 
-    return post.Item(source, "box", pages, done)
+    return post.Item(source, "box", pages, done, to=known[source].get("to"))
 
 
 def _open(page):
