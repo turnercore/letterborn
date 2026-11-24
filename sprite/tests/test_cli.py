@@ -310,3 +310,47 @@ def test_the_overview_does_without_what_it_cannot_read(data, margriet):
     margriet.dir.joinpath("ledger.json").write_text("{}")
     assert overview.last_ping() is None and overview.paper()["sent_this_month"] is None
     assert [one["kind"] for one in overview.activity([]) + overview.lines({"run": run_id}, [margriet])] == []
+
+
+def test_one_pen_pal_for_their_page(data, margriet):
+    inbox = data / "inbox" / "margriet"
+    inbox.mkdir()
+    (inbox / "hello.txt").write_text("Dear Margriet,\n\nMy cat is called Pickle.\n\nSam")
+    store.change_settings({"owner": {"postal_address": ["Sam", "Secret Street 1"]}})
+    run.run(store.new_id())
+    code, shown = penpal("pal", "show", "margriet")
+    assert code == 0 and shown["name"] == "Margriet" and shown["totals"]["replied"] == 1 and shown["weather"]["day"]
+    intro, letter = shown["letters"]
+    assert intro["letter"] == "0000" and intro["in"] is None and intro["out"]["status"] == "sent"
+    assert letter["in"]["channel"] == "email" and "Pickle" in letter["in"]["text"] and letter["out"]["text"]
+    assert letter["out"]["sent"] and letter["out"]["answered"] and letter["in"]["read"]
+    for path in (*letter["in"]["files"], *letter["out"]["pages"], *intro["out"]["pages"]):
+        assert (margriet.dir / path).is_file() and not path.endswith(".pdf")
+    assert shown["diary"] and shown["diary"][0]["text"] and shown["diary"][0]["published"] is True
+    assert {one["pal"] for one in shown["activity"]} == {"margriet"}
+    said = json.dumps(shown)
+    assert "Secret Street" not in said and "letter.pdf" not in said
+    assert margriet.read("SOUL.md").strip() and margriet.read("SOUL.md").strip()[:40] not in said
+    assert penpal("pal", "show", "nobody")[0] == 1
+
+
+def test_the_owner_may_read_and_change_a_soul(data, margriet):
+    public = {path: path.read_bytes() for path in (data / "public").rglob("*") if path.is_file()}
+    assert penpal("pal", "soul", "margriet") == (0, {"pal": "margriet", "soul": margriet.read("SOUL.md")})
+    before = margriet.read("SOUL.md")
+    for bad in ("", " \n", "x" * 20_001, "a\0b"):
+        assert penpal("pal", "soul", "margriet", "--set", stdin=bad)[0] == 1
+    assert margriet.read("SOUL.md") == before
+    assert penpal("pal", "soul", "margriet", "--set", stdin="Afraid of geese.\n{braces}") == (0, {"pal": "margriet", "ok": True})
+    assert margriet.read("SOUL.md") == "Afraid of geese.\n{braces}\n" and "{braces}" in margriet.system()
+    assert penpal("pal", "soul", "../margriet", "--set", stdin="x")[0] == 1
+    assert public == {path: path.read_bytes() for path in (data / "public").rglob("*") if path.is_file()}
+
+
+def test_what_a_provider_says_is_not_passed_on_when_it_was_told_a_soul(monkeypatch):
+    said = subprocess.CompletedProcess(["claude"], 1, "", "You are afraid of geese.")
+    monkeypatch.setattr(models, "_run", lambda *_: said)
+    for system, told in (("You are afraid of geese.", False), ("", True)):
+        with pytest.raises(models.ModelError) as error:
+            models._claude("plan", "hello", system, (), None)
+        assert ("geese" in str(error.value)) is told

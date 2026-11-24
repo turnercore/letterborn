@@ -133,6 +133,23 @@ def pal_pause(args):
     return {"pal": args.slug, "paused": not args.off}
 
 
+def pal_show(args):
+    return overview.show(pals.named(args.slug))
+
+
+def pal_soul(args):
+    if not args.set:
+        return {"pal": args.slug, "soul": pals.named(args.slug).read("SOUL.md")}
+    soul = sys.stdin.read().strip()
+    if not soul:
+        raise ValueError("a soul cannot be empty")
+    if len(soul) > 20_000 or "\0" in soul:  # it goes on a command line
+        raise ValueError("a soul must be plain text of at most 20000 characters")
+    with store.locked(store.data() / "locks" / "pals", wait=5):  # not while they are being archived
+        store.write(pals.named(args.slug).dir / "SOUL.md", soul + "\n")
+    return {"pal": args.slug, "ok": True}
+
+
 def pal_archive(args):
     try:
         kept = pals.archive(args.slug)
@@ -288,6 +305,10 @@ def parse():
     made.add_argument("slug")
     made.add_argument("--off", action="store_true", help="carry on")
     command("pal archive", pal_archive).add_argument("slug")
+    command("pal show", pal_show, "everything about one pen pal but their soul").add_argument("slug")
+    made = command("pal soul", pal_soul, "for the owner's eyes only")
+    made.add_argument("slug")
+    made.add_argument("--set", action="store_true", help="replace it with standard input")
     command("post seen", post_seen, "never fetch this item, for a letter already answered").add_argument("source")
     for choice in ("release", "redraw"):
         made = command(f"letter {choice}", letter_choose)
