@@ -125,7 +125,7 @@ export type Settings = {
   letters: { max_pages: number }
   paper: { enabled: boolean; monthly_cap: number; colour?: boolean }
   pingen?: { client_id?: string }
-  house?: { penpals_write_each_other: boolean }
+  house?: { penpals_write_each_other: boolean; open_letters?: boolean; open_letters_daily_cap?: number; open_letters_url?: string }
 }
 
 export type PaperTest = { ok: boolean; pingen: { ok: boolean; message: string }; dropscan: { ok: boolean; message: string; begun: string | null } }

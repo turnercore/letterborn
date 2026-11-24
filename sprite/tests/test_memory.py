@@ -89,6 +89,8 @@ def test_what_pinecone_lacks_is_reread(index, margriet):
     store.write(margriet.dir / "letters" / "0001-in.md", "My sister Anna marries in May.\n")
     found = memory.search(margriet, "Will the sister marry?", 1)
     assert found[0].startswith("0000-out: ") and found[1:] == ["0001-in: My sister Anna marries in May."]
+    memory.store(margriet, "letter in", "0001", "")
+    assert len(memory.search(margriet, "Will the sister marry?", 1)) == 1, "not what Pinecone has"
 
 
 def test_no_attachments_no_summary_and_no_reply_the_owner_may_stop(index, margriet):
@@ -132,8 +134,12 @@ def test_without_the_connector_it_is_in_sqlite(index, local, margriet, data):
     margriet.save_gossip([])
     assert local("bridges") == [f"heard in town on {margriet.today()}: The bridge is open."], "talk is remembered when it is over"
     assert local('" OR NEAR( sis*') == [] and local("a b c") == []
-    (data / "memory.db").write_bytes(b"not a database " * 99)
-    assert local("sister Anna"), "a broken one is made again"
+    whole = (data / "memory.db").read_bytes()
+    for broken in (b"not a database " * 99, whole[:4096] + b"?" * (len(whole) - 4096)):
+        (data / "memory.db").write_bytes(broken)
+        (data / "memory.db-journal").write_bytes(b"of the old one")
+        assert local("sister Anna"), "a broken one is made again"
+        memory.store(margriet, "diary", "x", "")
 
 
 def test_what_is_changed_or_stopped_is_so_in_sqlite(local, margriet):
@@ -146,17 +152,22 @@ def test_what_is_changed_or_stopped_is_so_in_sqlite(local, margriet):
     assert not local("heron")
 
 
-def test_nobody_remembers_for_another(local, margriet, answers):
+def test_nobody_remembers_for_another(local, margriet, answers, data):
     fenna = pals.named(birth.birth(store.new_id(), PLACE)["pal"])
     store.write(margriet.dir / "letters" / "0001-in.md", "The walrus came to supper.\n")
-    assert local("walrus") and not memory.search(fenna, "walrus")
+    store.write(fenna.dir / "letters" / "0001-in.md", "The heron came to supper.\n")
+    assert local("walrus") and not memory.search(fenna, "walrus") and len(memory.search(fenna, "heron")) == 1
+    store.write(margriet.dir / "letters" / "0001-in.md", "The otter came to supper.\n")
+    assert local("otter") and not local("walrus")
+    with sqlite3.connect(data / "memory.db") as db:
+        assert db.execute("SELECT count(*) FROM passages WHERE passages MATCH 'heron'").fetchone() == (1,)
 
 
 def test_a_busy_memory_costs_no_letter(local, margriet, monkeypatch):
-    def busy():
+    def busy(*_):
         raise sqlite3.OperationalError("database is locked")
 
-    monkeypatch.setattr(memory, "_database", busy)
+    monkeypatch.setattr(memory, "_index", busy)
     assert local("walrus") == []
 
 
