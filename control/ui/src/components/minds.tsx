@@ -1,7 +1,7 @@
 import { Field, FieldContent, FieldDescription, FieldLabel } from "@/components/ui/field"
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import type { Settings } from "@/lib/api"
-import { hasKey, KEYS, PAINTERS, paints, PROVIDERS, SUBSCRIPTIONS } from "@/lib/words"
+import { hasKey, KEYS, PAINTERS, paints, PROVIDERS, SIGNATURE, SUBSCRIPTIONS } from "@/lib/words"
 
 type Props = {
   settings: Settings
@@ -21,7 +21,7 @@ function Choice({ group, name, title, text, disabled }: { group: string; name: s
       <RadioGroupItem value={name || "mind"} id={id(group, name)} disabled={disabled} aria-describedby={`${id(group, name)}-text`} />
       <FieldContent>
         <FieldLabel htmlFor={id(group, name)}>{title}</FieldLabel>
-        <FieldDescription id={`${id(group, name)}-text`}>{disabled ? "Connect its key under their mind first" : text}</FieldDescription>
+        <FieldDescription id={`${id(group, name)}-text`}>{disabled ? "Connect its key first, under their mind" : text}</FieldDescription>
       </FieldContent>
     </Field>
   )
@@ -36,10 +36,10 @@ export function Minds({ settings, value, onChange, disabled, keysOnly }: Props) 
   ]
   if (!PROVIDERS.some(([name]) => name === value)) groups.push(["Set from outside the panel", [[value, value, "Not one of the above"]]])
   return (
-    <RadioGroup value={value} onValueChange={onChange} disabled={disabled} aria-label="Provider" className="gap-7">
+    <RadioGroup value={value} onValueChange={onChange} disabled={disabled} aria-label="Writer" className="gap-7">
       {groups.map(([heading, choices]) => (
         <div key={heading} role="group" aria-label={heading} className="flex flex-col gap-3">
-          <p className={keysOnly ? "font-semibold" : "font-heading text-lg font-semibold"} aria-hidden="true">
+          <p className="font-semibold" aria-hidden="true">
             {heading}
           </p>
           {choices.map(([name, title, text]) => (
@@ -51,20 +51,17 @@ export function Minds({ settings, value, onChange, disabled, keysOnly }: Props) 
   )
 }
 
-/** Who paints the portraits: "" is the mind, if it can. */
+/** Who paints the portraits: "" is the writer, if it can. */
 export function Painters({ settings, mind, value, onChange, disabled, keysOnly }: Props & { mind: string }) {
   const missing = (name: string) => !!keysOnly && !hasKey(settings, name) && name !== settings.portrait?.provider
   const title = PROVIDERS.find(([name]) => name === mind)?.[1] ?? mind
   return (
-    <RadioGroup value={value || "mind"} onValueChange={(name) => onChange(name === "mind" ? "" : name)} disabled={disabled} aria-label="Who paints their portraits">
-      {paints(mind) ? (
-        <Choice group="painter" name="" title="The same as their mind" text={`${title} paints as well`} />
-      ) : (
-        <Choice group="painter" name="" title="Nobody" text={`${title} does not paint, so they have no portrait`} />
-      )}
+    <RadioGroup value={value || (paints(mind) ? "mind" : SIGNATURE)} onValueChange={(name) => onChange(name === "mind" ? "" : name)} disabled={disabled} aria-label="Portrait maker">
+      {paints(mind) && <Choice group="painter" name="" title="The same as the writer" text={`${title} paints as well`} />}
       {PAINTERS.filter(([name]) => name !== mind || name === value).map(([name, title, text]) => (
         <Choice key={name} group="painter" name={name} title={title} text={text} disabled={missing(name)} />
       ))}
+      <Choice group="painter" name={SIGNATURE} title="Signature only" text="No portrait, only the signature under their letters" />
     </RadioGroup>
   )
 }

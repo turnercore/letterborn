@@ -35,11 +35,19 @@ export const PAINTERS = [
   ["openai", "OpenAI", "With an OpenAI key"],
   ["codex", "ChatGPT", "With your ChatGPT subscription, through Codex"],
 ]
+/** Who has to be told not to paint. */
+export const SIGNATURE = "none"
 export const paints = (name: string) => PAINTERS.some(([painter]) => painter === name)
 
 /** Whether it has the key it needs, if it needs one. */
 export const hasKey = (settings: Settings, name: string) =>
   name === "openrouter" ? !!settings.provider.base_url : !KEYS.some(([key]) => key === name) || !!settings[name as "openai" | "gemini" | "deepseek"]?.connector
+
+/** Who paints until somebody is chosen: "" is the writer, or else the only one whose key is there. */
+export function painter(settings: Settings, writer: string) {
+  const found = KEYS.map(([name]) => name).filter((name) => paints(name) && hasKey(settings, name))
+  return settings.portrait?.provider ?? (!paints(writer) && found.length === 1 ? found[0] : "")
+}
 
 export const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 /** "letter 3"; number 0000 is the pen pal's own first letter. */

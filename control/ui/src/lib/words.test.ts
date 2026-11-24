@@ -1,8 +1,8 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 
-import type { Overview, Status } from "./api.ts"
-import { needs, nextRun, say } from "./words.ts"
+import type { Overview, Settings, Status } from "./api.ts"
+import { needs, nextRun, painter, say } from "./words.ts"
 
 const NOW = Date.parse("2026-11-24T12:00:00Z")
 const quiet: Status = {
@@ -85,4 +85,14 @@ test("activity is said in plain words", () => {
   assert.equal(said({ kind: "arrived", pal: null, name: null, letter: null }), "A letter came that names nobody here")
   assert.equal(said({ kind: "diary", date: "2026-11-23", letter: null, channel: null }), "Guanglu wrote the diary for 23 November")
   assert.equal(said({ kind: "note", to_name: "Hildegard", letter: null, channel: null }), "Guanglu wrote Hildegard a note")
+})
+
+test("the only painter there is, is chosen", () => {
+  const key = { connector: "https://x.example" }
+  const who = (writer: string, rest: object) => painter({ provider: { name: writer }, portrait: {}, ...rest } as Settings, writer)
+  assert.equal(who("claude", {}), "")
+  assert.equal(who("claude", { gemini: key, deepseek: key }), "gemini")
+  assert.equal(who("claude", { gemini: key, openai: key }), "") // theirs to pick
+  assert.equal(who("codex", { gemini: key }), "") // paints as well
+  assert.equal(who("claude", { gemini: key, portrait: { provider: "none" } }), "none")
 })

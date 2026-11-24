@@ -12,7 +12,7 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import { Switch } from "@/components/ui/switch"
 import { api, type PaperTest, type Settings } from "@/lib/api"
 import { useAction, useLoad } from "@/lib/use-load"
-import { paints } from "@/lib/words"
+import { painter as usual, paints, SIGNATURE } from "@/lib/words"
 
 const PAGES = ["1", "2", "3", "4"]
 
@@ -51,7 +51,8 @@ function Form({ settings, saved }: { settings: Settings; saved: (now: Settings) 
   const [provider, setProvider] = useState(settings.provider.name)
   const [model, setModel] = useState(settings.provider.model ?? "")
   const [image, setImage] = useState(settings.portrait?.model ?? "")
-  const [painter, setPainter] = useState(settings.portrait?.provider ?? "")
+  const [chosen, setPainter] = useState<string | null>(null)
+  const painter = chosen ?? usual(settings, provider)
   const [pages, setPages] = useState(String(settings.letters.max_pages))
   const [paper, setPaper] = useState(settings.paper.enabled)
   const [cap, setCap] = useState(String(settings.paper.monthly_cap))
@@ -88,7 +89,7 @@ function Form({ settings, saved }: { settings: Settings; saved: (now: Settings) 
   return (
     <form className="flex max-w-2xl flex-col gap-12" onSubmit={save} onChange={() => setDone(false)}>
       <FieldSet>
-        <FieldLegend>Their mind</FieldLegend>
+        <FieldLegend>Writer</FieldLegend>
         <FieldDescription>
           Who thinks and writes for them. Choosing here does not sign you in to it; <Link href="/mind" className="underline">their mind</Link> does.
         </FieldDescription>
@@ -104,10 +105,10 @@ function Form({ settings, saved }: { settings: Settings; saved: (now: Settings) 
 
       {settings.portrait && (
         <FieldSet>
-          <FieldLegend>Their portraits</FieldLegend>
+          <FieldLegend>Portrait maker</FieldLegend>
           <FieldDescription>Who paints those born from now on. It need not be who writes.</FieldDescription>
           <Painters settings={settings} mind={provider} value={painter} onChange={(name) => { setPainter(name); setImage(""); setDone(false) }} keysOnly />
-          {(painter || paints(provider)) && (
+          {painter !== SIGNATURE && (painter || paints(provider)) && (
             <Field className="mt-3">
               <FieldLabel htmlFor="image">Model for portraits</FieldLabel>
               <Input id="image" value={image} maxLength={500} autoComplete="off" spellCheck={false} onChange={(event) => setImage(event.target.value)} aria-describedby="image-help" />
@@ -149,7 +150,7 @@ function Form({ settings, saved }: { settings: Settings; saved: (now: Settings) 
             <Link href="/connectors" className="underline">
               Their connections
             </Link>
-            : the inbox, the news, judging, memory and Box
+            : the inbox, the news, judging, and where their memory and files are kept
           </li>
           <li>
             <Link href="/address" className="underline">

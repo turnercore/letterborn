@@ -11,7 +11,7 @@ import { Spinner } from "@/components/ui/spinner"
 import { api, type Codex, type Settings, type Setup } from "@/lib/api"
 import { go } from "@/lib/router"
 import { useAction, useLoad, useRepeat } from "@/lib/use-load"
-import { hasKey, KEYS } from "@/lib/words"
+import { hasKey, KEYS, painter as usual } from "@/lib/words"
 
 export function MindPage() {
   return (
@@ -41,6 +41,7 @@ function Mind({ setup, saved }: { setup: Setup; saved: (now: Settings) => void }
   return (
     <div className="flex max-w-2xl flex-col gap-8">
       <p>Who thinks and writes for your pen pals? They think in their own home, with your subscription or your key.</p>
+      <h2 className="text-xl font-semibold">Writer</h2>
       <Minds settings={settings} value={provider} onChange={choose} disabled={test.busy} />
 
       {provider === "claude" && <Claude sprite={sprite} />}
@@ -79,7 +80,8 @@ function Mind({ setup, saved }: { setup: Setup; saved: (now: Settings) => void }
 
 /** Saved the moment it is chosen, or the moment it has its key. */
 function Portraits({ settings, mind, saved }: { settings: Settings; mind: string; saved: (now: Settings) => void }) {
-  const [painter, setPainter] = useState(settings.portrait?.provider ?? "")
+  const [chosen, setPainter] = useState<string | null>(null)
+  const painter = chosen ?? usual(settings, mind)
   const { busy, error, act } = useAction()
   const ready = hasKey(settings, painter)
   useEffect(() => {
@@ -91,9 +93,9 @@ function Portraits({ settings, mind, saved }: { settings: Settings; mind: string
     <section aria-labelledby="portraits" className="flex flex-col gap-5">
       <div>
         <h2 id="portraits" className="text-xl font-semibold">
-          Their portraits
+          Portrait maker
         </h2>
-        <p className="text-muted-foreground">Who paints them? It need not be who writes.</p>
+        <p className="text-muted-foreground">Who paints their portraits? It need not be who writes.</p>
       </div>
       <Painters settings={settings} mind={mind} value={painter} onChange={setPainter} disabled={busy} />
       {error && <Problem title="This was not saved">{error}</Problem>}
