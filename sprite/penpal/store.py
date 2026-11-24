@@ -153,7 +153,7 @@ SETTINGS = {
     "openai.connector": _or_empty(_gateway),
     "gemini.connector": _or_empty(_gateway),
     "deepseek.connector": _or_empty(_gateway),
-    "portrait.provider": _or_empty(lambda value: value in PAINTERS),
+    "portrait.provider": _or_empty(lambda value: value in (*PAINTERS, "none")),
     "portrait.model": _or_empty(_text),
     "paper.enabled": lambda value: isinstance(value, bool),
     "paper.colour": lambda value: isinstance(value, bool),
