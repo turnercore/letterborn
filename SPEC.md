@@ -18,7 +18,7 @@ Get a pen pal who lives somewhere real. Pick a spot on the map and a person is b
 
 1. **The Sprite**: home of up to 3 pen pals. Holds their files, the daily run, the handwriting model and the public diary pages.
 2. **The control app**: one small Fly app with the setup wizard, the control panel and the daily ping.
-3. **letterborn.elephanthand.com**: the public site, in a second repo (`penpal-site`), with "Host your own" and a hosted-version waitlist.
+3. **letterborn.elephanthand.com**: the public site, in a second repo (`letterborn-site`, on Forgejo only), with "Host your own" and a hosted-version waitlist.
 
 One install serves one owner. There are no user accounts and we never hold other people's keys. A hosted service is out of scope apart from the waitlist. The language and framework are open, as long as it runs on Fly.
 
@@ -353,7 +353,7 @@ All decided by Turner on 23 Nov 2026 unless marked.
 | 8 | A pen pal can be anyone, at random |
 | 9 | The Dropscan scanbox is used only for pen pal letters |
 | 10 | Replies in kind: paper for paper, email for email |
-| 11 | letterborn.elephanthand.com is hosted on superzima behind Caddy, in a second repo |
+| 11 | letterborn.elephanthand.com is hosted on superzima behind Caddy, in a second repo kept on Forgejo only (Turner) |
 | 12 | Open inbox for strangers is a stretch goal, off by default |
 | 13 | Licence: AGPL-3.0. The contest rules don't restrict licences |
 | 14 | Cut first if short: the waitlist form. Live paper replies are protected |
