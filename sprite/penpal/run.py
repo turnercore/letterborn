@@ -16,18 +16,19 @@ def lock_path():
     return store.data() / "locks" / "run"
 
 
-def last_finished():
+def last_finished(only=None):
+    """The last whole run, or if later the last that was the same half of one."""
     records = sorted((store.data() / "runs").glob("*.json"), reverse=True)
-    return next((r for r in map(store.read_json, records) if r["finished"] and not r.get("only")), None)  # half a run is not the day's
+    return next((r for r in map(store.read_json, records) if r["finished"] and r.get("only") in (None, only)), None)
 
 
-def guard(force):
+def guard(force, only=None):
     """The run lock, held, if a run may start."""
     try:
         lock = store.lock(lock_path())
     except store.Locked:
         raise Skip("a run is already going") from None
-    last = last_finished()
+    last = last_finished(only)
     if last and not force and store.now() - datetime.fromisoformat(last["finished"]) < REST:
         lock.close()
         raise Skip("a run finished under 12 hours ago")
@@ -46,7 +47,7 @@ def run(run_id, only=None, force=False):
                 with store.locked(one.lock_path):
                     letters.recover(one)
         with log.step("fetch post"):
-            letters.fetch(now=force)
+            letters.fetch(now=force and only == "post")
         for folder in letters.unsorted():
             with log.step("route post"):
                 letters.route(folder, living)
@@ -95,7 +96,7 @@ def _day(pal, run_id, log, only):
 
 def _live(pal, run_id, log, waiting, only):
     """Their day, the letters they answer in it, and their diary. With "post" nothing new is heard in town, and the next
-    diary entry has the letters."""
+    diary entry has the letters, and the day that was in them."""
     if only != "post" and not pal.read("town.md"):
         with log.step("town"):
             town.keep(pal)
@@ -104,15 +105,19 @@ def _live(pal, run_id, log, waiting, only):
         last, weather = store.read_json(pal.dir / "weather.json"), world.weather(pal.place)
         with log.step("how unusual the weather is"):
             weather["notable"] = day.notable(pal, weather, last)
-        store.write_json(pal.dir / "weather.json", weather)
+        if only != "post":
+            store.write_json(pal.dir / "weather.json", weather)
     new_gossip = day.hear(pal, log) or [] if only != "post" else []
     sources = day.sources(pal, weather, day.worth_telling(pal, log))
     feeling, bias = "calm", pal.setup["hand"]["bias"]
     with log.step("mood"):
         feeling, bias = day.mood(pal, weather)
     context = day.remember(pal, sources)
-    with log.timed("their day"):
-        account = day.live(pal, context, feeling)
+    lived = pal.dir / "day.md"
+    written, _, account = pal.read("day.md").partition("\n")
+    if written != pal.date:
+        with log.timed("their day"):
+            account = day.live(pal, context, feeling)
 
     context = f"{context}\n\n## what happened today\n{account}\n\nYou feel {feeling}."
     date = world.date_words(world.local_now(pal.place))
@@ -124,6 +129,7 @@ def _live(pal, run_id, log, waiting, only):
             with log.step(f"send {number}"):
                 letters.send(pal, number, entry)
     if only == "post":
+        store.write(lived, f"{pal.date}\n{account}")
         return
 
     # Letters read and answered whose news is not in the diary yet, including any a killed run left.
@@ -140,6 +146,7 @@ def _live(pal, run_id, log, waiting, only):
         entry_text, published, problem = day.keep_diary(pal, context, account, correspondence, run_id)
     if problem:
         log.error("privacy check", problem)
+    lived.unlink(missing_ok=True)
     log.record["diary_published"] = published
     with log.timed("notes"):
         day.keep_notes(pal, context, account, correspondence, fresh)

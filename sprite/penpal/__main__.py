@@ -36,7 +36,7 @@ def start_run(args):
     if os.environ.pop("PENPAL_PING", None) == "1":  # the daily ping, and not the owner
         overview.pinged()
     try:
-        lock = run.guard(args.force)
+        lock = run.guard(args.force, args.only)
     except run.Skip as reason:
         return {"started": False, "reason": str(reason)}
     run_id = store.new_id()
