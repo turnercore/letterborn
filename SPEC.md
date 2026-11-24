@@ -98,7 +98,7 @@ Control panel, after setup:
 - Add a pen pal (step 6 again). Archiving keeps the files, removes the diary page and frees the slot. No two pen pals share a first name, archived ones included, because letters find them by name.
 - The unsorted pile: letters, paper or email, that named no pen pal, to assign by hand. An assigned letter is answered on the next run.
 - Paper replies held back or failed, with the reason.
-- Last ping, "run now", and settings for the provider, connectors, the most pages per reply, and paper post (including the monthly paper cap).
+- Last ping, "run now", and settings for the provider, connectors, the most pages per reply, and paper post (including the monthly paper cap and printing in colour, off by default).
 
 ## 7. A pen pal
 
@@ -247,7 +247,7 @@ Germany
 
 - Fetch a token per run, upload the PDF, create the letter with the address on the left, auto-send, black and white, standard post.
 - The letter goes to the owner's stored postal address. The return address is the Dropscan block.
-- Every paper reply has a standard cover sheet, laid out from Pingen's official layout guide, not from numbers copied here: the owner's address typed where the envelope's window shows it and, below the window area, who it is from: the pen pal's name, their signed portrait (if there is one), the town and country they write from, and the service's name ("Penpally"). One template serves every pen pal. Its back is left blank, so the letter is a sheet of its own. So the PDF is the cover, a blank page, then the letter. The cover is never shown on a public page.
+- Every paper reply has a standard cover sheet, laid out from Pingen's official layout guide, not from numbers copied here: the owner's address typed where the envelope's window shows it and, below the window area, who it is from: the pen pal's name, their signed portrait (if there is one), the town and country they write from, and the service's name ("Penpally"). One template serves every pen pal. Its back is left blank, so the letter is a sheet of its own. So the PDF is the cover, a blank page, then the letter. Pingen prints the whole letter in colour or none of it: colour (a panel setting) gives the portrait its colours and the handwriting its blue ink, otherwise both are grey and black. The cover is never shown on a public page.
 - The print cutoff and the delivery time depend on the destination country: the wizard links to Pingen's table. No weekend printing.
 - Pingen never learns that a letter arrived. Its last state means the postal company has it, so the panel says "handed to the post".
 - Pingen is prepaid. With no credit a letter waits, and the panel says so. A new account's first letter can also be held for checks.
@@ -383,3 +383,4 @@ All decided by Turner on 23 Nov 2026 unless marked.
 | 38 | Sent letters are filed in Box, so the shoebox is must-ship (Turner) |
 | 39 | The most pages per reply is set in the control panel, default two; paper is double-sided. Every paper letter has a standard cover sheet with the address, the pen pal's name, portrait and town and the service's name, its back blank, that does not count as a page; the letter itself is clear of it and leaves no large areas blank (Turner) |
 | 40 | Letters carry no handwritten date (Turner) |
+| 41 | Colour printing is a control panel setting, off by default; the first real letter goes in colour (Turner) |
