@@ -26,7 +26,7 @@ KEYED = {
     "gemini": ("gemini.connector", "gemini-flash-latest", {"generationConfig": {"thinkingConfig": {"thinkingLevel": "low"}}}),
 }
 IMAGE_MODELS = {
-    "gemini": "gemini-3.1-flash-image", "openrouter": "google/gemini-3.1-flash-image", "openai": "gpt-image-2.6-sunburst",
+    "openrouter": "google/gemini-3.1-flash-image", "openai": "gpt-image-2.6-sunburst", "gemini": "gemini-3.1-flash-image",
 }
 
 
@@ -275,11 +275,12 @@ def portrait(description, private=True):
 
 
 def painter():
-    """Who paints, and the model if one was chosen. Unless somebody was, whoever writes; if they cannot, one that has a connector."""
+    """Who paints, and the model if one was chosen. Unless somebody was, whoever writes; if they cannot, the one that has a connector."""
     mind, chosen = store.settings()["provider"], store.settings()["portrait"]
     name, model = chosen["provider"] or mind["name"], chosen["model"]
     if not chosen["provider"] and name in ("claude", "deepseek"):
-        name = next((one for one in IMAGE_MODELS if store.setting(KEYED[one][0])), name)
+        able = [one for one in IMAGE_MODELS if store.setting(KEYED[one][0])]
+        name = able[0] if len(able) == 1 else name  # of several, the owner chooses
     if not model and name == "openrouter":
         model = mind.get("image_model")  # its name before others could paint
     if not model and name == mind["name"] == "codex":

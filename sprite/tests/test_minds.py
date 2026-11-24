@@ -120,7 +120,10 @@ def test_who_paints(data):
     for name in ("openai", "openrouter", "gemini"):
         section, key = models.KEYED[name][0].split(".")
         store.change_settings({section: {key: f"https://api.sprites.dev/v1/gateway/{name}/made-up"}})
-        assert painter({"name": "deepseek"})[0] == painter({"name": "claude"})[0] == name, "one that has a connector"
+        assert painter({"name": "deepseek"})[0] == painter({"name": "claude"})[0] == name, "the one that has a connector"
+        store.change_settings({section: {key: None}})
+    store.change_settings({one: {"connector": "https://api.sprites.dev/v1/gateway/custom/made-up"} for one in ("openai", "gemini")})
+    assert painter({"name": "claude"}) == ("claude", ""), "of several, the owner chooses"
     assert painter({"name": "codex"}) == ("codex", "") and painter({"name": "claude"}, provider="none") == ("none", "")
     store.change_settings({"openai": {"connector": None}, "gemini": {"connector": None}, "provider": {"base_url": None}})
     assert painter({"name": "deepseek"}) == ("deepseek", "")
