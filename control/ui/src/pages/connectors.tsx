@@ -1,4 +1,4 @@
-import { useState, type FormEvent, type ReactNode } from "react"
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react"
 
 import { Problem } from "@/components/notice"
 import { SetupPage } from "@/components/setup-page"
@@ -165,10 +165,20 @@ function Connect({ service, settings, saved }: { service: Service; settings: Set
 function Box({ connected, saved }: { connected: boolean; saved: (now: Settings) => void }) {
   const [link, setLink] = useState<string | null>(null)
   const { busy, error, act } = useAction()
+  const [done, setDone] = useState(false)
+  const there = useRef<HTMLAnchorElement>(null)
+  const add = useRef<HTMLButtonElement>(null)
+  const was = useRef(false)
+  useEffect(() => {
+    if (link) there.current?.focus()
+    else if (was.current) add.current?.focus() // what had the focus is gone
+    was.current = !!link
+  }, [link])
   const start = () => act(async () => setLink((await api<{ link: string }>("box/start", {})).link))
   const finish = () =>
     act(async () => {
       saved(await api<Settings>("box", {}))
+      setDone(true)
       setLink(null)
     })
   return (
@@ -185,7 +195,7 @@ function Box({ connected, saved }: { connected: boolean; saved: (now: Settings) 
             <details className="mt-2">
               <summary className="cursor-pointer underline">How to send a letter by photo</summary>
               <p className="mt-2">
-                Put it in Letterborn/Inbox as JPEG, PNG or PDF: up to 20 pages and 50 MB. Loose pictures together are one letter, so is a PDF, and so is a folder. It is taken by the first daily run half an hour or more later. On an iPhone, set the camera to “Most Compatible”, or it makes HEIC, which cannot be read.
+                Put it in Letterborn/Inbox as JPEG, PNG or PDF: up to 20 pages and 50 MB. Loose pictures together are one letter, so is a PDF, and so is a folder. From the Inbox it goes to whoever it names; from the folder “To” and a name it goes to that pen pal. The folder with only their name is the archive. It is taken by the first daily run half an hour or more later. On an iPhone, set the camera to “Most Compatible”, or it makes HEIC, which cannot be read.
               </p>
               <p className="mt-2">Nothing is ever deleted from Box: that is yours to do. Box ends the connection when it is unused for 60 days. Sign in again then.</p>
             </details>
@@ -194,20 +204,23 @@ function Box({ connected, saved }: { connected: boolean; saved: (now: Settings) 
       }
       button={
         !link && (
-          <Button variant="outline" disabled={busy} onClick={start} aria-label={connected ? "Sign in to Box again" : "Add Box"}>
+          <Button ref={add} variant="outline" disabled={busy} onClick={start} aria-label={connected ? "Sign in again to Box" : "Add Box"}>
             {busy && <Spinner data-icon="inline-start" aria-hidden="true" />}
             {connected ? "Sign in again" : "Add"}
           </Button>
         )
       }
     >
+      <p role="status" className="sr-only">
+        {done && !link && "Box is connected."}
+      </p>
       {error && <Problem title="It was not connected">{error}</Problem>}
       {link && (
         <div className="flex flex-col items-start gap-4">
           <p>Signing in opens a new tab, which ends at Sprites. Then come back here.</p>
           <div className="flex flex-wrap gap-3">
             <Button asChild>
-              <a href={link} target="_blank" rel="noreferrer">
+              <a ref={there} href={link} target="_blank" rel="noreferrer">
                 Sign in at Box
               </a>
             </Button>

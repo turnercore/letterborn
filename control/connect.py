@@ -233,6 +233,8 @@ def take_box(home, before):
     """Take the Box connection made by signing in since `before`, limit it to this home, try it and save its address.
 
     Signing in happens at Sprites and leaves a connection nobody may use. Others' connections are never touched.
+    shortcut: a sign-in by another app of the organisation in these same minutes looks like ours, if ours was never
+    finished. A callback of our own would tell them apart, once Sprites takes one for Box.
     """
     with alone():
         settings = home.penpal("settings", "get")
@@ -244,12 +246,15 @@ def take_box(home, before):
         if not made:
             raise Refused("There is no new Box connection yet. Finish signing in first. If you have, another app in this"
                           " Fly organisation uses that Box account: sign in with one kept for this app.")
-        connection = max(made, key=lambda known: known["updated_at"])
+        if len(made) > 1:
+            raise Refused("More than one Box connection has come at once, and there is no telling which is yours."
+                          " Cancel, and sign in to Box again.")
+        [connection] = made
         address = f"{GATEWAY}/box/{connection['id']}"
         try:
             home.sprites.set_policy(connection["id"], {"name_prefix": home.name, "allowed_endpoints": list(BOX.endpoints)})
             try_out(home, BOX, address + BOX.test)
-        except Exception:
+        except Refused:  # after anything else it stays, limited, and trying again picks it up
             if connection["id"] not in before:
                 home.sprites.disconnect(connection["id"])
             raise

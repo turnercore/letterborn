@@ -232,6 +232,27 @@ def test_a_box_account_others_use_is_left_alone(home, policy):
     assert home.sprites.known["theirs"]["access_policy"] == policy and not home.settings
 
 
+def test_one_of_two_new_boxes_is_not_guessed(home):
+    sign_in_to_box(home, "ours")
+    sign_in_to_box(home, "theirs", at="2026-11-25T10:00:05Z")
+    with pytest.raises(Refused, match="More than one"):
+        take_box(home, {})
+    assert home.sprites.known["theirs"]["access_policy"] is None and not home.settings
+    before = boxes(home)
+    sign_in_to_box(home, "ours", at="2026-11-25T10:02:00Z")
+    take_box(home, before)
+    assert home.settings["box"]["connector"] == f"{GATEWAY}/box/ours"
+
+
+def test_a_home_that_does_not_answer_does_not_cost_the_sign_in(home, monkeypatch):
+    sign_in_to_box(home, "ours")
+    with monkeypatch.context() as patch:
+        patch.setattr(home, "check", lambda *args: (_ for _ in ()).throw(SpritesError(0, "no answer")))
+        with pytest.raises(SpritesError):
+            take_box(home, {})
+    assert take_box(home, {}) and home.settings["box"]["connector"] == f"{GATEWAY}/box/ours"
+
+
 def test_box_is_not_taken_before_signing_in(home):
     sign_in_to_box(home, "lying about")
     with pytest.raises(Refused, match="no new Box connection"):

@@ -67,8 +67,10 @@ function Form({ settings, saved }: { settings: Settings; saved: (now: Settings) 
     setDone(false)
     act(async () => {
       if (paper && !settings.paper.enabled) {
-        const { pingen } = await api<PaperTest>("paper/test", {})
-        if (!pingen.ok) throw new Error(pingen.message)
+        const { dropscan, pingen } = await api<PaperTest>("paper/test", {})
+        const wrong = [dropscan, pingen].filter((one) => !one.ok).map((one) => one.message)
+        if (wrong.length) throw new Error(wrong.join(" "))
+        if (!dropscan.begun) throw new Error("Paper post is not set up to the end. Save the paper part of Your address again.")
       }
       const now = await api<Settings>("settings", changed(settings, {
         provider: { name: provider, model: model.trim() || null, image_model: image.trim() || null },
