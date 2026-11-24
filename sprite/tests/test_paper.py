@@ -236,7 +236,7 @@ def make_pdf(path, pages):
 
 @pytest.fixture
 def pdf(tmp_path):
-    return make_pdf(tmp_path / "letter.pdf", 4)
+    return make_pdf(tmp_path / "letter.pdf", 6)
 
 
 ME = ("id", "secret")
@@ -248,6 +248,9 @@ def test_send(post, pdf):
     assert attributes["auto_send"] is True and attributes["delivery_product"] == "cheap"
     assert attributes["address_position"] == "left" and attributes["print_spectrum"] == "grayscale"
     assert attributes["print_mode"] == "duplex"
+    pingen.send(*ME, pdf, "letter-key-colour", colour=True)
+    assert post.body["data"]["attributes"]["print_spectrum"] == "color"
+    assert pingen.send(*ME, pdf, "letter-key-colour") == "letter-1" and len(post.creates()) == 2
     assert post.creates()[0].get_header("Idempotency-key") == "letter-key-1"
     assert pingen.find(*ME, "letter-key-1") == "letter-0"
     pingen.send(*ME, pdf, "letter-key-2", auto_send=False)
@@ -309,8 +312,8 @@ def test_certainly_not_sent(post, pdf, where, what):
 def test_what_is_refused_before_anything_is_created(post, pdf, tmp_path):
     with pytest.raises(pingen.NotSent):
         pingen.send(*ME, tmp_path / "missing.pdf", "letter-key")
-    with pytest.raises(pingen.NotSent, match="5 pages"):
-        pingen.send(*ME, make_pdf(tmp_path / "long.pdf", 5), "letter-key")
+    with pytest.raises(pingen.NotSent, match="7 pages"):
+        pingen.send(*ME, make_pdf(tmp_path / "long.pdf", 7), "letter-key")
     (tmp_path / "broken.pdf").write_bytes(b"%PDF- half of")
     with pytest.raises(pingen.NotSent):
         pingen.send(*ME, tmp_path / "broken.pdf", "letter-key")
@@ -333,7 +336,7 @@ def test_a_refusal_whose_reason_breaks_off_is_still_a_refusal(post, pdf, monkeyp
 
 def test_a_letter_already_taken_is_found_whatever_became_of_its_pdf(post, pdf, tmp_path):
     id = pingen.send(*ME, pdf, "letter-key")
-    assert pingen.send(*ME, make_pdf(tmp_path / "long.pdf", 5), "letter-key") == id
+    assert pingen.send(*ME, make_pdf(tmp_path / "long.pdf", 7), "letter-key") == id
     assert pingen.send(*ME, tmp_path / "missing.pdf", "letter-key") == id
 
 

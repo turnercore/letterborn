@@ -1,7 +1,7 @@
 #!/bin/sh
-# Installs Pen Pal's control app on Fly.io, or updates it. https://github.com/turnercore/hacksgiving-penpal
+# Installs Letterborn's control app on Fly.io, or updates it. https://github.com/turnercore/letterborn
 #
-#   curl -fsSL https://raw.githubusercontent.com/turnercore/hacksgiving-penpal/main/install.sh | sh
+#   curl -fsSL https://raw.githubusercontent.com/turnercore/letterborn/main/install.sh | sh
 #
 # To run it unattended, set FLY_API_TOKEN, PENPAL_APP and, for a new app, PENPAL_ADMIN_PASSWORD
 # and PENPAL_SPRITES_TOKEN. Optional: PENPAL_ORG (default: personal), and PENPAL_SOURCE, a local
@@ -9,7 +9,7 @@
 
 set -eu
 
-REPO=turnercore/hacksgiving-penpal
+REPO=turnercore/letterborn
 
 say() { printf '\n%s\n' "$*"; }
 die() { printf '\n%s\n' "$*" >&2; exit 1; }
@@ -73,17 +73,17 @@ main() {
 
   app=${PENPAL_APP:-}
   if [ -z "$app" ]; then
-    ask "Name for your Pen Pal app (lower case letters, numbers and dashes; the same name again updates it)"
+    ask "Name for your Letterborn app (lower case letters, numbers and dashes; the same name again updates it)"
     app=$answer
   fi
   printf %s "$app" | grep -Eqx '[a-z][a-z0-9-]{1,28}[a-z0-9]' ||
     die "\"$app\" will not do: 3 to 30 lower case letters, numbers and dashes, starting with a letter."
 
   if secrets=$("$fly" secrets list -a "$app" --json 2>/dev/null); then
-    # The image label below marks a Pen Pal. An app without Machines is one whose install stopped halfway.
+    # The image label below marks a Letterborn app. An app without Machines is one whose install stopped halfway.
     machines=$("$fly" machine list -a "$app" --json) || die "Could not look at $app. Try again in a minute."
     if printf %s "$machines" | grep -q '"id"' && ! printf %s "$machines" | grep -q ":penpal-[0-9]"; then
-      die "You already have a Fly app called $app, and it is not a Pen Pal. Choose another name."
+      die "You already have a Fly app called $app, and it is not a Letterborn app. Choose another name."
     fi
     say "Updating $app"
   else
