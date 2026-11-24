@@ -6,7 +6,7 @@ import os
 import subprocess
 import sys
 
-from . import awake, birth, letters, models, pages, pal as pals, run, store, world
+from . import awake, birth, letters, models, overview, pages, pal as pals, run, store, world
 
 
 def detach(*arguments, pass_fds=()):
@@ -31,6 +31,8 @@ def setup(args):
 
 
 def start_run(args):
+    if os.environ.pop("PENPAL_PING", None):  # the daily ping, and not the owner
+        overview.pinged()
     try:
         lock = run.guard(args.force)
     except run.Skip as reason:
@@ -178,7 +180,8 @@ def _births():
 
 def status(args):
     living, unsent = [], []
-    for one in pals.pals():
+    everyone = pals.pals()
+    for one in everyone:
         try:
             entries = one.ledger()["letters"]
         except ValueError:
@@ -188,6 +191,7 @@ def status(args):
         living.append({
             "pal": one.slug, "name": one.setup["name"], "place": one.place, "paused": one.setup["paused"],
             "born": one.setup["born"], "days_lived": one.days_lived(), "page": f"/{one.slug}/",
+            "avatar": overview.avatar(one.slug), "totals": overview.totals(one, entries),
             "letters": {state: states.count(state) for state in ("received", "transcribed", "answered", "sent")},
             "problems": [
                 {"letter": number, "error": entry["error"]} for number, entry in sorted(entries.items()) if "error" in entry
@@ -209,9 +213,11 @@ def status(args):
             "files": [str(path) for path in letters._scans(folder)],
         })
     records = sorted((store.data() / "runs").glob("*.json"))
+    last = store.read_json(records[-1]) if records else None
     return {
         "pals": living, "running": store.is_locked(run.lock_path()),
-        "last_run": store.read_json(records[-1]) if records else None, "births": _births(),
+        "last_run": last and last | {"lines": overview.lines(last, everyone)}, "births": _births(),
+        "last_ping": overview.last_ping(), "paper": overview.paper(), "activity": overview.activity(everyone),
         "held_paper": [reply for reply in unsent if reply["channel"] == "paper"],
         "unsent_email": [reply for reply in unsent if reply["channel"] == "email"], "unsorted": pile,
     }

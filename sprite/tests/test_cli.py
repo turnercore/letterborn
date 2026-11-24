@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 from PIL import Image
 
-from penpal import birth, letters, models, pages, post, store
+from penpal import birth, letters, models, overview, pages, post, run, store
 
 from conftest import PLACE
 
@@ -245,3 +245,53 @@ def test_the_card_is_a_published_line(data, margriet):
     assert card == json.loads((data / "public/margriet/card.json").read_text()) == {
         "name": "Margriet", "town": "Leeuwarden", "date": "2099-01-01", "line": "The sails were wet until the evening came.",
     }
+
+
+def test_status_tells_what_happened(data, margriet, monkeypatch):
+    inbox = data / "inbox" / "margriet"
+    inbox.mkdir()
+    (inbox / "hello.txt").write_text("Dear Margriet,\n\nMy cat is called Pickle.\n\nSam")
+    for number in (1, 2):
+        run.run(store.new_id())
+        if number == 1:
+            (inbox / "more.txt").write_text("Dear Margriet,\n\nPickle is well.\n\nSam")
+            monkeypatch.setattr(letters, "to_answer", lambda pal: [])
+    monkeypatch.setenv("PENPAL_PING", "1")
+    assert penpal("run") == (0, {"started": False, "reason": "a run finished under 12 hours ago"})
+    monkeypatch.delenv("PENPAL_PING")
+    code, status = penpal("status")
+    (one,), recent = status["pals"], status["activity"]
+    assert one["avatar"] == "/margriet/signature.webp" and status["last_ping"]
+    assert one["totals"] | {"last_in": 0, "last_out": 0} == {
+        "received": 2, "replied": 1, "waiting": 1, "by_email": 1, "by_paper": 0, "diary_entries": 1, "last_in": 0, "last_out": 0,
+    }
+    assert status["paper"] == {"enabled": False, "sent_this_month": 0, "cap": 8}
+    happened = [(one["kind"], one["letter"]) for one in recent]
+    assert happened.count(("arrived", "0001")) == happened.count(("sent", "0001")) == happened.count(("answered", "0001")) == 1
+    assert ("read", "0002") in happened and ("born", None) in happened and ("arrived", "0000") not in happened
+    assert [one["at"] for one in recent] == sorted((one["at"] for one in recent), reverse=True)
+    assert all(one["date"] for one in recent if one["kind"] == "diary") and ("sent", "0000") in happened
+    said = status["last_run"]["lines"]
+    assert {"pal": None, "text": "Looked for new post", "error": None} in said
+    assert {"pal": "margriet", "text": "Wrote their diary", "error": None} in said
+    words = margriet.read("letters/0001-in.md").strip(), margriet.read("letters/0001-out.md").strip()
+    assert not any(part in json.dumps([recent, said, one["totals"]]) for part in words)
+
+
+def test_paper_counts_once_in_the_totals(data, margriet):
+    entry = {"kind": "paper", "received": store.stamp(), "state": "sent", "reply": {
+        "status": "sent", "tried_at": store.stamp(), "sent_at": store.stamp(), "payload": {"channel": "paper"},
+    }}
+    margriet.save_letter("0001", entry)
+    totals = overview.totals(margriet, margriet.ledger()["letters"])
+    assert totals["received"] == totals["replied"] == totals["by_paper"] == overview.paper()["sent_this_month"] == 1
+    assert totals["waiting"] == totals["by_email"] == 0
+
+
+def test_a_failed_step_is_told_without_what_the_model_said(data, margriet):
+    log = {"steps": [{"step": "mood", "error": "ModelError: my secret", "at": "x"}, {"step": "mood", "seconds": 1}]}
+    store.write_json(margriet.dir / "log" / "r.json", log)
+    record = {"run": "r", "steps": [{"step": "pen pal margriet", "seconds": 1}]}
+    assert overview.lines(record, [margriet]) == [
+        {"pal": "margriet", "text": "Settled on a mood", "error": "This did not work."},
+    ]
