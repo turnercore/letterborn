@@ -2,6 +2,7 @@ import { useState } from "react"
 
 import { Problem } from "@/components/notice"
 import { Page } from "@/components/page"
+import { Scans } from "@/components/scans"
 import { Sheets } from "@/components/sheets"
 import { Button } from "@/components/ui/button"
 import { Waking } from "@/components/waking"
@@ -45,18 +46,12 @@ function Item({ item, pals, gone }: { item: Unsorted; pals: Status["pals"]; gone
   const { busy, error, act } = useAction()
   const [to, setTo] = useState("")
   const files = item.files.map((path) => `/api/unsorted/${item.id}/${path.split("/").at(-1)}`)
+  const papers = files.filter((file) => file.endsWith(".pdf"))
   const pictures = files.filter((file) => /\.(png|jpe?g|webp)$/.test(file))
   return (
     <li className="flex flex-col items-start gap-4 bg-card p-6 shadow-[0_1px_0_var(--border),3px_4px_0_#d5e0f0] sm:p-8">
       <h2 className="text-xl font-semibold">Came {when(item.received)}</h2>
-      {pictures.length > 0 && <Sheets pages={pictures} of="this letter" />}
-      {files
-        .filter((file) => file.endsWith(".pdf"))
-        .map((file) => (
-          <a key={file} className="underline" href={file} download>
-            Download the scan
-          </a>
-        ))}
+      {papers.length > 0 ? <Scans from={`unsorted/${item.id}/pages`} files={papers} of="this letter" /> : pictures.length > 0 && <Sheets pages={pictures} of="this letter" />}
       {item.text ? (
         <p className="paper max-h-96 w-full max-w-3xl overflow-y-auto p-6 font-heading leading-relaxed break-words whitespace-pre-line shadow-[0_1px_4px_rgb(24_34_92/0.3)]">{item.text}</p>
       ) : (

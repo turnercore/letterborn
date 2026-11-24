@@ -325,6 +325,31 @@ def create_app(home=None):
         found = re.fullmatch(r"\d+\.(\w+)", name)
         return file(f"unsorted/{name_in_path(item)}/{name}", found and found[1])
 
+    # What came in as a PDF, as pictures.
+
+    @app.get("/api/penpals/<pal>/letters/<letter>/pages")
+    @private
+    def letter_pages(pal, letter):
+        if not re.fullmatch(r"\d{4}", letter):
+            abort(404)
+        return pages("letter", name_in_path(pal), letter)
+
+    @app.get("/api/unsorted/<item>/pages")
+    @private
+    def unsorted_pages(item):
+        return pages("unsorted", name_in_path(item))
+
+    def pages(of, *which):
+        found = home.penpal(of, "pages", *which)["pages"]
+        return jsonify(pages=[path.replace("/data/cache/pages-", "/api/pages/", 1) for path in found])
+
+    @app.get("/api/pages/<folder>/<name>")
+    @private
+    def page_file(folder, name):
+        if not re.fullmatch(r"\d+\.jpg", name):
+            abort(404)
+        return file(f"cache/pages-{name_in_path(folder)}/{name}", "jpg")
+
     def file(path, ending):
         if ending not in FILES:
             abort(404)

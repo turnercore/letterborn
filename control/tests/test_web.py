@@ -207,7 +207,7 @@ def test_a_missing_key_is_said(client, home, body):
 @pytest.mark.parametrize("path", [
     "penpals/x/SOUL.md", "penpals/x/letters/0001-out/letter.json", "penpals/x/letters/0001-out/page-1.svg",
     "penpals/x/letters/..%2f0001-out/page-1.png", "penpals/..%2fx/letters/0001-in-1.png", "penpals/..",
-    "penpals/x/letters/0001-out/../page-1.png", "penpals/-x", "unsorted/a/x.pdf", "unsorted/a/1.json", "unsorted/..%2fa/1.png",
+    "penpals/x/letters/0001-out/../page-1.png", "penpals/-x", "unsorted/a/x.pdf", "unsorted/a/1.json", "pages/x/1.png", "pages/..%2fx/1.jpg", "pages/-x/1.jpg", "penpals/x/letters/1/pages", "unsorted/..%2fa/1.png",
 ])
 def test_only_letters_are_shown(client, home, path):
     sign_in(client)
@@ -326,3 +326,17 @@ def test_box_is_signed_in_to_first(client, home, monkeypatch):
     assert client.post("/api/box/start", json={}, **HTTPS).json == {"link": "https://box.example"}
     monkeypatch.setattr(web, "take_box", lambda home, before: {"before": before})
     assert client.post("/api/box", json={}, **HTTPS).json == {"before": {"b": "1"}}
+
+
+@pytest.mark.parametrize("path, command, folder", [
+    ("penpals/x/letters/0002", ("letter", "pages", "x", "0002"), "x-0002"), ("unsorted/ab-1", ("unsorted", "pages", "ab-1"), "ab-1"),
+])
+def test_a_scan_is_shown_as_pages(client, home, path, command, folder):
+    sign_in(client)
+    asked = []
+    home.penpal = lambda *args: asked.append(args) or {"pages": [f"/data/cache/pages-{folder}/01.jpg"]}
+    home.file = lambda path: asked.append(path) or (4, iter([b"page"]))
+    [page] = client.get(f"/api/{path}/pages", **HTTPS).json["pages"]
+    reply = client.get(page, **HTTPS)
+    assert reply.data == b"page" and reply.mimetype == "image/jpeg" and reply.headers["Cache-Control"] == "no-store"
+    assert asked == [command, f"/data/cache/pages-{folder}/01.jpg"]
