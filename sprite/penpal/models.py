@@ -337,7 +337,7 @@ def test():
     for task, role in (("soul", "research_model"), ("judge", "decision_model")):
         if store.setting(f"provider.{role}"):
             try:
-                think(task, "Answer with the word yes.")
+                think(task, "Answer with exactly one of: yes | no")
             except ModelError as error:
                 raise ModelError(f"provider.{role}: {error}") from None
 

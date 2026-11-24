@@ -80,7 +80,9 @@ def test_the_models_of_the_roles_are_tried_too(data, monkeypatch):
     monkeypatch.setitem(models.BACKENDS, "openai", ask)
     store.change_settings({"provider": {"name": "openai", "research_model": "fine"}})
     models.test()
-    store.change_settings({"provider": {"decision_model": "typo"}})
+    store.change_settings({"provider": {"name": "fake", "decision_model": "typo"}})
+    models.test()
+    store.change_settings({"provider": {"name": "openai"}})
     with pytest.raises(models.ModelError, match="^provider.decision_model: judge: openai answered 404$"):
         models.test()
 

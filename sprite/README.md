@@ -38,7 +38,7 @@ Everything the control app does goes through `python -m penpal <command>`. Each 
 | `settings set` | Reads `{"section": {"key": value}}` on standard input and merges it. `null` removes a key; the mask leaves a secret alone. One bad value and nothing is changed |
 | `owner confirm CODE` | `{"confirmed": address}`. The code is in the first email; a new address needs a new one. Replies wait, as `failed`, until the address is confirmed |
 | `owner code` | `{"sent": address}`. Sends the code by itself, for an address that changed |
-| `provider test [--portrait]` | `{"ok": true, "provider": name}` after a real call that reads a picture and one to each role's own model, or with `--portrait` one that paints a small one and throws it away (`provider` is then who paints) |
+| `provider test [--portrait]` | `{"ok": true, "provider": name}` after a real call that reads a picture and one to each role that has its own model, or with `--portrait` one that paints a small one and throws it away (`provider` is then who paints) |
 
 Write to the panel what `error` and `reason` say: they are plain English.
 

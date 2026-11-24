@@ -77,6 +77,9 @@ def test_a_town_is_looked_up_once_and_only_what_the_pages_say_is_kept(exa, answe
     )
     assert town.dossier(PLACE) == town.dossier(PLACE) == notes
     assert len(asked) == 1 and len(exa) == len(town.KINDS) and all("Leeuwarden, The Netherlands" in one["query"] for one in exa)
+    assert {about.format(where="Leeuwarden, The Netherlands") for about in town.VOICE.values()} == {
+        one["query"] for one in exa if "excludeDomains" not in one
+    }
     assert town.dossier(PLACE | {"name": "Huizum"}) and len(asked) == 2, "another spot by the same town"
 
 

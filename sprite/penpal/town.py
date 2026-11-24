@@ -56,12 +56,14 @@ def _research(place):
     """Its notes, and whether every search found something."""
     where = f"{place['name']}, {place['country']}"
 
-    def look(query):
+    def look(kind):
+        if kind in VOICE:
+            return search.lookup(VOICE[kind].format(where=where), numResults=5)
+        query = f"Living in {where}: {ABOUT[kind]}"
         return search.lookup(query, numResults=5, excludeDomains=NOT_FROM) or search.lookup(query)
 
-    queries = [f"Living in {where}: {about}" for about in ABOUT.values()] + [about.format(where=where) for about in VOICE.values()]
     with ThreadPoolExecutor(3) as pool:
-        found = list(pool.map(look, queries))
+        found = list(pool.map(look, KINDS))
     pages = {page["url"]: page for some in found for page in some}
     if not pages:
         return "", False
