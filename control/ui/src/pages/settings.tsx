@@ -248,7 +248,7 @@ function Form({ settings, saved }: { settings: Settings; saved: (now: Settings) 
                 <FieldLabel htmlFor="auto">Post paper letters automatically</FieldLabel>
                 <FieldDescription id="auto-help">
                   {auto
-                    ? "They are posted as soon as they are written, up to the number below, so they can surprise you."
+                    ? "They are posted as soon as they are written, up to the number below. What waits now goes out with the next run."
                     : "A letter that is ready waits here, on the overview, until you send it or discard it. Nothing costs postage before."}
                 </FieldDescription>
               </FieldContent>
@@ -256,7 +256,7 @@ function Form({ settings, saved }: { settings: Settings; saved: (now: Settings) 
             </Field>
           )}
           <Field>
-            <FieldLabel htmlFor="cap">Most paper replies in a month</FieldLabel>
+            <FieldLabel htmlFor="cap">Most paper letters in a month</FieldLabel>
             <Input id="cap" type="number" inputMode="numeric" min={0} max={100} step={1} required className="max-w-28" value={cap} onChange={(event) => setCap(event.target.value)} aria-describedby="cap-help" />
             <FieldDescription id="cap-help">From 0 to 100, for all pen pals together.</FieldDescription>
           </Field>

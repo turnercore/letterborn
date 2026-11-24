@@ -22,7 +22,7 @@ export function GoAhead({ pal, letter, of, release = true, onDone }: Props) {
   }
   return (
     <div className="flex flex-col items-start gap-3">
-      {send.error && <Problem title="It was not sent">{send.error}</Problem>}
+      {send.error && <Problem title="That did not work">{send.error}</Problem>}
       <div className="flex flex-wrap gap-3">
         {release && (
           <Button disabled={busy} aria-label={`Send it: ${of}`} onClick={() => send.act(choose("release"))}>
@@ -34,7 +34,7 @@ export function GoAhead({ pal, letter, of, release = true, onDone }: Props) {
           Discard
         </Button>
       </div>
-      <Confirm open={asking} title="Discard this letter?" yes="Discard it" no="Keep it" busy={discard.busy} onYes={() => discard.act(choose("discard"))} onNo={() => setAsking(false)}>
+      <Confirm open={asking} title={`Discard ${of}?`} yes="Discard it" no="Keep it" busy={discard.busy} onYes={() => discard.act(choose("discard"))} onNo={() => setAsking(false)}>
         <p>It is never posted, and no other is written in its place. You can still read it on their page.</p>
         {discard.error && <Problem>{discard.error}</Problem>}
       </Confirm>

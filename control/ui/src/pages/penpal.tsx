@@ -1,4 +1,4 @@
-import { useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 
 import { Confirm } from "@/components/confirm"
 import { GoAhead } from "@/components/go-ahead"
@@ -71,7 +71,7 @@ export function PenpalPage() {
         </h2>
         <ol className="flex flex-col gap-12">
           {pal.letters.toReversed().map((one) => (
-            <Exchange key={one.letter} pal={pal} one={one} change={change} />
+            <Exchange key={one.letter} pal={pal} one={one} change={change} load={load} />
           ))}
         </ol>
       </section>
@@ -190,7 +190,7 @@ function Care({ pal, url, change }: { pal: Penpal; url?: string; change: Change 
   )
 }
 
-const STATES: Record<string, string> = { ready: "Waiting to go out", sending: "Being sent", release: "Goes out with the next run", redraw: "Is drawn again with the next run", held: "Held for you", failed: "Could not be sent", waiting: "Ready to be posted, once you say so", discarded: "Discarded, and never posted" }
+const STATES: Record<string, string> = { ready: "Waiting to go out", sending: "Being sent", release: "Released, not out yet", redraw: "Is drawn again with the next run", held: "Held for you", failed: "Could not be sent", waiting: "Ready to be posted, once you say so", discarded: "Discarded, and never posted" }
 const CHANNELS: Record<string, string> = { email: "Email", paper: "Paper", box: "Photo" }
 
 /** Where their letter is. */
@@ -200,7 +200,7 @@ function state({ status, handed, sent, delivery }: NonNullable<Letter["out"]>) {
   return sent ? `Went out ${when(sent)}${delivery ? `, ${delivery}` : ""}` : status
 }
 
-function Exchange({ pal, one, change }: { pal: Penpal; one: Letter; change: Change }) {
+function Exchange({ pal, one, change, load }: { pal: Penpal; one: Letter; change: Change; load: () => void }) {
   const { busy, error, act } = useAction()
   const update = (how: Partial<NonNullable<Letter["out"]>>) =>
     change((now) => ({ letters: now.letters.map((each) => (each.letter === one.letter && each.out ? { ...each, out: { ...each.out, ...how } } : each)) }))
@@ -212,6 +212,12 @@ function Exchange({ pal, one, change }: { pal: Penpal; one: Letter; change: Chan
   const scans = one.in?.files.filter((file) => /\.(png|jpe?g|webp)$/.test(file)) ?? []
   const papers = one.in?.files.filter((file) => file.endsWith(".pdf")) ?? []
   const out = one.out
+  const reply = useRef<HTMLDivElement>(null)
+  const chose = useRef(false)
+  useEffect(() => {
+    if (chose.current) reply.current?.focus({ preventScroll: true }) // the button that had it is gone
+    chose.current = false
+  }, [out?.status])
   const choices = out?.choices ?? []
   const sheets = !!out?.pages.length && <Sheets pages={out.pages.map((page) => picture(pal.pal, page, out))} of={`${pal.name}’s letter`} />
   const words = out?.text && <Words text={out.text} open={!out.pages.length} />
@@ -232,7 +238,7 @@ function Exchange({ pal, one, change }: { pal: Penpal; one: Letter; change: Chan
           <p>{Number(one.letter) ? `${pal.name} wrote without having been written to.` : `How ${pal.name} began.`}</p>
         </div>
       )}
-      <div className="flex min-w-0 flex-col gap-4">
+      <div ref={reply} tabIndex={-1} aria-label={out ? `${mail(pal.name, one.letter, out.proactive)}: ${state(out)}` : undefined} role="group" className="flex min-w-0 flex-col gap-4 outline-none">
         {out ? (
           <>
             <Head
@@ -257,7 +263,11 @@ function Exchange({ pal, one, change }: { pal: Penpal; one: Letter; change: Chan
                 letter={one.letter}
                 of={mail(pal.name, one.letter, out.proactive)}
                 release={out.status !== "release"}
-                onDone={(status) => update(status === "release" ? { status, reason: null } : { status, reason: null, choices: [] })}
+                onDone={(status) => {
+                  chose.current = true
+                  update(status === "release" ? { status, reason: null } : { status, reason: null, choices: [] })
+                  if (status === "sending") setTimeout(load, 20_000) // by then it is known what became of it
+                }}
               />
             )}
             {choices.length > 0 && !waits && (

@@ -15,7 +15,7 @@ import { Spinner } from "@/components/ui/spinner"
 import { api, type Activity, type Overview, type Status } from "@/lib/api"
 import { go } from "@/lib/router"
 import { useAction, useLoad, useRepeat } from "@/lib/use-load"
-import { count, needs, nextRun, say, when, type Need } from "@/lib/words"
+import { count, mail, needs, nextRun, say, when, type Need } from "@/lib/words"
 
 export function OverviewPage() {
   const { data, error, load } = useLoad<Overview>("overview")
@@ -116,7 +116,11 @@ export function OverviewPage() {
   )
 }
 
-function Needs({ found, load }: { found: Need[]; load: () => unknown }) {
+function Needs({ found, load }: { found: Need[]; load: () => Promise<void> }) {
+  const done = async () => {
+    await load()
+    document.querySelector<HTMLElement>("h1")?.focus() // the button that had it is gone, and the heading says what is left
+  }
   const item = (need: Need) => (
     <li key={need.text + need.detail} className="flex gap-3">
       {need.waiting ? <MailIcon className="mt-1 size-5 shrink-0" aria-hidden="true" /> : <TriangleAlertIcon className="mt-1 size-5 shrink-0 text-destructive" aria-hidden="true" />}
@@ -135,7 +139,7 @@ function Needs({ found, load }: { found: Need[]; load: () => unknown }) {
         {need.detail && <p className="break-words text-muted-foreground first-letter:uppercase">{need.detail}</p>}
         {need.waiting && (
           <div className="mt-2 flex flex-wrap items-center gap-x-5 gap-y-2">
-            <GoAhead pal={need.waiting.pal} letter={need.waiting.letter} of={need.text} onDone={load} />
+            <GoAhead pal={need.waiting.pal} letter={need.waiting.letter} of={mail(need.waiting.name, need.waiting.letter, need.waiting.proactive)} onDone={done} />
             <Link href={`/penpals/${need.waiting.pal}`} className="underline">
               Look at it first
             </Link>
@@ -215,7 +219,7 @@ function Paper({ paper }: { paper: NonNullable<Status["paper"]> }) {
   return (
     <Slip title="Paper this month" id="paper">
       <p>
-        {!paper.enabled && !sent ? "Replies on paper are off." : sent === null ? "Cannot be counted just now." : `${sent} of ${count(paper.cap, "reply", "replies")} posted.`}
+        {!paper.enabled && !sent ? "Letters on paper are off." : sent === null ? "Cannot be counted just now." : `${sent} of ${count(paper.cap, "letter")} posted.`}
       </p>
       {(paper.enabled || !!sent) && sent !== null && paper.cap <= STAMPS && (
         <div className="flex flex-wrap gap-1.5" aria-hidden="true">
