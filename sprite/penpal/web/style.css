@@ -21,7 +21,7 @@ nav { max-width: 70rem; margin: 0 auto; }
 .name img { width: 8.5rem; }
 
 .envelope { position: relative; display: flex; justify-content: space-between; gap: 2rem; width: calc(100% - 2 * var(--edge)); max-width: 70rem;
-  min-height: 27rem; margin: -10.5rem auto 0; padding: clamp(1.25rem, 4vw, 3rem); border: 11px solid transparent; box-shadow: var(--lie);
+  min-height: 27rem; margin: -10.5rem auto 0; padding: clamp(1.25rem, 4vw, 3rem); padding-bottom: 5rem; border: 11px solid transparent; box-shadow: var(--lie);
   background: linear-gradient(var(--sheet) 0 0) padding-box,
     repeating-linear-gradient(-45deg, var(--red) 0 16px, var(--sheet) 16px 28px, var(--blue) 28px 44px, var(--sheet) 44px 56px) border-box; }
 .envelope > div:first-child { align-self: flex-start; min-width: 0; flex: 1; }
@@ -108,7 +108,7 @@ article h3 b { display: block; font-size: 2.4rem; line-height: 1.05; font-weight
 .pulled { margin: 2rem 0 2rem -.1em; max-width: 22em; font-size: clamp(1.4rem, 2.6vw, 1.9rem); font-weight: 520; line-height: 1.3; letter-spacing: -.01em; color: var(--blue); text-wrap: balance; }
 article > .pulled + p { margin-top: 2rem; }
 
-aside { position: sticky; top: 2rem; }
+aside { position: sticky; top: 2rem; max-height: calc(100vh - 4rem); overflow-y: auto; margin: 0 -.9rem; padding: 0 .9rem .9rem; }
 .heard { list-style: none; display: grid; gap: 1.25rem; margin-top: 1.5rem; }
 .heard li { padding: 1rem 1.1rem; background: var(--sheet); box-shadow: var(--lie); font-size: .98rem; line-height: 1.5; }
 .heard li:nth-child(odd) { rotate: -.8deg; }
@@ -140,7 +140,7 @@ footer :focus-visible { outline-color: #fff; }
   .postcard { margin: .5rem 0 0; rotate: 1.2deg; }
   .sheets, .journal { grid-template-columns: minmax(0, 1fr); }
   .sheets a:nth-child(even) { margin-top: 0; }
-  aside { position: static; }
+  aside { position: static; max-height: none; overflow: visible; }
   .pals .envelope { flex-direction: row; align-items: center; padding: 1rem 1.1rem; gap: 1rem; }
   .pals .stamp { width: 84px; height: 112px; padding: 9px; }
 }

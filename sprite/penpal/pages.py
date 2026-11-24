@@ -19,15 +19,16 @@ from . import hand, pal as pals, store, world
 
 HOME = "https://letterborn.elephanthand.com"
 WEB = Path(__file__).parent / "web"
+SERVED = (".css", ".js", ".svg", ".woff2")
 
 
 def build():
     """Rebuild everything. A pen pal whose page cannot be built keeps the one they had, and the error is raised at the end."""
     failed = None
     with store.locked(store.data() / "locks" / "pages", wait=60):
-        files = {path.name: path.read_bytes() for path in WEB.iterdir() if path.suffix != ".txt"}
+        files = {path.name: path.read_bytes() for path in WEB.iterdir() if path.suffix in SERVED}
         files["paper.png"] = (Path(hand.__file__).parent / "texture.png").read_bytes()
-        living, stuck = pals.pals(), []
+        living, stuck, envelopes = pals.pals(), [], []
         root = store.data() / "public"
         for pal in living:
             try:
@@ -35,7 +36,11 @@ def build():
             except Exception as error:
                 failed = error
                 stuck.append(pal.slug)
-        files["index.html"] = _index(living, {p.slug: _signed(p, files, p.slug in stuck) for p in living}).encode()
+            try:
+                envelopes.append(_envelope(pal, files, pal.slug in stuck))
+            except Exception as error:
+                failed = error
+        files["index.html"] = _index("".join(envelopes)).encode()
         cards = [content for name, content in files.items() if name.endswith("/card.json")]
         if cards:
             files["card.json"] = max(cards, key=lambda card: json.loads(card)["date"])
@@ -105,26 +110,28 @@ def _strokes(path):
         pass
 
 
-def _index(living, signed):
-    envelopes = "\n".join(
-        f"""<li><a class="envelope" href="/{p.slug}/"><div><h2>{signed[p.slug][0]}</h2>
-<p class="where">{escape(p.place["name"])}, {escape(p.place["country"])}</p><p>{_clock(p.place)} there now</p></div>
-<div class="franking"><div class="lick"><div class="stamp">{signed[p.slug][1]}</div></div></div></a></li>"""
-        for p in living if p.slug in signed
-    )
+def _index(envelopes):
     body = f'<ul class="pals">{envelopes}</ul>' if envelopes else "<p>Nobody lives here yet.</p>"
     return _page("Pen pals", f'<header class="lining">{NAV}</header>\n<main class="index"><h1>Pen pals</h1>{body}</main>')
 
 
-def _signed(pal, files, stuck):
-    """Their signature and what is on their stamp, of the pictures on their page. One that is stuck has last time's."""
-    def picture(file, alt, kind):
+def _envelope(pal, files, stuck):
+    """Them on the index, with the pictures on their page. One that is stuck has last time's, or is left out."""
+    def there(file):
         at = f"{pal.slug}/{file}"
-        there = at in files or stuck and (store.data() / "public" / at).exists()
-        return f'<img class="{kind}" src="/{at}" alt="{alt}">' if there else ""
+        return at in files or stuck and (store.data() / "public" / at).exists()
 
-    name = escape(pal.setup["name"])
-    return picture("signature.webp", name, "signature") or name, picture("portrait.webp", "", "portrait") or f"<b>{name[0]}</b>"
+    def picture(file, alt, kind):
+        return f'<img class="{kind}" src="/{pal.slug}/{file}" alt="{alt}">' if there(file) else ""
+
+    if not there("index.html"):
+        return ""
+    name, place = pal.setup["name"], pal.place
+    portrait = picture("portrait.webp", "", "portrait") or f'<b aria-hidden="true">{escape(name[0])}</b>'
+    return f"""<li><a class="envelope" href="/{pal.slug}/"><div><h2>{picture("signature.webp", escape(name), "signature") or escape(name)}</h2>
+<p class="where">{escape(place["name"])}, {escape(place["country"])}</p><p>{_clock(place)} there now</p></div>
+<div class="franking"><div class="lick"><div class="stamp">{portrait}</div></div></div></a></li>
+"""
 
 
 def _pulled(text):
@@ -213,9 +220,10 @@ def _pen_pal(pal):
             shown = picture(page, f"first-letter-{i}.webp", 1200, f"{name}'s first letter, page {i}. Its words are below.", "sheet")
             sheets += f'<a href="/{slug}/first-letter-{i}.webp">{shown}</a>'
         words = "".join(f"<p>{escape(p)}</p>" for p in pal.read("letters/0000-out.md").split("\n\n") if p.strip())
+        words = words and f'<details><summary>Read it as plain text</summary><div class="typed">{words}</div></details>'
         letter = f"""<section class="first"><div><h2>The first letter {escape(name)} ever wrote</h2>
 <button type="button" class="pen" hidden>Replay writing</button></div>
-<div class="sheets">{sheets}</div><details><summary>Read it as plain text</summary><div class="typed">{words}</div></details></section>"""
+<div class="sheets">{sheets}</div>{words}</section>"""
 
     files[f"{slug}/index.html"] = _page(
         f"{name}, {where}",

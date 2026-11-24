@@ -1,13 +1,10 @@
-for (const t of document.querySelectorAll("time[data-zone]"))
-  t.textContent = new Date().toLocaleTimeString("en-GB", {timeZone: t.dataset.zone, hour: "2-digit", minute: "2-digit"});
-
 // Their signature and first letter are written as you watch. Any trouble, and the picture is simply there.
 // The drawing is as letterborn.elephanthand.com does it (public/site.js in letterborn-site).
 const still = matchMedia("(prefers-reduced-motion: reduce)");
 const button = document.querySelector(".pen");
 const sheets = [...document.querySelectorAll("img.sheet[data-strokes]")];
 const where = new Map();  // picture -> its strokes
-let enough = false, busy = 0;
+let busy = 0;
 let asked, written;  // one hand writes: each waits for the one before, in the order of the page
 for (const img of document.querySelectorAll("img[data-strokes]")) {
   where.set(img, img.dataset.strokes);
@@ -20,7 +17,6 @@ if (button && sheets.length) {
   button.addEventListener("click", () => {
     if (busy) return dispatchEvent(new Event("enough"));
     dispatchEvent(new Event("again"));
-    enough = false;
     asked = written = undefined;
     for (const img of sheets) {
       img.dataset.strokes = where.get(img);
@@ -28,7 +24,6 @@ if (button && sheets.length) {
     }
   });
 }
-addEventListener("enough", () => enough = true);
 
 function show(img) { img.removeAttribute("data-strokes"); }  // the style sheet hides it while it has this
 
@@ -39,10 +34,10 @@ function working(more) {
 
 function wait(img) {
   const letter = button && sheets.includes(img);
-  let over = !letter;
+  const waits = new AbortController();
   const finished = () => {
-    if (!over) working(-1);
-    over = true;
+    if (letter && !waits.signal.aborted) working(-1);
+    waits.abort();
   };
   if (letter) working(1);
   const strokes = fetch(where.get(img)).then((answer) => answer.json());
@@ -55,7 +50,7 @@ function wait(img) {
     let writing = false;
     try {
       const page = await here;
-      if (!enough && !still.matches && performance.now() - begun < 3000) {
+      if (!waits.signal.aborted && !still.matches && performance.now() - begun < 3000) {
         write(img, page, finished);
         writing = true;
       }
@@ -64,7 +59,11 @@ function wait(img) {
     writing || finished();
   });
   seen.observe(img);
-  addEventListener("enough", () => { show(img); finished(); }, {once: true});
+  addEventListener("enough", () => {
+    seen.disconnect();
+    show(img);
+    finished();
+  }, {signal: waits.signal});
 }
 
 function write(img, {size, pen_width, ink: colour, strokes}, finished) {
@@ -89,8 +88,11 @@ function write(img, {size, pen_width, ink: colour, strokes}, finished) {
     finish();
     finished();
   };
+  const drawn = new AbortController();
+  const {signal} = drawn;
   const stop = () => {
     end();
+    drawn.abort();
     canvas.replaceWith(img);
   };
   const away = new IntersectionObserver((changes) => changes[changes.length - 1].isIntersecting || stop());  // do not keep the next waiting
@@ -123,10 +125,13 @@ function write(img, {size, pen_width, ink: colour, strokes}, finished) {
   };
   img.replaceWith(canvas);
   away.observe(canvas);
-  addEventListener("enough", () => done || stop());
-  addEventListener("again", () => canvas.closest("a") && stop(), {once: true});
-  still.addEventListener("change", stop, {once: true});
-  addEventListener("resize", () => canvas.clientWidth === width || stop());  // the drawing has one size
-  for (const event of ["beforeprint", "pagehide"]) addEventListener(event, stop, {once: true});
+  addEventListener("enough", () => done || stop(), {signal});
+  addEventListener("again", () => canvas.closest("a") && stop(), {signal});
+  still.addEventListener("change", stop, {signal});
+  addEventListener("resize", () => canvas.clientWidth === width || stop(), {signal});  // the drawing has one size
+  for (const event of ["beforeprint", "pagehide"]) addEventListener(event, stop, {signal});
   Promise.resolve(turn).then(() => requestAnimationFrame(tick));
 }
+
+for (const t of document.querySelectorAll("time[data-zone]"))
+  t.textContent = new Date().toLocaleTimeString("en-GB", {timeZone: t.dataset.zone, hour: "2-digit", minute: "2-digit"});
