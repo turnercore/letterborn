@@ -3,7 +3,7 @@
 import json
 from datetime import timedelta
 
-from . import paper, store
+from . import paper, privacy, store
 
 
 def _search(query, results, **more):
@@ -15,9 +15,10 @@ def _search(query, results, **more):
     answer = json.loads(paper.call(
         f"{base.rstrip('/')}/search", "POST", json.dumps(body).encode(), {"Content-Type": "application/json"}, timeout=60,
     ))
+    pages = [{key: found.get(key) for key in ("title", "url", "text")} for found in answer["results"]]
     return [
-        {"title": " ".join(found["title"].split()), "url": found["url"], "text": found["text"]}
-        for found in answer["results"] if found.get("title") and found.get("text") and found["url"].startswith(("http://", "https://"))
+        page | {"title": " ".join(page["title"].split())} for page in pages
+        if all(isinstance(value, str) and value for value in page.values()) and page["url"].startswith(("http://", "https://"))
     ]
 
 
@@ -28,8 +29,11 @@ def news(place):
 
 
 def lookup(query):
-    """Pages about something: [{"title", "url", "text"}]. None when the search is down: the letter is answered all the same."""
+    """Pages about something: [{"title", "url", "text"}]. None when the search is down: the letter is answered all the same.
+    Nor for a question that would take an address or a number out of a letter."""
+    if privacy.plainly_sensitive(query):
+        return []
     try:
         return _search(query, 3)
-    except (OSError, ValueError, KeyError):
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
         return []

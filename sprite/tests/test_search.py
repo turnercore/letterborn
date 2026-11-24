@@ -24,7 +24,7 @@ def exa(data, monkeypatch):
         asked.append(json.loads(request.data))
         if asked[-1]["query"] == "down":
             raise urllib.error.HTTPError(request.full_url, 503, "Down", {}, io.BytesIO(b""))
-        return io.BytesIO(json.dumps({"results": [PAGE, PAGE | {"url": "javascript:1"}, PAGE | {"text": ""}, {"url": "https://a.test"}]}).encode())
+        return io.BytesIO(json.dumps({"results": [PAGE, PAGE | {"url": "javascript:1"}, PAGE | {"text": ""}, {"url": "https://a.test"}, PAGE | {"url": None}, PAGE | {"text": 5}]}).encode())
 
     monkeypatch.setattr(paper, "_open", answer)
     return asked
@@ -41,6 +41,10 @@ def test_news_is_recent_and_from_the_town(exa):
 def test_a_search_that_is_down_does_not_stop_a_letter(exa):
     assert len(search.lookup("bridges")) == 1
     assert search.lookup("down") == []
+
+
+def test_no_address_or_number_from_a_letter_is_searched_for(exa):
+    assert search.lookup("who is anna@example.org") == search.lookup("what is account 12345678") == [] == exa
 
 
 def test_without_the_connector_there_is_no_search(exa):
