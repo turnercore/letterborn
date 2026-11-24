@@ -17,7 +17,7 @@ from PIL import Image, ImageOps
 from . import fake, paper, store
 
 TIMEOUT = 600
-QUICK = ("postcard",)  # tasks somebody is waiting for
+QUICK = ("postcard", "test")  # tasks somebody is waiting for
 # Those with a key, which the Sprites gateway adds: the setting with the gateway address, the model, and how to have it think less.
 KEYED = {
     "openrouter": ("provider.base_url", "~anthropic/claude-sonnet-latest", {}),
@@ -141,7 +141,8 @@ def _chat(name):
         content += [{"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + _b64(i)}} for i in images]
         messages = [{"role": "system", "content": system}] if system else []
         body = {"model": model or default, "messages": [*messages, {"role": "user", "content": content}]}
-        return _post(name, "/chat/completions", body | (less if task in QUICK else {}), _message).get("content") or ""
+        body |= less if task in QUICK else {}
+        return _post(name, "/chat/completions", body, _message, system).get("content") or ""
 
     return ask
 
@@ -156,17 +157,23 @@ def _gemini(task, prompt, system, images, model):
     body = {"contents": [{"role": "user", "parts": parts}]} | (less if task in QUICK else {})
     if system:
         body["systemInstruction"] = {"parts": [{"text": system}]}
-    said = _gemini_parts(model or default, body)
+    said = _gemini_parts(model or default, body, system)
     return "".join(part["text"] for part in said if "text" in part and not part.get("thought"))
 
 
-def _gemini_parts(model, body):
+def _gemini_parts(model, body, private):
     # Its own API: the one like OpenAI's paints with none of the current models.
-    path = f"/models/{urllib.parse.quote(model, safe='')}:generateContent"
-    return _post("gemini", path, body, lambda reply: reply["candidates"][0]["content"]["parts"])
+    def pick(reply):
+        candidate = (reply.get("candidates") or [{}])[0]
+        if "parts" not in candidate.get("content", {}):
+            raise ValueError(f"no answer: {candidate.get('finishReason') or reply.get('promptFeedback')}")
+        return candidate["content"]["parts"]
+
+    return _post("gemini", f"/models/{urllib.parse.quote(model.removeprefix('models/'), safe='')}:generateContent", body, pick, private)
 
 
-def _post(name, path, body, pick):
+def _post(name, path, body, pick, private):
+    """`private`: what it says when it refuses may quote a soul, as with `_ended`."""
     setting = KEYED[name][0]
     base = store.setting(setting)
     if not base:
@@ -177,8 +184,9 @@ def _post(name, path, body, pick):
         )
         return pick(json.loads(reply))
     except urllib.error.HTTPError as error:
-        raise ModelError(f"{name} answered {error.code}: {error.read(300).decode(errors='replace')}") from None
-    except (OSError, ValueError, LookupError, TypeError) as error:
+        why = "" if private else f": {error.read(300).decode(errors='replace')}"
+        raise ModelError(f"{name} answered {error.code}{why}") from None
+    except (OSError, ValueError, LookupError, TypeError, AttributeError) as error:
         raise ModelError(f"{name}: {error!r}") from None
 
 
@@ -230,7 +238,7 @@ def think_json(task, prompt, keys, **more):
     raise ModelError(f"{task}: the answer was not JSON with {', '.join(keys)}")
 
 
-def portrait(description):
+def portrait(description, private=True):
     """PNG bytes, or None if nobody who can paint is chosen."""
     name, model = painter()
     if name == "codex":
@@ -243,14 +251,15 @@ def portrait(description):
             said = _gemini_parts(model, {
                 "contents": [{"role": "user", "parts": [{"text": description}]}],
                 "generationConfig": {"responseModalities": ["IMAGE"]},
-            })
+            }, private)
             image = [part["inlineData"]["data"] for part in said if "inlineData" in part and not part.get("thought")][0]
         elif name == "openai":
-            image = _post(name, "/images/generations", {"model": model, "prompt": description}, lambda reply: reply["data"][0]["b64_json"])
+            body = {"model": model, "prompt": description}
+            image = _post(name, "/images/generations", body, lambda reply: reply["data"][0]["b64_json"], private)
         else:
             reply = _post(name, "/chat/completions", {
                 "model": model, "modalities": ["image", "text"], "messages": [{"role": "user", "content": description}],
-            }, _message)
+            }, _message, private)
             image = reply["images"][0]["image_url"]["url"].split(",", 1)[1]
         image = base64.b64decode(image)
     except (LookupError, TypeError, ValueError, AttributeError) as error:
@@ -303,7 +312,9 @@ def test():
     ImageDraw.Draw(image).text((40, 40), "HEDGEHOG", fill="black", font_size=60)
     try:
         answer = think("test", "What word is in this picture? Answer with the word only.", images=[jpeg(image)])
-    except ModelError:
+    except ModelError as error:
+        if not re.search("answered (400|404|415|422)", str(error)):
+            raise
         think("test", "Answer with the word yes.")  # tells why, if it does not answer at all
         raise ModelError("it answers, but not about a picture, and letters are pictures: choose another model") from None
     if "hedgehog" not in answer.lower():
@@ -311,5 +322,5 @@ def test():
 
 
 def test_portrait():
-    if not portrait("A small quiet painting of one red apple on a wooden table. Generate the picture, nothing else."):
+    if not portrait("A small quiet painting of one red apple on a wooden table. Generate the picture, nothing else.", private=False):
         raise ModelError(f"{painter()[0]} cannot paint: choose who paints in portrait.provider")

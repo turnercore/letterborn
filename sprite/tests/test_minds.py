@@ -61,7 +61,7 @@ def test_gemini(asked):
         "contents": [{"role": "user", "parts": [{"inlineData": {"mimeType": "image/jpeg", "data": "anBlZw=="}}, {"text": "hi"}]}],
         "systemInstruction": {"parts": [{"text": "You."}]},
     })]
-    store.change_settings({"provider": {"model": "../x"}})
+    store.change_settings({"provider": {"model": "models/../x"}})
     models.think("postcard", "hi")
     path, body = asked[0][1]
     assert path == "/models/..%2Fx:generateContent" and body["generationConfig"]["thinkingConfig"] == {"thinkingLevel": "low"}
@@ -74,6 +74,10 @@ def test_an_answer_with_nothing_in_it(asked, name, said):
     store.change_settings({"provider": {"name": name}})
     with pytest.raises(models.ModelError, match="no such model" if said == 404 else name):
         models.think("plan", "hi")
+    with pytest.raises(models.ModelError) as error:
+        models.think("plan", "hi", system="You are afraid of geese.")
+    assert "no such model" not in str(error.value), "it may quote what it was told"
+    assert ("SAFETY" in str(error.value)) is (name == "gemini" and "SAFETY" in str(said))
 
 
 @pytest.mark.parametrize("name, path, model, said", [
@@ -121,9 +125,10 @@ def test_a_model_that_cannot_see(asked):
     store.change_settings({"provider": {"name": "deepseek", "model": "deepseek-v4-pro"}})
     with pytest.raises(models.ModelError, match="choose another model"):
         models.test()
-    asked[1]["/chat/completions"] = 401
-    with pytest.raises(models.ModelError, match="deepseek answered 401"):
-        models.test()
+    for code in (401, 429):
+        asked[1]["/chat/completions"] = lambda body: code if "image_url" in str(body) else CHAT
+        with pytest.raises(models.ModelError, match=f"deepseek answered {code}"):
+            models.test()
 
 
 def test_the_settings_are_always_shown_and_can_be_put_back(data):
