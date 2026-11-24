@@ -11,7 +11,7 @@ import { Spinner } from "@/components/ui/spinner"
 import { api, type Codex, type Settings, type Setup } from "@/lib/api"
 import { go } from "@/lib/router"
 import { useAction, useLoad, useRepeat } from "@/lib/use-load"
-import { hasKey, KEYS, painter as usual } from "@/lib/words"
+import { hasKey, KEYS, painter as usual, paints, SIGNATURE } from "@/lib/words"
 
 export function MindPage() {
   return (
@@ -101,7 +101,38 @@ function Portraits({ settings, mind, saved }: { settings: Settings; mind: string
       {error && <Problem title="This was not saved">{error}</Problem>}
       {painter !== mind && painter === "codex" && <ChatGpt />}
       {painter !== mind && <Key settings={settings} name={painter} saved={saved} />}
+      {/* Their home paints with what is saved. */}
+      {ready && !busy && painter === (settings.portrait?.provider ?? "") && painter !== SIGNATURE && (painter || (paints(mind) && mind === settings.provider.name)) && <PaintTest key={painter || mind} />}
     </section>
+  )
+}
+
+function PaintTest() {
+  const [works, setWorks] = useState(false)
+  const { busy, error, act } = useAction()
+  const paint = () =>
+    act(async () => {
+      setWorks(false)
+      await api("portrait/test", {})
+      setWorks(true)
+    })
+  return (
+    <div className="flex flex-col items-start gap-4">
+      {error && <Problem title="It did not paint">{error}</Problem>}
+      <p role="status" className="empty:hidden">
+        {busy ? (
+          <span className="flex items-center gap-3">
+            <Spinner aria-hidden="true" />
+            Painting a small picture. This can take most of a minute.
+          </span>
+        ) : works ? (
+          <Done>It painted.</Done>
+        ) : null}
+      </p>
+      <Button variant="outline" disabled={busy} onClick={paint}>
+        {works ? "Paint another test picture" : "Paint a test picture"}
+      </Button>
+    </div>
   )
 }
 
