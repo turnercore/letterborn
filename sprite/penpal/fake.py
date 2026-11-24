@@ -15,6 +15,7 @@ ANSWERS = {
     "plan": json.dumps({"lookups": [], "remember": ["cat"]}),
     "reply": "Dear Sam,\n\nThe canal is grey and full. Give Pickle a scratch from me.\n\n"
     "Does Pickle like rain?\n\nWarmly,\n\nMargriet",
+    "note": "Dear neighbour,\n\nThe kettle boiled dry again and I thought of you.\n\nWarmly,\n\nMargriet",
     "diary": "The rain came sideways. Sam wrote that the cat is called Pickle, and I laughed out loud in the shed.",
     "notes": json.dumps({"notes": "- ask after Pickle\n\nMy week\n- mended the brown sail", "facts": []}),
     "summary": "I have been mending sails.",
