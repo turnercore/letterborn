@@ -509,6 +509,7 @@ def send(pal, number, entry):
             return save(hold, "paper post is switched off")
         if _paper_this_month() >= store.setting("paper.monthly_cap"):
             return save(hold, "this month's paper replies are used up")
+        payload["colour"] = cover["colour"]
     drawn = reply["drawn"]
     how = {name: drawn.get(name) for name in ("style", "bias", "variant")}
     how |= cover | {"max_pages": 4}  # it is written, and the setting may have changed since
@@ -528,9 +529,10 @@ def send(pal, number, entry):
         reply["unfit"] = False
         save("held")
         return send(pal, number, entry)  # the settings may have changed while it was drawn
-    if cover and reply["status"] != "sending":  # the address may have changed since it was drawn
+    if cover:  # the address may have changed since it was drawn
         _draw_again(*about, drawn, **how)
-        payload["colour"] = cover["colour"]
+        if not store.setting("paper.enabled") or _cover(pal) != cover:  # or while it was
+            return send(pal, number, entry)
     reply["unfit"] = False
     to = store.setting("owner.email") if payload["channel"] == "email" else None
     reply.setdefault("sending_at", store.stamp())  # the first try: a provider may forget the key after a while
