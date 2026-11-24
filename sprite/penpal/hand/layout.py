@@ -212,6 +212,13 @@ def lay_out_address(recipient):
     raise ValueError(f"the address does not fit its window ({width} x {height} mm) at 10 pt: {len(lines)} lines")
 
 
+def save_strokes(path, strokes, ink):
+    """For drawing a page on a screen as it was written. Of a smoothed stroke only the pen's own points, every fourth, are kept."""
+    points = [np.round(s[::4] if len(s) > 3 else s, 2).tolist() for s in strokes]
+    page = {"size": (PAGE_W, PAGE_H), "pen_width": PEN_WIDTH, "ink": ink, "strokes": points}
+    path.write_text(json.dumps(page, separators=(",", ":")), "utf-8")
+
+
 def draw_png(path, strokes, ink, paper):
     zoom = 2
     px = DPI / 25.4 * zoom

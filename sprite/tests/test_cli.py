@@ -148,6 +148,7 @@ def test_the_candidate_picked_is_the_one_born(data, monkeypatch):
     assert code == 0 and born["place"] == {k: v for k, v in begun["place"].items() if k not in ("local_time", "weather")}
     setup = store.read_json(data / "penpals/margriet/setup.json")
     assert (setup["name"], setup["age"], setup["work"]) == (person["name"], person["age"], person["work"])
+    assert (data / "penpals/margriet/signature.json").exists()
     assert not list((data / "candidates").iterdir())
     for wrong in (begun["candidate"], "../penpals", "x"):
         assert penpal("pal", "candidate", "--id", wrong)[0] == 1
