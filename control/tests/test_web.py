@@ -135,12 +135,12 @@ def test_settings_travel_on_standard_input(client, home):
     "path, body, command",
     [
         ("candidates", {"place": {"id": 5}}, ("pal", "candidate", "--place=5")),
-        ("candidates", {"place": {"id": "--random"}, "portrait": False}, ("pal", "candidate", "--random", "--no-portrait")),
-        ("candidates", [], ("pal", "candidate", "--random")),
+        ("candidates", {"place": None, "portrait": False}, ("pal", "candidate", "--random", "--no-portrait")),
+        ("candidates", {}, ("pal", "candidate", "--random")),
+        ("place", {}, ("place", "--random")),
         ("candidates/ab/pick", {}, ("pal", "create", "--candidate=ab")),
         ("place", {"id": 5}, ("place", "--place=5")),
         ("owner/confirm", {"code": " --x "}, ("owner", "confirm", "--", "--x")),
-        ("provider/test", {}, ("provider", "test")),
     ],
 )
 def test_the_wizard_runs_commands(client, home, path, body, command):
@@ -149,9 +149,45 @@ def test_the_wizard_runs_commands(client, home, path, body, command):
     assert home.calls == [command]
 
 
+@pytest.mark.parametrize("bad", [[], "x", 5, {"id": "--random"}, {"lat": 1}])
+def test_what_is_no_place_starts_nothing(client, home, bad):
+    sign_in(client)
+    for path, body in (("place", bad), ("candidates", {"place": bad or "x"}), ("candidates", [bad])):
+        assert client.post(f"/api/{path}", json=body, **HTTPS).status_code == 400
+    assert not home.calls
+
+
+def test_a_person_who_is_gone_is_told_from_a_home_that_is_away(client, home, monkeypatch):
+    sign_in(client)
+    for error, status in ((CommandFailed("there is no such candidate"), 404), (SpritesError(0, "away"), 502), (SpriteDown(502, "", "x"), 503)):
+        def fail(*args, **more):
+            raise error
+        monkeypatch.setattr(home, "penpal", fail)
+        assert client.get("/api/candidates/ab", **HTTPS).status_code == status
+
+
+@pytest.mark.parametrize("error", [None, CommandFailed("not signed in"), SpriteDown(0, "slow", "x")])
+def test_a_provider_that_does_not_answer_is_not_kept(client, home, monkeypatch, error):
+    sign_in(client)
+    changes = []
+
+    def penpal(*args, stdin=b"", timeout=60):
+        if args == ("provider", "test") and error:
+            raise error
+        if args == ("settings", "set"):
+            changes.append(json.loads(stdin)["provider"])
+        return {"provider": {"name": "claude", "model": "m"}}
+
+    monkeypatch.setattr(home, "penpal", penpal)
+    for name in ("claude", "codex"):
+        assert client.post("/api/provider/test", json={"name": name}, **HTTPS).status_code == (502 if error else 200)
+    back = [{"name": "claude", "model": "m"}] if error else []
+    assert changes == [{"name": "codex", "model": None}, *back]
+
+
 def test_a_spot_on_the_map_becomes_its_town(client, home, monkeypatch):
     sign_in(client)
-    monkeypatch.setattr(home, "penpal", lambda *args: home.calls.append(args) or {"id": 7})
+    monkeypatch.setattr(home, "penpal", lambda *args, **more: home.calls.append(args) or {"id": 7})
     client.post("/api/place", json={"lat": -1.5, "lon": 2}, **HTTPS)
     assert home.calls == [("place", "--lat=-1.5", "--lon=2"), ("place", "--place=7")]
 

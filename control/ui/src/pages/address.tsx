@@ -43,7 +43,6 @@ function Address({ setup: { settings, status }, saved }: { setup: Setup; saved: 
       saved(await api<Settings>("settings", { owner: { name: name.trim() || null, email: email.trim(), ...(paper && { postal_address: lines }) } }))
       if (paper) {
         if (token) saved(await api<Settings>("connect/dropscan", { key: token, scanbox: number }))
-        else if (number !== settings.dropscan?.scanbox) saved(await api<Settings>("settings", { dropscan: { scanbox: number } }))
         if (secret || client !== settings.pingen?.client_id) saved(await api<Settings>("pingen", { client_id: client, client_secret: secret }))
         if (!had) saved(await api<Settings>("settings", { paper: { enabled: true } }))
       }
@@ -115,8 +114,8 @@ function Address({ setup: { settings, status }, saved }: { setup: Setup; saved: 
                 id="token"
                 type="password"
                 autoComplete="off"
-                required={!settings.dropscan?.connector}
-                placeholder={settings.dropscan?.connector ? "Connected. Leave it empty to keep it." : undefined}
+                required={!settings.dropscan?.connector || number !== settings.dropscan.scanbox}
+                placeholder={settings.dropscan?.connector && number === settings.dropscan.scanbox ? "Connected. Leave it empty to keep it." : undefined}
                 value={token}
                 onChange={(event) => setToken(event.target.value)}
                 aria-describedby="token-help"

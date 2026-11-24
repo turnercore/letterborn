@@ -98,10 +98,16 @@ def create_app(home=None):
     def refused(error):
         return jsonify(error=str(error)), 400
 
+    def body():
+        found = request.get_json()
+        if not isinstance(found, dict):
+            raise Refused("Something is missing. Fill it in and try again.")
+        return found
+
     def given(*names):
         """The texts in the request, which must all be there."""
-        body = request.get_json()
-        values = [body.get(name) if isinstance(body, dict) else None for name in names]
+        found = body()
+        values = [found.get(name) for name in names]
         if not all(isinstance(value, str) and value.strip() for value in values):
             raise Refused("Something is missing. Fill it in and try again.")
         return [value.strip() for value in values]
@@ -173,10 +179,20 @@ def create_app(home=None):
     @app.post("/api/provider/test")
     @private
     def test_provider():
+        """Switch to the provider that was asked for, and back if it does not answer."""
+        before, name = home.penpal("settings", "get", timeout=10)["provider"], body().get("name")
+        switch = lambda provider: home.penpal("settings", "set", stdin=json.dumps({"provider": provider}).encode(), timeout=10)
+        changed = bool(name) and name != before.get("name")
+        if changed:
+            switch({"name": name, "model": None})  # a model belongs to its provider
         try:
-            return jsonify(home.penpal("provider", "test", timeout=50))  # Fly's proxy waits 60 seconds
-        except SpriteDown:
-            raise CommandFailed("It did not answer within 50 seconds. Try again.") from None
+            return jsonify(home.penpal("provider", "test", timeout=40))  # Fly's proxy waits 60 seconds
+        except (CommandFailed, SpritesError) as error:
+            if changed:
+                switch({"name": before.get("name"), "model": before.get("model")})
+            if isinstance(error, SpriteDown):
+                raise CommandFailed("It did not answer within 40 seconds. Try again.") from None
+            raise
 
     @app.get("/api/codex")
     @private
@@ -212,34 +228,37 @@ def create_app(home=None):
 
     def where(place):
         """A place as options for the command line."""
-        place = place if isinstance(place, dict) else {}
-        if type(place.get("id")) is int:
+        if not place:
+            return ["--random"]
+        if isinstance(place, dict) and type(place.get("id")) is int:
             return [f"--place={place['id']}"]
-        if all(type(place.get(key)) in (int, float) for key in ("lat", "lon")):
+        if isinstance(place, dict) and all(type(place.get(key)) in (int, float) for key in ("lat", "lon")):
             return [f"--lat={place['lat']}", f"--lon={place['lon']}"]
-        return ["--random"]
+        raise Refused("That is not a place.")
 
     @app.post("/api/place")
     @private
     def place():
-        options = where(request.get_json())
-        found = home.penpal("place", *options)
+        options = where(body())
+        found = home.penpal("place", *options, timeout=25)
         if len(options) == 2:  # a spot on the map keeps its own coordinates, but they live in the town nearest to it
-            found = home.penpal("place", f"--place={found['id']}")
+            found = home.penpal("place", f"--place={found['id']}", timeout=25)
         return jsonify(found)
 
     @app.post("/api/candidates")
     @private
     def new_candidate():
-        body = request.get_json()
-        body = body if isinstance(body, dict) else {}
-        options = where(body.get("place")) + (["--no-portrait"] if body.get("portrait") is False else [])
+        wanted = body()
+        options = where(wanted.get("place")) + (["--no-portrait"] if wanted.get("portrait") is False else [])
         return jsonify(home.penpal("pal", "candidate", *options))
 
     @app.get("/api/candidates/<candidate>")
     @private
     def read_candidate(candidate):
-        return jsonify(home.penpal("pal", "candidate", f"--id={candidate}"))
+        try:
+            return jsonify(home.penpal("pal", "candidate", f"--id={candidate}"))
+        except CommandFailed as error:  # the home answered, so asking again will not help
+            return jsonify(error=str(error)), 404
 
     @app.post("/api/candidates/<candidate>/pick")
     @private

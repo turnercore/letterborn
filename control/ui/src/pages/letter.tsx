@@ -47,11 +47,10 @@ export function LetterPage() {
                 {sent && pal.page && (
                   <>
                     {" "}
-                    It is also the first page of{" "}
                     <a className="underline" href={new URL(pal.page, data!.home!.url).href}>
-                      their public diary
-                    </a>
-                    .
+                      Their public diary
+                    </a>{" "}
+                    opens with it, unless the privacy check held it back.
                   </>
                 )}
               </p>

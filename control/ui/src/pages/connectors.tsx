@@ -19,7 +19,7 @@ const SERVICES: Service[] = [
     id: "agentmail",
     name: "AgentMail",
     needed: true,
-    text: "Their inbox. All your pen pals share one.",
+    text: "Their inbox. All your pen pals share one. By email you type: AgentMail’s connector does not pass attachments on. Its free plan adds “Sent via AgentMail” under each letter.",
     how: "Make an inbox, open it and make an API key inside it, so that the key opens nothing else. Make it at",
     link: ["https://console.agentmail.to", "console.agentmail.to"],
   },

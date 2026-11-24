@@ -5,6 +5,7 @@ https://docs.fly.io/sprites/concepts/connectors. The gateway matches allowed end
 
 import json
 import re
+import threading
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -15,19 +16,24 @@ from .sprites import SpritesError
 GATEWAY = "https://api.sprites.dev/v1/gateway"
 DROPSCAN = "https://api.dropscan.de/v1"
 PINECONE = "https://api.pinecone.io"
+OPENROUTER = "https://openrouter.ai/api/v1/key"
 PINGEN = "https://identity.pingen.com/auth/access-tokens"
 
 # One call through the gateway, which answers only to the Sprite. Prints the status, then the reply.
 CALL = """
-curl -sS -m 45 -X "$1" -H "Content-Type: application/json" -w '\\n%{http_code}' --data-binary @- "$2"
+curl -sS -m 15 -X "$1" -H "Content-Type: application/json" -w '\\n%{http_code}' --data-binary @- "$2"
 """
 READ = """
-curl -sS -m 45 -w '\\n%{http_code}' "$1"
+curl -sS -m 15 -w '\\n%{http_code}' "$1"
 """
 
 
 class Refused(Exception):
     """What the owner gave cannot be used, and why."""
+
+
+# One change of the connections at a time, so that none removes what another has just connected.
+CHANGING = threading.Lock()
 
 
 class Service(NamedTuple):
@@ -57,16 +63,27 @@ SERVICES = {
 
 def connect(home, service, key, scanbox=None):
     """Keep the key in a connector only this home may use, try it from the home, and save its address there."""
+    if not CHANGING.acquire(blocking=False):
+        raise Refused("Something else is being connected. Try again in a moment.")
+    try:
+        return replace(home, service, key, scanbox)
+    finally:
+        CHANGING.release()
+
+
+def replace(home, service, key, scanbox):
     chosen = SERVICES[service]
     settings = home.penpal("settings", "get")
     if service == "pinecone":
         make_index(key)
-    connection = make(home, service, chosen, key)
+    elif service == "openrouter":
+        check_openrouter(key)
+    connection = make(home, service, chosen, key, scanbox)
     try:
         address = f"{GATEWAY}/{connection['provider']}/{connection['id']}"
         changes = change(chosen.setting, address + chosen.tail)
         if service == "openrouter":
-            pass  # its one endpoint costs money; "provider test" is the test
+            pass  # its one endpoint costs money, so the key was checked instead
         elif service == "agentmail":
             changes["agentmail"]["inbox"] = limit_to_inbox(home, connection, address)
         elif service == "dropscan":
@@ -74,11 +91,12 @@ def connect(home, service, key, scanbox=None):
             try_out(home, chosen, f"{address}/mailings?" + urllib.parse.urlencode({"scanbox_id": scanbox}))
         else:
             try_out(home, chosen, address + chosen.test)
-        saved = home.penpal("settings", "set", stdin=json.dumps(changes).encode())
     except Exception:
         if connection["new"]:
             home.sprites.disconnect(connection["id"])
         raise
+    # If this fails it may have been saved all the same, so the connector stays. Trying again picks it up.
+    saved = home.penpal("settings", "set", stdin=json.dumps(changes).encode())
     forget(home, settings, chosen, connection["id"])
     return saved
 
@@ -88,16 +106,25 @@ def change(setting, value):
     return {section: {key: value}}
 
 
-def make(home, service, chosen, key):
-    """The connection. The same key always gives the same one, with the access it already had."""
+def make(home, service, chosen, key, scanbox):
+    """The connection. The same key always gives the same one, with the access it already had.
+
+    shortcut: Fly matches names by how they start, so letterborn-2 may use what letterborn may. A label on the
+    Sprite would tell them apart; worth it once somebody runs two apps that must not trust each other in one organisation.
+    """
     policy = {"name_prefix": home.name, "allowed_endpoints": list(chosen.endpoints)}
     before = {known["id"] for known in home.sprites.connections()}
     try:
         if service == "dropscan":
-            connection = home.sprites.connect_custom({
+            body = {
                 "name": f"{home.name} Dropscan", "base_api_url": DROPSCAN, "access_token": key,
                 "auth_method": "header", "auth_header_prefix": "Bearer", "access_policy": policy,
-            })
+                "test_url": f"{DROPSCAN}/mailings?" + urllib.parse.urlencode({"scanbox_id": scanbox}),
+            }
+            # Its name is taken by the one before, whose token this one would overwrite.
+            if home.sprites.test_custom(body).get("status") != "ok":
+                raise Refused("Dropscan did not accept that token and scanbox number.")
+            connection = home.sprites.connect_custom(body)
         else:
             connection = home.sprites.connect_key({"provider": service, "api_key": key, "access_policy": policy})
     except SpritesError as error:
@@ -106,13 +133,13 @@ def make(home, service, chosen, key):
                           " and run the install command again with it.") from None
         if error.status in (400, 422):
             raise Refused(f"{chosen.name} did not accept that key.") from None
-        raise
+        raise SpritesError(error.status, "The connector could not be made.") from None  # what they said may repeat the key
     connection["new"] = connection["id"] not in before
     has = connection.get("access_policy") or {}
-    prefix = has.get("name_prefix")
-    if not connection["new"] and not (prefix and home.name.startswith(prefix)):
+    if not connection["new"] and has.get("name_prefix") != home.name:
         raise Refused(f"That key is already in a connector, and {home.name} may not use it. Make a new key for this app.")
-    if not connection["new"] and prefix == home.name:  # ours, so put right what an older version may have set
+    # Put right what an older version may have set. AgentMail's access depends on its inbox, and may be in use now.
+    if not connection["new"] and service != "agentmail":
         home.sprites.set_policy(connection["id"], policy)
     return connection
 
@@ -124,10 +151,9 @@ def limit_to_inbox(home, connection, address):
     if not re.fullmatch(r"[^@\s/*]+@[^@\s/*]+", inbox):  # it becomes a path that may end in *
         raise Refused("That key opens the whole AgentMail account. Open the inbox there and make a key inside it,"
                       " so that it can do nothing else.")
-    if connection["new"] or connection["access_policy"].get("name_prefix") == home.name:
-        home.sprites.set_policy(connection["id"], {
-            "name_prefix": home.name, "allowed_endpoints": ["/v0/auth/me", f"/v0/inboxes/{inbox}/*"],
-        })
+    home.sprites.set_policy(connection["id"], {
+        "name_prefix": home.name, "allowed_endpoints": ["/v0/auth/me", f"/v0/inboxes/{inbox}/*"],
+    })
     return inbox
 
 
@@ -139,8 +165,21 @@ def try_out(home, chosen, url):
         output = home.check(CALL, "POST", url, stdin=json.dumps(chosen.body).encode())
     body, _, status = output.rpartition("\n")
     if status != "200":
-        raise Refused(f"{chosen.name} answered {status} when it was tried: {body.strip()[:300]}")
+        # Not its own words, which may repeat the key.
+        raise Refused(f"{chosen.name} answered with error {status} when it was tried. Check the key, and that its account is in order.")
     return body
+
+
+def check_openrouter(key):
+    request = urllib.request.Request(OPENROUTER, headers={"Authorization": f"Bearer {key}"})
+    try:
+        urllib.request.urlopen(request, timeout=15).close()
+    except urllib.error.HTTPError as error:
+        if error.code in (401, 403):
+            raise Refused("OpenRouter did not accept that key.") from None
+        raise Refused(f"OpenRouter answered with error {error.code}. Try again.") from None
+    except (OSError, ValueError):
+        raise Refused("OpenRouter could not be reached. Try again.") from None
 
 
 def make_index(key):
@@ -152,7 +191,7 @@ def make_index(key):
         {"Api-Key": key, "Content-Type": "application/json", "X-Pinecone-API-Version": "2025-10"},
     )
     try:
-        urllib.request.urlopen(request, timeout=45).close()
+        urllib.request.urlopen(request, timeout=15).close()
     except urllib.error.HTTPError as error:
         if error.code in (401, 403):
             raise Refused("Pinecone did not accept that key.") from None
@@ -176,7 +215,7 @@ def check_pingen(client_id, client_secret):
     """Sign in to Pingen once, to know that the credentials are right: https://api.pingen.com/documentation"""
     body = {"grant_type": "client_credentials", "client_id": client_id, "client_secret": client_secret}
     try:
-        urllib.request.urlopen(PINGEN, urllib.parse.urlencode(body).encode(), timeout=30).close()
+        urllib.request.urlopen(PINGEN, urllib.parse.urlencode(body).encode(), timeout=15).close()
     except urllib.error.HTTPError as error:
         if error.code in (400, 401, 403):
             raise Refused("Pingen did not accept those credentials.") from None

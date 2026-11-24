@@ -18,6 +18,7 @@ import { go } from "@/lib/router"
 import { useAction, useLoad, useRepeat } from "@/lib/use-load"
 
 const KEPT = "candidate"
+const BIRTH = "birth"
 
 const LINES = [
   "Finding a place to live…",
@@ -50,9 +51,17 @@ export function BirthPage() {
     else sessionStorage.removeItem(KEPT)
     setCandidate(id)
   }
+  // So does a birth that is over before the page is looked at again.
+  const follow = (birth: string | null) => {
+    if (birth) sessionStorage.setItem(BIRTH, birth)
+    else sessionStorage.removeItem(BIRTH)
+    setBorn(birth)
+  }
   useEffect(() => {
     if (!data || known) return
-    const going = data.status?.births.findLast((birth) => !birth.finished && !birth.error)
+    const begun = sessionStorage.getItem(BIRTH)
+    const births = data.status?.births ?? []
+    const going = births.find((birth) => birth.birth === begun) ?? births.findLast((birth) => !birth.finished && !birth.error)
     if (going) setBorn(going.birth)
     setFirst(!data.status?.pals.length)
     setKnown(true)
@@ -76,7 +85,18 @@ export function BirthPage() {
     <>
       {step}
       {born ? (
-        <Progress key="birth" id={born} data={data} load={load} over={() => setBorn(null)} done={() => keep(null)} />
+        <Progress
+          key="birth"
+          id={born}
+          data={data}
+          problem={error?.message ?? data.problem}
+          load={load}
+          over={() => follow(null)}
+          done={() => {
+            follow(null)
+            keep(null)
+          }}
+        />
       ) : candidate ? (
         <Meet
           key={candidate}
@@ -88,7 +108,7 @@ export function BirthPage() {
             setPlace(where)
             keep(null)
           }}
-          picked={setBorn}
+          picked={follow}
         />
       ) : (
         <Choose key="place" place={place} setPlace={setPlace} portrait={portrait} setPortrait={setPortrait} chosen={keep} />
@@ -214,7 +234,7 @@ function Meet({ id, url, paint, again, elsewhere, picked }: MeetProps) {
   const { busy, error: refused, act } = useAction()
   const [doing, setDoing] = useState("")
   useRepeat(!data || data.state === "working", 2500, load)
-  const gone = error && !data && error.status === 502
+  const gone = error && !data && error.status === 404
   const reroll = () => {
     setDoing("reroll")
     act(async () => again((await api<Candidate>("candidates", { place: { id: data!.place.id }, portrait: paint })).candidate))
@@ -302,7 +322,7 @@ function Meet({ id, url, paint, again, elsewhere, picked }: MeetProps) {
             Another place
           </Button>
         </div>
-        <p className="text-muted-foreground">Nothing is sent, published or kept until you pick somebody.</p>
+        <p className="text-muted-foreground">Nothing is sent or published until you pick somebody.</p>
       </div>
     </Page>
   )
@@ -321,7 +341,9 @@ const STEPS: [string, string][] = [
   ["public pages", "Putting the diary online"],
 ]
 
-function Progress({ id, data, load, over, done }: { id: string; data: Overview; load: () => Promise<void>; over: () => void; done: () => void }) {
+type ProgressProps = { id: string; data: Overview; problem: string | null; load: () => Promise<void>; over: () => void; done: () => void }
+
+function Progress({ id, data, problem, load, over, done }: ProgressProps) {
   const birth: Birth | undefined = data.status?.births.find((one) => one.birth === id)
   const born = !!birth?.finished && !birth.error
   useRepeat(!born && !birth?.error, 3000, load)
@@ -350,6 +372,7 @@ function Progress({ id, data, load, over, done }: { id: string; data: Overview; 
       <div className="grid items-center gap-x-16 gap-y-10 py-4 md:grid-cols-2 md:py-8">
         <Writing />
         <div className="flex flex-col gap-5">
+          {problem && !born && <Problem title="The last look failed; trying again">{problem}</Problem>}
           <ol className="flex flex-col gap-2">
             {STEPS.map(([key, text], i) => (
               <li key={key} className={i > at ? "flex items-center gap-3 text-muted-foreground" : "flex items-center gap-3"} aria-current={i === at ? "step" : undefined}>

@@ -106,6 +106,10 @@ class Sprites:
     def connect_custom(self, body):
         return json.loads(self.request("POST", "/v1/oauth/connections/custom_api", body=body))["connection"]
 
+    def test_custom(self, body):
+        """Try a credential without keeping it."""
+        return json.loads(self.request("POST", "/v1/oauth/connections/custom_api/test", body=body, timeout=30))["result"]
+
     def set_policy(self, connection, policy):
         self.request("PUT", f"/v1/oauth/connections/{connection}", body={"access_policy": policy})
 

@@ -1,11 +1,12 @@
 import io
 import json
+import subprocess
 import urllib.error
 
 import pytest
 
 from control import connect as module
-from control.codex import state
+from control.codex import STATE, state
 from control.connect import GATEWAY, Refused, connect
 from control.sprites import SpritesError
 
@@ -29,8 +30,12 @@ class FakeOrganisation:
         return {"id": one, **self.known[one]}
 
     def connect_custom(self, body):
-        self.custom = body
+        assert self.tested == body
         return self.connect_key({"provider": "custom_api", "api_key": body["access_token"], "access_policy": body["access_policy"]})
+
+    def test_custom(self, body):
+        self.tested = body
+        return {"status": "error" if body["access_token"] == "bad" else "ok", "message": ""}
 
     def set_policy(self, connection, policy):
         self.known[connection]["access_policy"] = policy
@@ -59,6 +64,11 @@ class FakeHome:
         return self.answer
 
 
+@pytest.fixture(autouse=True)
+def outside(monkeypatch):
+    monkeypatch.setattr(module.urllib.request, "urlopen", lambda *args, **more: io.BytesIO())
+
+
 @pytest.fixture
 def home():
     return FakeHome()
@@ -73,9 +83,10 @@ def test_a_key_becomes_a_connector_for_this_home_only(home):
 
 
 def test_a_key_that_does_not_work_leaves_nothing_behind(home):
-    home.answer = '{"error":"no"}\n403'
-    with pytest.raises(Refused, match="Exa answered 403"):
+    home.answer = '{"error":"no such key: hidden"}\n403'
+    with pytest.raises(Refused, match="Exa answered with error 403") as refused:
         connect(home, "exa", "k")
+    assert "hidden" not in str(refused.value)
     assert not home.sprites.known and not home.settings
     home.sprites.error = 400
     with pytest.raises(Refused, match="did not accept"):
@@ -91,7 +102,25 @@ def test_a_new_key_takes_the_place_of_the_old_one(home):
     assert [kept["key"] for kept in home.sprites.known.values()] == ["z", "new"]
 
 
-@pytest.mark.parametrize("prefix", ["other", "letterborn-2", "", None])
+def test_a_connector_that_may_have_been_saved_is_kept(home, monkeypatch):
+    def lost(*args, stdin=b""):
+        if args == ("settings", "set"):
+            raise SpritesError(0, "no answer")
+        return {}
+
+    monkeypatch.setattr(home, "penpal", lost)
+    with pytest.raises(SpritesError):
+        connect(home, "exa", "k")
+    assert len(home.sprites.known) == 1
+
+
+def test_one_connection_is_changed_at_a_time(home):
+    with module.CHANGING, pytest.raises(Refused, match="Something else"):
+        connect(home, "exa", "k")
+    connect(home, "exa", "k")
+
+
+@pytest.mark.parametrize("prefix", ["other", "letterborn-2", "letter", "", None])
 def test_a_connector_of_another_app_is_left_alone(home, prefix):
     home.sprites.known["theirs"] = {"key": "k", "provider": "exa", "access_policy": {"name_prefix": prefix}}
     with pytest.raises(Refused, match="Make a new key"):
@@ -107,6 +136,17 @@ def test_agentmail_is_limited_to_the_inbox_of_its_key(home):
     assert home.settings["agentmail"]["inbox"] == "a@agentmail.to"
 
 
+def test_an_inbox_in_use_stays_in_use(home):
+    home.answer = '{"inbox_id": "a@agentmail.to"}\n200'
+    connect(home, "agentmail", "k")
+    [kept] = home.sprites.known.values()
+    before = kept["access_policy"]
+    home.answer = "\n503"
+    with pytest.raises(Refused):
+        connect(home, "agentmail", "k")
+    assert kept["access_policy"] == before
+
+
 @pytest.mark.parametrize("inbox", ['{"inbox_id": null}', '{"inbox_id": "a*"}', '{"inbox_id": "a/b@c.to"}'])
 def test_a_key_to_more_than_an_inbox_is_refused(home, inbox):
     home.answer = inbox + "\n200"
@@ -117,10 +157,21 @@ def test_a_key_to_more_than_an_inbox_is_refused(home, inbox):
 
 def test_dropscan_and_openrouter(home):
     connect(home, "dropscan", "token", "12345")
-    assert home.sprites.custom["base_api_url"] == module.DROPSCAN and home.tried[0][0].endswith("/mailings?scanbox_id=12345")
+    assert home.sprites.tested["base_api_url"] == module.DROPSCAN and home.tried[0][0].endswith("/mailings?scanbox_id=12345")
     assert home.settings["dropscan"] == {"connector": f"{GATEWAY}/custom_api/id0", "scanbox": "12345"}
     connect(home, "openrouter", "key")
     assert home.settings["provider"]["base_url"] == f"{GATEWAY}/openrouter/id1/v1"
+
+
+@pytest.mark.parametrize("service, key", [("dropscan", "bad"), ("openrouter", "k")])
+def test_a_bad_key_is_found_before_the_old_one_goes(home, monkeypatch, service, key):
+    def answer(request, *args, **kwargs):
+        raise urllib.error.HTTPError(request.full_url, 401, "", {}, io.BytesIO())
+
+    monkeypatch.setattr(module.urllib.request, "urlopen", answer)
+    with pytest.raises(Refused, match="did not accept"):
+        connect(home, service, key, "12345")
+    assert not home.sprites.known
 
 
 @pytest.mark.parametrize("code, refused", [(401, "did not accept"), (409, None), (500, "error 500")])
@@ -136,6 +187,13 @@ def test_pinecone_gets_its_index(home, monkeypatch, code, refused):
     else:  # it is there already
         connect(home, "pinecone", "k")
     assert bool(home.sprites.known) == (not refused)
+
+
+def test_a_home_that_never_signed_in_to_codex_says_so(tmp_path):
+    script = STATE.replace("/home/sprite/penpal", str(tmp_path))
+    (tmp_path / "app").write_text("me")
+    done = subprocess.run(["bash", "-c", script, "me"], capture_output=True, text=True, env={"PATH": "/usr/bin:/bin"})
+    assert done.returncode == 0 and done.stdout == "no\nover\n"
 
 
 def test_codex_sign_in_is_read_from_its_own_words(home):

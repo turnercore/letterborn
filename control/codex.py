@@ -14,7 +14,7 @@ setsid nohup timeout 16m codex login --device-auth >codex.log 2>&1 </dev/null &
 STATE = f"""{OURS}cd {BASE}
 if codex login status >/dev/null 2>&1; then echo yes; else echo no; fi
 if flock -n codex.lock true; then echo over; else echo waiting; fi
-cat codex.log 2>/dev/null
+cat codex.log 2>/dev/null || true
 """
 
 

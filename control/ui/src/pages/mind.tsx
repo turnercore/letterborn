@@ -33,9 +33,9 @@ function Mind({ setup, saved }: { setup: Setup; saved: (now: Settings) => void }
   const ask = () =>
     test.act(async () => {
       setWorks(null)
-      // A model belongs to its provider.
-      if (provider !== settings.provider.name) saved(await api<Settings>("settings", { provider: { name: provider, model: null } }))
-      await api("provider/test", {})
+      // Their home keeps the one it had if this one does not answer.
+      await api("provider/test", { name: provider })
+      if (provider !== settings.provider.name) saved({ ...settings, provider: { ...settings.provider, name: provider, model: undefined } })
       setWorks(provider)
     })
   return (
