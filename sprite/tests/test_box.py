@@ -318,7 +318,7 @@ def written(margriet, account):
         store.write(margriet.dir / "letters" / name, content)
     for number, kept, state in (("0001", "0001-in-1.jpg", "sent"), ("0002", "0002-in-1.txt", "answered")):
         margriet.save_letter(number, {
-            "kind": "box" if state == "sent" else "email", "files": [f"letters/{kept}"], "state": state, "reply": {"payload": {"pdf": f"letters/{number}/letter.pdf"}},
+            "kind": "box" if state == "sent" else "email", "files": [f"letters/{kept}"], "state": state, "reply": {"payload": {"channel": "email", "pdf": f"letters/{number}/letter.pdf"}},
         })
     return margriet
 
