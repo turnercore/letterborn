@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react"
 
+import { Link } from "@/components/link"
 import { Problem } from "@/components/notice"
 import { Page } from "@/components/page"
 import { Waking } from "@/components/waking"
@@ -10,12 +11,8 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import { Switch } from "@/components/ui/switch"
 import { api, type Settings } from "@/lib/api"
 import { useAction, useLoad } from "@/lib/use-load"
+import { PROVIDERS } from "@/lib/words"
 
-const PROVIDERS = [
-  ["claude", "Claude", "Your Claude subscription"],
-  ["codex", "ChatGPT", "Your ChatGPT subscription, through Codex"],
-  ["openrouter", "OpenRouter", "An OpenRouter key; you pay for what they think and write"],
-]
 const PAGES = ["1", "2", "3", "4"]
 
 export function SettingsPage() {
@@ -82,7 +79,9 @@ function Form({ settings, saved }: { settings: Settings; saved: (now: Settings) 
     <form className="flex max-w-2xl flex-col gap-12" onSubmit={save} onChange={() => setDone(false)}>
       <FieldSet>
         <FieldLegend>Their mind</FieldLegend>
-        <FieldDescription>Who thinks and writes for them. Choosing here does not sign you in to it.</FieldDescription>
+        <FieldDescription>
+          Who thinks and writes for them. Choosing here does not sign you in to it; <Link href="/mind" className="underline">their mind</Link> does.
+        </FieldDescription>
         <RadioGroup value={provider} onValueChange={choose} aria-label="Provider">
           {choices.map(([name, title, text]) => (
             <Field key={name} orientation="horizontal">
@@ -124,6 +123,24 @@ function Form({ settings, saved }: { settings: Settings; saved: (now: Settings) 
           </RadioGroup>
           <FieldDescription id="pages-help">By email and on paper. Paper is printed on both sides, and more pages can cost more postage.</FieldDescription>
         </Field>
+      </FieldSet>
+
+      <FieldSet>
+        <FieldLegend>Keys and addresses</FieldLegend>
+        <ul className="flex flex-col gap-1">
+          <li>
+            <Link href="/connectors" className="underline">
+              Their connections
+            </Link>
+            : the inbox, the news, judging and memory
+          </li>
+          <li>
+            <Link href="/address" className="underline">
+              Your address
+            </Link>
+            : email, and post on paper
+          </li>
+        </ul>
       </FieldSet>
 
       <FieldSet>

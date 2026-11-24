@@ -1,4 +1,5 @@
 import json
+import re
 from concurrent.futures import ThreadPoolExecutor
 
 import pytest
@@ -27,7 +28,7 @@ class FakeHome:
         self.built += 1
         self.current = READY | {"installing": True, "version": ""}
 
-    def penpal(self, *args, stdin=b""):
+    def penpal(self, *args, stdin=b"", timeout=60):
         self.calls.append(args)
         self.stdin = stdin
         return {"pals": []}
@@ -62,8 +63,13 @@ def sign_in(client, password="correct hörse"):
 
 
 def test_everything_needs_the_password(client, home):
-    calls = [("GET", path) for path in ("home", "overview", "settings")]
-    calls += [("POST", path) for path in ("home", "run", "settings")]
+    rules = [rule for rule in client.application.url_map.iter_rules() if rule.rule.startswith("/api/")]
+    calls = [
+        (method, re.sub("<.*?>", "x", rule.rule.removeprefix("/api/")))
+        for rule in rules for method in rule.methods & {"GET", "POST"}
+        if rule.endpoint not in ("login", "logout")
+    ]
+    assert len(calls) > 20
     for method, path in calls:
         reply = client.open(f"/api/{path}", method=method, json={} if method == "POST" else None, **HTTPS)
         assert reply.status_code == 401 and reply.json == {"error": "Please sign in."}
@@ -123,6 +129,90 @@ def test_settings_travel_on_standard_input(client, home):
     assert client.post("/api/settings", json=changes, **HTTPS).status_code == 200
     assert home.calls[-1] == ("settings", "set") and json.loads(home.stdin) == changes
     assert client.post("/api/settings", data="x", **HTTPS).status_code == 415
+
+
+@pytest.mark.parametrize(
+    "path, body, command",
+    [
+        ("candidates", {"place": {"id": 5}}, ("pal", "candidate", "--place=5")),
+        ("candidates", {"place": None, "portrait": False}, ("pal", "candidate", "--random", "--no-portrait")),
+        ("candidates", {}, ("pal", "candidate", "--random")),
+        ("place", {}, ("place", "--random")),
+        ("candidates/ab/pick", {}, ("pal", "create", "--candidate=ab")),
+        ("place", {"id": 5}, ("place", "--place=5")),
+        ("owner/confirm", {"code": " --x "}, ("owner", "confirm", "--", "--x")),
+    ],
+)
+def test_the_wizard_runs_commands(client, home, path, body, command):
+    sign_in(client)
+    assert client.post(f"/api/{path}", json=body, **HTTPS).status_code == 200
+    assert home.calls == [command]
+
+
+@pytest.mark.parametrize("bad", [[], "x", 5, {"id": "--random"}, {"lat": 1}])
+def test_what_is_no_place_starts_nothing(client, home, bad):
+    sign_in(client)
+    for path, body in (("place", bad), ("candidates", {"place": bad or "x"}), ("candidates", [bad])):
+        assert client.post(f"/api/{path}", json=body, **HTTPS).status_code == 400
+    assert not home.calls
+
+
+def test_a_person_who_is_gone_is_told_from_a_home_that_is_away(client, home, monkeypatch):
+    sign_in(client)
+    for error, status in ((CommandFailed("there is no such candidate"), 404), (SpritesError(0, "away"), 502), (SpriteDown(502, "", "x"), 503)):
+        def fail(*args, **more):
+            raise error
+        monkeypatch.setattr(home, "penpal", fail)
+        assert client.get("/api/candidates/ab", **HTTPS).status_code == status
+
+
+@pytest.mark.parametrize("error", [None, CommandFailed("not signed in"), SpriteDown(0, "slow", "x")])
+def test_a_provider_that_does_not_answer_is_not_kept(client, home, monkeypatch, error):
+    sign_in(client)
+    changes = []
+
+    def penpal(*args, stdin=b"", timeout=60):
+        if args == ("provider", "test") and error:
+            raise error
+        if args == ("settings", "set"):
+            changes.append(json.loads(stdin)["provider"])
+        return {"provider": {"name": "claude", "model": "m"}}
+
+    monkeypatch.setattr(home, "penpal", penpal)
+    for name in ("claude", "codex"):
+        assert client.post("/api/provider/test", json={"name": name}, **HTTPS).status_code == (502 if error else 200)
+    back = [{"name": "claude", "model": "m"}] if error else []
+    assert changes == [{"name": "codex", "model": None}, *back]
+
+
+def test_a_spot_on_the_map_becomes_its_town(client, home, monkeypatch):
+    sign_in(client)
+    monkeypatch.setattr(home, "penpal", lambda *args, **more: home.calls.append(args) or {"id": 7})
+    client.post("/api/place", json={"lat": -1.5, "lon": 2}, **HTTPS)
+    assert home.calls == [("place", "--lat=-1.5", "--lon=2"), ("place", "--place=7")]
+
+
+@pytest.mark.parametrize("body", [{}, [], {"key": " "}, {"key": 5}, {"key": None}])
+def test_a_missing_key_is_said(client, home, body):
+    sign_in(client)
+    reply = client.post("/api/connect/exa", json=body, **HTTPS)
+    assert reply.status_code == 400 and "missing" in reply.json["error"]
+    assert client.post("/api/connect/nothing", json={"key": "k"}, **HTTPS).status_code == 404
+
+
+@pytest.mark.parametrize("path", ["..%2f..", "a/..", "x/0001/secret.json", "x/0001/page-1.svg", "X/0001", "x/1"])
+def test_only_letters_are_shown(client, home, path):
+    sign_in(client)
+    home.pages = home.page = lambda *args: pytest.fail("looked for it")
+    assert client.get(f"/api/letters/{path}", **HTTPS).status_code == 404
+
+
+def test_a_letter_is_shown_as_its_pages(client, home):
+    sign_in(client)
+    home.pages, home.page = lambda *args: ["page-1.png"], lambda *args: b"png"
+    assert client.get("/api/letters/x/0000", **HTTPS).json == {"pages": ["/api/letters/x/0000/page-1.png"]}
+    reply = client.get("/api/letters/x/0000/page-1.png", **HTTPS)
+    assert reply.data == b"png" and reply.mimetype == "image/png"
 
 
 @pytest.mark.parametrize(

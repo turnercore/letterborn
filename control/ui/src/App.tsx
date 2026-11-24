@@ -5,8 +5,13 @@ import { Button } from "@/components/ui/button"
 import { api } from "@/lib/api"
 import { go, usePath } from "@/lib/router"
 import { useAction } from "@/lib/use-load"
+import { AddressPage } from "@/pages/address"
+import { BirthPage } from "@/pages/birth"
+import { ConnectorsPage } from "@/pages/connectors"
 import { HomePage } from "@/pages/home"
+import { LetterPage } from "@/pages/letter"
 import { Login } from "@/pages/login"
+import { MindPage } from "@/pages/mind"
 import { OverviewPage } from "@/pages/overview"
 import { SettingsPage } from "@/pages/settings"
 import { Welcome } from "@/pages/welcome"
@@ -17,6 +22,11 @@ const PAGES: Record<string, ReactNode> = {
   "/login": <Login />,
   "/welcome": <Welcome />,
   "/home": <HomePage />,
+  "/mind": <MindPage />,
+  "/connectors": <ConnectorsPage />,
+  "/address": <AddressPage />,
+  "/birth": <BirthPage />,
+  "/letter": <LetterPage />,
   "/settings": <SettingsPage />,
 }
 const PANEL = [
