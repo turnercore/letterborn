@@ -68,6 +68,10 @@ held_paper  [{pal, letter, channel, status, reason, pages, proactive}]; pages ar
             redraw (what the next run will do), failed, ready or sending (result not known yet)
 unsent_email  the same for email
 owner       {email_confirmed}; mail from them is let in once it is true
+usage       {last_run, month, total}, each {calls, input, output, cache_read, reasoning, images}, all numbers; last_run is null before the
+            first run and grows while one is going, month is the calendar month (UTC). Tokens as the providers report them, 0 where
+            they report none. No token is in two kinds: input is without cache_read, output without reasoning. images are pictures
+            painted; calls are those the provider answered, also if the answer could not be used. Not what Jev, Exa or Pinecone do
 unsorted    [{id, received, state, text, files}]; state is received (to be routed by the next run) or unsorted; text is null if it could not be read
 ```
 
@@ -96,6 +100,8 @@ activity    theirs, as in status
 `/data/public/<slug>/card.json` is `{name, town, date, line}`, the line from the latest published diary entry; `/data/public/card.json` is the newest of them. Neither exists before there is an entry.
 
 Letters as images: `/data/penpals/<slug>/letters/NNNN-in-*` are the scans and photos, `NNNN-out/page-*.png` the replies. `NNNN-out/page-*.json` has the strokes of each, see "Strokes" in the main README, and `signature.json` those of `signature.png`. `0000` is the intro letter. `NNNN-out.md` is the text as drawn, and `NNNN-out.txt` the email's plain part, which starts with the date; no date is drawn. The ledger's `reply.drawn` has the hand, neatness, mood and seeds, which draw the same pages again.
+
+`/data/usage.jsonl` has a line a model call, only ever added to: `{ts, provider, model, task, pal, run, input, output, cache_read, reasoning, images}`. `model`, `pal` and `run` are `""` where there is none: Codex does not say which model it chose, and a person who is only imagined is nobody's yet. Delete it to count from zero.
 
 `/data/penpals/<slug>/town.md` is what is known of their town, a note a line, each with its source: the place, and how people there phrase their English, some of their sayings, and their customs, holidays and names, which are to tint a voice lightly and to keep names and dates right. It is looked up when somebody is first imagined in a place, through Exa, and kept in `/data/cache`; the next run looks it up for a pen pal who has none, and once a week while nothing is found. Those born before the notes had their English and sayings get them if their `town.md` is deleted. It is in their prompts and never on a page. `weather.json` has `notable`: whether the day's weather is worth talking about. If not, they are given it in words, without figures.
 

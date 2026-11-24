@@ -14,7 +14,7 @@ from pathlib import Path
 
 from PIL import Image, ImageOps
 
-from . import fake, paper, store
+from . import fake, paper, store, usage
 
 TIMEOUT = 600
 QUICK = ("postcard", "test")  # tasks somebody is waiting for
@@ -67,7 +67,7 @@ def _run(command, text):
 
 def _ended(done, system):
     """What a program said may quote a soul, so it is passed on only when there is none in the call (`provider test`)."""
-    return f"{done.args[0]} ended with code {done.returncode}" + ("" if system else f": {done.stderr[-300:]}")
+    return f"{done.args[0]} ended with code {done.returncode}" + ("" if system else f": {(done.stderr + done.stdout)[-300:]}")
 
 
 def _claude(task, prompt, system, images, model):
@@ -91,6 +91,7 @@ def _claude(task, prompt, system, images, model):
         except ValueError:
             continue
         if event.get("type") == "result":
+            usage.note("claude", model or ", ".join(event.get("modelUsage") or ()), event.get("usage"))
             if event.get("is_error") or event.get("subtype") != "success":
                 raise ModelError(f"claude: {str(event.get('result') or event.get('subtype'))[:300]}")
             return event["result"]
@@ -118,7 +119,7 @@ def _codex(task, prompt, system, images, model):
     with tempfile.TemporaryDirectory() as folder:
         answer = Path(folder) / "answer.txt"
         command = _codex_command() + [
-            "--output-last-message", str(answer), "-c", f"developer_instructions={json.dumps(system)}",
+            "--json", "--output-last-message", str(answer), "-c", f"developer_instructions={json.dumps(system)}",
         ]
         if model:
             command += ["--model", model]
@@ -127,9 +128,20 @@ def _codex(task, prompt, system, images, model):
             path.write_bytes(image)
             command.append(f"--image={path}")
         done = _run([*command, "-"], prompt)
+        _codex_used(done, model)
         if done.returncode or not answer.exists():
             raise ModelError(_ended(done, system))
         return answer.read_text("utf-8")
+
+
+def _codex_used(done, model, images=0):
+    for line in done.stdout.splitlines():
+        try:
+            event = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(event, dict) and event.get("type") == "turn.completed":
+            usage.note("codex", model, event.get("usage"), images)
 
 
 def _chat(name):
@@ -142,7 +154,7 @@ def _chat(name):
         messages = [{"role": "system", "content": system}] if system else []
         body = {"model": model or default, "messages": [*messages, {"role": "user", "content": content}]}
         body |= less if task in QUICK else {}
-        return _post(name, "/chat/completions", body, _message, system).get("content") or ""
+        return _post(name, body["model"], "/chat/completions", body, _message, system).get("content") or ""
 
     return ask
 
@@ -168,33 +180,45 @@ def _gemini(task, prompt, system, images, model):
     return "".join(part["text"] for part in said if "text" in part and not part.get("thought"))
 
 
-def _gemini_parts(model, body, private):
+def _gemini_parts(model, body, private, choose=None):
     # Its own API: the one like OpenAI's paints with none of the current models.
     def pick(reply):
         candidate = (reply.get("candidates") or [{}])[0]
         if "parts" not in candidate.get("content", {}):
             raise ValueError(f"no answer: {candidate.get('finishReason') or reply.get('promptFeedback')}")
-        return candidate["content"]["parts"]
+        parts = candidate["content"]["parts"]
+        return choose(parts) if choose else parts
 
-    return _post("gemini", f"/models/{urllib.parse.quote(model.removeprefix('models/'), safe='')}:generateContent", body, pick, private)
+    path = f"/models/{urllib.parse.quote(model.removeprefix('models/'), safe='')}:generateContent"
+    return _post("gemini", model, path, body, pick, private, images=1 if choose else 0)
 
 
-def _post(name, path, body, pick, private):
-    """`private`: what it says when it refuses may quote a soul, as with `_ended`."""
+def _post(name, model, path, body, pick, private, images=0):
+    """`private`: what it says when it refuses may quote a soul, as with `_ended`. `images`: how many `pick` finds."""
     setting = KEYED[name][0]
     base = store.setting(setting)
     if not base:
         raise ModelError(f"{setting}, the connector's gateway address, is not set")
     try:
-        reply = paper.call(
+        reply = json.loads(paper.call(
             base.rstrip("/") + path, "POST", json.dumps(body).encode(), {"Content-Type": "application/json"}, timeout=TIMEOUT,
-        )
-        return pick(json.loads(reply))
+        ))
+        try:
+            picked = pick(reply)
+        except Exception:
+            usage.note(name, model, _used(reply))
+            raise
+        usage.note(name, model, _used(reply), images)
+        return picked
     except urllib.error.HTTPError as error:
         why = "" if private else f": {error.read(300).decode(errors='replace')}"
         raise ModelError(f"{name} answered {error.code}{why}") from None
     except (OSError, ValueError, LookupError, TypeError, AttributeError) as error:
         raise ModelError(f"{name}: {error!r}") from None
+
+
+def _used(reply):
+    return reply.get("usage") or reply.get("usageMetadata") if isinstance(reply, dict) else None
 
 
 def _fake(task, prompt, system, images, model):
@@ -226,7 +250,8 @@ def think(task, prompt, *, system="", images=()):
     model = chosen.get(ROLES.get(task)) or chosen.get("model")
     for last in (False, True):
         try:
-            answer = BACKENDS[chosen["name"]](task, prompt, system, images, model).strip()
+            with usage.of(task=task):
+                answer = BACKENDS[chosen["name"]](task, prompt, system, images, model).strip()
             if answer:
                 return answer
             raise ModelError(f"{chosen['name']} gave an empty answer")
@@ -252,29 +277,34 @@ def think_json(task, prompt, keys, **more):
 
 def portrait(description, private=True):
     """PNG bytes, or None if nobody who can paint is chosen."""
+    with usage.of(task="portrait"):
+        return _portrait(description, private)
+
+
+def _portrait(description, private):
     name, model = painter()
     if name == "codex":
         return _codex_portrait(description, model)
     if name not in IMAGE_MODELS:
         return None
     model = model or IMAGE_MODELS[name]
+    if name == "gemini":
+        image = _gemini_parts(model, {
+            "contents": [{"role": "user", "parts": [{"text": description}]}],
+            "generationConfig": {"responseModalities": ["IMAGE"]},
+        }, private, lambda parts: [part["inlineData"]["data"] for part in parts if "inlineData" in part and not part.get("thought")][0])
+    elif name == "openai":
+        body = {"model": model, "prompt": description}
+        image = _post(name, model, "/images/generations", body, lambda reply: reply["data"][0]["b64_json"], private, images=1)
+    else:
+        body = {"model": model, "modalities": ["image", "text"], "messages": [{"role": "user", "content": description}]}
+        image = _post(
+            name, model, "/chat/completions", body,
+            lambda reply: _message(reply)["images"][0]["image_url"]["url"].split(",", 1)[1], private, images=1,
+        )
     try:
-        if name == "gemini":
-            said = _gemini_parts(model, {
-                "contents": [{"role": "user", "parts": [{"text": description}]}],
-                "generationConfig": {"responseModalities": ["IMAGE"]},
-            }, private)
-            image = [part["inlineData"]["data"] for part in said if "inlineData" in part and not part.get("thought")][0]
-        elif name == "openai":
-            body = {"model": model, "prompt": description}
-            image = _post(name, "/images/generations", body, lambda reply: reply["data"][0]["b64_json"], private)
-        else:
-            reply = _post(name, "/chat/completions", {
-                "model": model, "modalities": ["image", "text"], "messages": [{"role": "user", "content": description}],
-            }, _message, private)
-            image = reply["images"][0]["image_url"]["url"].split(",", 1)[1]
         image = base64.b64decode(image)
-    except (LookupError, TypeError, ValueError, AttributeError) as error:
+    except (TypeError, ValueError) as error:
         raise ModelError(f"portrait: {error!r}") from None
     return _picture(image)
 
@@ -308,10 +338,12 @@ def _codex_portrait(description, model):
     done = _run([*command, *(["--model", model] if model else []), "-"], description)
     thread = re.search(r'^\{"type":\s*"thread\.started",\s*"thread_id":\s*"([0-9a-f-]{8,64})"', done.stdout, re.M)
     if not thread:
+        _codex_used(done, model)
         raise ModelError(_ended(done, description))
     folder = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex") / "generated_images" / thread[1]
     try:
         made = sorted(folder.glob("*.png"), key=lambda path: path.stat().st_mtime)
+        _codex_used(done, model, images=1 if made else 0)
         if not made:
             raise ModelError("codex made no picture")
         return _picture(made[-1].read_bytes())
