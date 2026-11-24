@@ -116,6 +116,7 @@ export type Settings = {
   letters: { max_pages: number }
   paper: { enabled: boolean; monthly_cap: number; colour?: boolean }
   pingen?: { client_id?: string }
+  house?: { penpals_write_each_other: boolean }
 }
 
 export type PaperTest = { ok: boolean; pingen: { ok: boolean; message: string }; dropscan: { ok: boolean; message: string; begun: string | null } }

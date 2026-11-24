@@ -170,7 +170,10 @@ def create_app(home=None):
     @app.post("/api/run")
     @private
     def run_now():
-        return jsonify(home.penpal("run", "--force"))
+        only = body().get("only")
+        if only not in (None, "post", "diary"):
+            abort(400)
+        return jsonify(home.penpal("run", "--force", *(["--only", only] if only else [])))
 
     # The wizard, from step 3 on.
 

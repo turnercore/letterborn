@@ -119,7 +119,7 @@ def test_wizard_then_overview(client, home):
     reply = client.get("/api/overview", **HTTPS)
     assert reply.json["status"] == {"pals": []} and reply.headers["Cache-Control"] == "no-store"
     assert home.calls == [("status",)]  # reading starts nothing
-    client.post("/api/run", **HTTPS)
+    client.post("/api/run", json={}, **HTTPS)
     assert home.calls[-1] == ("run", "--force")
 
 
@@ -136,6 +136,9 @@ def test_settings_travel_on_standard_input(client, home):
 @pytest.mark.parametrize(
     "path, body, command",
     [
+        ("run", {}, ("run", "--force")),
+        ("run", {"only": "post"}, ("run", "--force", "--only", "post")),
+        ("run", {"only": "diary"}, ("run", "--force", "--only", "diary")),
         ("candidates", {"place": {"id": 5}}, ("pal", "candidate", "--place=5")),
         ("candidates", {"place": None, "portrait": False}, ("pal", "candidate", "--random", "--no-portrait")),
         ("candidates", {}, ("pal", "candidate", "--random")),
@@ -151,6 +154,13 @@ def test_the_wizard_runs_commands(client, home, path, body, command):
     sign_in(client)
     assert client.post(f"/api/{path}", json=body, **HTTPS).status_code == 200
     assert home.calls == [command]
+
+
+@pytest.mark.parametrize("only", ["all", "--wait", ["post"], 1])
+def test_only_known_parts_of_a_run_are_started(client, home, only):
+    sign_in(client)
+    assert client.post("/api/run", json={"only": only}, **HTTPS).status_code == 400
+    assert not home.calls
 
 
 @pytest.mark.parametrize("bad", [[], "x", 5, {"id": "--random"}, {"lat": 1}])

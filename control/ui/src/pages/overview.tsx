@@ -50,9 +50,9 @@ export function OverviewPage() {
       : status.running
         ? "Today is being written"
         : "All is well at home"
-  const runNow = () =>
+  const runNow = (only?: "post" | "diary") =>
     run.act(async () => {
-      const answer = await api<{ started: boolean; reason?: string }>("run", {})
+      const answer = await api<{ started: boolean; reason?: string }>("run", { only })
       await load()
       if (!answer.started) throw new Error(answer.reason ?? "The run did not start.")
     })
@@ -88,10 +88,19 @@ export function OverviewPage() {
                 {status.last_ping ? `The next is expected ${when(new Date(nextRun(status.last_ping)).toISOString())}.` : "It runs once a day, by itself."}
               </p>
               {run.error && <Problem title="The day was not run">{run.error}</Problem>}
-              <Button variant="outline" className="self-start" disabled={run.busy || status.running} onClick={runNow}>
+              <Button variant="outline" className="self-start" disabled={run.busy || status.running} onClick={() => runNow()}>
                 {(run.busy || status.running) && <Spinner data-icon="inline-start" aria-hidden="true" />}
                 {status.running ? "Running now" : run.busy ? "Starting" : "Run the day now"}
               </Button>
+              <p className="flex flex-wrap items-center gap-x-1 text-[0.9375rem] text-muted-foreground">
+                Or only a part:
+                <Button variant="link" className="h-auto px-1 py-1 text-[0.9375rem]" disabled={run.busy || status.running} onClick={() => runNow("post")}>
+                  Check &amp; answer mail
+                </Button>
+                <Button variant="link" className="h-auto px-1 py-1 text-[0.9375rem]" disabled={run.busy || status.running} onClick={() => runNow("diary")}>
+                  Write today’s diary
+                </Button>
+              </p>
             </LastRun>
             {status.paper && <Paper paper={status.paper} />}
             <Lately activity={status.activity ?? []} />
