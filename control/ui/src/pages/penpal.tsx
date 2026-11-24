@@ -296,7 +296,7 @@ function Soul({ pal }: { pal: Penpal }) {
         >
           <Field>
             <FieldLabel htmlFor="soul">{pal.name}’s soul</FieldLabel>
-            <Textarea id="soul" required autoFocus spellCheck={false} rows={18} value={text} aria-describedby="soul-help" onChange={(event) => { setText(event.target.value); setDone(false) }} />
+            <Textarea id="soul" required maxLength={20000} autoFocus spellCheck={false} rows={18} value={text} aria-describedby="soul-help" onChange={(event) => { setText(event.target.value); setDone(false) }} />
             <FieldDescription id="soul-help">It is never published. A change counts from the next run on.</FieldDescription>
           </Field>
           <p role="status" className="empty:hidden">
