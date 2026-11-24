@@ -1,9 +1,11 @@
 import json
 import re
 from concurrent.futures import ThreadPoolExecutor
+from types import SimpleNamespace
 
 import pytest
 
+from control import web
 from control.home import CommandFailed, NotInstalled
 from control.sprites import SpriteDown, SpritesError
 from control.web import PAGES, create_app
@@ -140,6 +142,8 @@ def test_settings_travel_on_standard_input(client, home):
         ("place", {}, ("place", "--random")),
         ("candidates/ab/pick", {}, ("pal", "create", "--candidate=ab")),
         ("place", {"id": 5}, ("place", "--place=5")),
+        ("paper/test", {}, ("paper", "test")),
+        ("post/begin", {}, ("post", "begin")),
         ("owner/confirm", {"code": " --x "}, ("owner", "confirm", "--", "--x")),
     ],
 )
@@ -312,3 +316,13 @@ def test_missing_secrets_refuse_everything(monkeypatch):
     monkeypatch.setenv("SPRITES_TOKEN", "t")
     client = create_app(FakeHome()).test_client()
     assert sign_in(client, "").status_code == 503
+
+
+def test_box_is_signed_in_to_first(client, home, monkeypatch):
+    sign_in(client)
+    assert client.post("/api/box", json={}, **HTTPS).status_code == 409
+    known = [{"id": "b", "provider": "box", "updated_at": "1"}, {"id": "e", "provider": "exa", "updated_at": "1"}]
+    home.sprites = SimpleNamespace(connections=lambda: known, box_sign_in=lambda: "https://box.example")
+    assert client.post("/api/box/start", json={}, **HTTPS).json == {"link": "https://box.example"}
+    monkeypatch.setattr(web, "take_box", lambda home, before: {"before": before})
+    assert client.post("/api/box", json={}, **HTTPS).json == {"before": {"b": "1"}}

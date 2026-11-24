@@ -17,7 +17,7 @@ from urllib.parse import urlsplit
 from flask import Flask, Response, abort, jsonify, request, send_from_directory, session
 
 from . import codex
-from .connect import SERVICES, Refused, check_pingen, connect
+from .connect import SERVICES, Refused, boxes, check_pingen, connect, take_box
 from .home import VERSION, CommandFailed, NotInstalled, from_environment
 from .sprites import SpriteDown, SpritesError
 
@@ -216,6 +216,19 @@ def create_app(home=None):
         names = ("key", "scanbox") if service == "dropscan" else ("key",)
         return jsonify(connect(home, service, *given(*names)))
 
+    @app.post("/api/box/start")
+    @private
+    def box_start():
+        session["boxes"] = boxes(home)
+        return jsonify(link=home.sprites.box_sign_in())
+
+    @app.post("/api/box")
+    @private
+    def box():
+        if "boxes" not in session:
+            return jsonify(error="Start signing in to Box first."), 409
+        return jsonify(take_box(home, session["boxes"]))
+
     @app.post("/api/pingen")
     @private
     def pingen():
@@ -223,6 +236,16 @@ def create_app(home=None):
         check_pingen(client_id, client_secret)
         changes = {"pingen": {"client_id": client_id, "client_secret": client_secret}}
         return jsonify(home.penpal("settings", "set", stdin=json.dumps(changes).encode()))
+
+    @app.post("/api/paper/test")
+    @private
+    def test_paper():
+        return jsonify(home.penpal("paper", "test", timeout=50))
+
+    @app.post("/api/post/begin")
+    @private
+    def begin_post():
+        return jsonify(home.penpal("post", "begin", timeout=50))
 
     @app.get("/api/places")
     @private

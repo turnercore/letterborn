@@ -569,12 +569,25 @@ def unsent(pal):
 
 
 def check_deliveries(pal):
+    """One that cannot be checked does not hold up the rest."""
+    problem = None
     for number, entry in pal.ledger()["letters"].items():
         reply = entry.get("reply", {})
-        if entry["state"] == "sent" and reply["payload"]["channel"] == "paper":
-            status = post.delivery("paper", reply["provider_id"])
-            if status and status != reply.get("delivery"):
+        if entry["state"] == "sent" and reply["payload"]["channel"] == "paper" and reply.get("delivery") != "delivered":
+            try:
+                status = post.delivery("paper", reply["provider_id"])
+            except Exception as error:
+                problem = error
+                continue
+            before = reply.get("delivery")
+            if status != before:
                 reply["delivery"] = status
+                if entry.get("error") == before:
+                    entry.pop("error", None)
                 if status == "delivered":
                     reply["handed_at"] = store.stamp()
+                elif status:
+                    entry["error"] = status
                 pal.save_letter(number, entry)
+    if problem:
+        raise problem

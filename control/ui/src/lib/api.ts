@@ -110,12 +110,15 @@ export type Settings = {
   exa?: { connector?: string }
   typesafe?: { connector?: string }
   pinecone?: { connector?: string }
+  box?: { connector?: string }
   dropscan?: { connector?: string; scanbox?: string }
   provider: { name: string; model?: string; base_url?: string; image_model?: string }
   letters: { max_pages: number }
   paper: { enabled: boolean; monthly_cap: number; colour?: boolean }
   pingen?: { client_id?: string }
 }
+
+export type PaperTest = { ok: boolean; pingen: { ok: boolean; message: string }; dropscan: { ok: boolean; message: string; begun: string | null } }
 
 export type Setup = { settings: Settings; status: Status; sprite: string }
 

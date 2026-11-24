@@ -7,7 +7,7 @@ import pytest
 
 from control import connect as module
 from control.codex import STATE, state
-from control.connect import GATEWAY, Refused, connect
+from control.connect import GATEWAY, Refused, boxes, connect, take_box
 from control.sprites import SpritesError
 
 
@@ -205,3 +205,87 @@ def test_codex_sign_in_is_read_from_its_own_words(home):
     assert state(home)["problem"] == "Error: the code has expired" and not state(home)["link"]
     home.answer = "yes\nover\n"
     assert state(home) == {"signed_in": True, "waiting": False, "link": None, "code": None, "problem": ""}
+
+
+def sign_in_to_box(home, one, policy=None, at="2026-11-25T10:00:00Z"):
+    home.sprites.known[one] = {"provider": "box", "access_policy": policy, "updated_at": at}
+
+
+def test_signing_in_to_box_gives_a_connector_for_this_home_only(home):
+    sign_in_to_box(home, "theirs", {"name_prefix": "other"})
+    before = boxes(home)
+    sign_in_to_box(home, "ours")
+    take_box(home, before)
+    assert home.sprites.known["ours"]["access_policy"] == {"name_prefix": "letterborn", "allowed_endpoints": list(module.BOX.endpoints)}
+    assert home.settings["box"]["connector"] == f"{GATEWAY}/box/ours"
+    assert home.tried == [(f"{GATEWAY}/box/ours/2.0/folders/0/items?limit=1",)]
+    assert home.sprites.known["theirs"]["access_policy"] == {"name_prefix": "other"}
+
+
+@pytest.mark.parametrize("policy", [{"name_prefix": "other"}, {"name_prefix": "letter"}, {"allow_all": True}, {"sprite_labels": ["x"]}])
+def test_a_box_account_others_use_is_left_alone(home, policy):
+    sign_in_to_box(home, "theirs", policy)
+    before = boxes(home)
+    sign_in_to_box(home, "theirs", policy, at="2026-11-25T10:01:00Z")
+    with pytest.raises(Refused, match="no new Box connection"):
+        take_box(home, before)
+    assert home.sprites.known["theirs"]["access_policy"] == policy and not home.settings
+
+
+def test_one_of_two_new_boxes_is_not_guessed(home):
+    sign_in_to_box(home, "ours")
+    sign_in_to_box(home, "theirs", at="2026-11-25T10:00:05Z")
+    with pytest.raises(Refused, match="More than one"):
+        take_box(home, {})
+    assert home.sprites.known["theirs"]["access_policy"] is None and not home.settings
+    before = boxes(home)
+    sign_in_to_box(home, "ours", at="2026-11-25T10:02:00Z")
+    take_box(home, before)
+    assert home.settings["box"]["connector"] == f"{GATEWAY}/box/ours"
+
+
+def test_a_home_that_does_not_answer_does_not_cost_the_sign_in(home, monkeypatch):
+    sign_in_to_box(home, "ours")
+    with monkeypatch.context() as patch:
+        patch.setattr(home, "check", lambda *args: (_ for _ in ()).throw(SpritesError(0, "no answer")))
+        with pytest.raises(SpritesError):
+            take_box(home, {})
+    assert take_box(home, {}) and home.settings["box"]["connector"] == f"{GATEWAY}/box/ours"
+
+
+def test_box_is_not_taken_before_signing_in(home):
+    sign_in_to_box(home, "lying about")
+    with pytest.raises(Refused, match="no new Box connection"):
+        take_box(home, boxes(home))
+
+
+def test_a_box_that_does_not_work_leaves_nothing_behind(home):
+    home.answer = '{"entries":["private"]}\n403'
+    sign_in_to_box(home, "ours")
+    with pytest.raises(Refused, match="Box answered with error 403") as refused:
+        take_box(home, {})
+    assert "private" not in str(refused.value)
+    assert not home.sprites.known and not home.settings
+
+
+def test_signing_in_to_the_same_box_again_keeps_the_connector(home):
+    sign_in_to_box(home, "ours", {"name_prefix": "letterborn"})
+    home.settings = {"box": {"connector": f"{GATEWAY}/box/ours"}}
+    before = boxes(home)
+    sign_in_to_box(home, "ours", {"name_prefix": "letterborn"}, at="2026-11-25T10:01:00Z")
+    home.answer = "\n401"
+    with pytest.raises(Refused):
+        take_box(home, before)
+    assert list(home.sprites.known) == ["ours"]
+    home.answer = "{}\n200"
+    take_box(home, before)
+    assert list(home.sprites.known) == ["ours"]
+
+
+def test_another_box_account_replaces_the_one_before(home):
+    sign_in_to_box(home, "ours", {"name_prefix": "letterborn"})
+    home.settings = {"box": {"connector": f"{GATEWAY}/box/ours"}}
+    before = boxes(home)
+    sign_in_to_box(home, "new")
+    take_box(home, before)
+    assert list(home.sprites.known) == ["new"] and home.settings["box"]["connector"] == f"{GATEWAY}/box/new"

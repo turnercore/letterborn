@@ -1,4 +1,5 @@
-"""The post, in and out. Email goes through AgentMail, photos come in through Box; this is the seam Dropscan and Pingen go behind.
+"""The post, in and out. Email goes through AgentMail, photos come in through Box, paper comes through Dropscan and goes through
+Pingen.
 
 Files stand in for whatever is not set up: post dropped in /data/inbox is the post in, and replies land in /data/outbox.
 """
@@ -9,7 +10,7 @@ import shutil
 from pathlib import Path
 from typing import Callable, NamedTuple
 
-from . import agentmail, box, store
+from . import agentmail, box, paperpost, store
 
 
 class SendFailed(Exception):
@@ -34,7 +35,7 @@ def fetch():
     """
     yield from _dropped()
     problems = []
-    for where in (agentmail, box):  # one that is down does not hold up the other
+    for where in (agentmail, box, paperpost):  # one that is down does not hold up the others
         try:
             if where.ready():
                 yield from where.fetch()
@@ -82,6 +83,8 @@ def send(payload, folder):
     """
     if payload["channel"] == "email" and agentmail.ready():
         return agentmail.send(payload, folder)
+    if payload["channel"] == "paper" and paperpost.can_send():
+        return paperpost.send(payload, folder)
     partial = _out(payload).with_name(f".{payload['key']}.partial")
     shutil.rmtree(partial, ignore_errors=True)
     partial.mkdir(parents=True)
@@ -96,9 +99,13 @@ def find(payload):
     """Did this payload get sent? The provider's id, or None if it certainly did not. Raises if that is unknown."""
     if payload["channel"] == "email" and agentmail.ready():
         return agentmail.find(payload)
+    if payload["channel"] == "paper" and paperpost.can_send():
+        return paperpost.find(payload)
     return f"outbox:{payload['key']}" if _out(payload).exists() else None
 
 
 def delivery(channel, provider_id):
-    """What the provider says became of something sent ("delivered": it is with the post), or None."""
+    """What the provider says became of something sent: "delivered" (it is with the post), None (on its way), or what is wrong."""
+    if provider_id.startswith("pingen:") and paperpost.can_send():
+        return paperpost.delivery(provider_id)
     return None

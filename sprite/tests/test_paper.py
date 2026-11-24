@@ -104,7 +104,7 @@ def test_no_scan_will_come(box, tmp_path):
     box.add(scanned=None, status="destroyed")
     box.add(scans_destroyed_at=NOW.isoformat())
     box.add(scanned=NOW - timedelta(days=2), pdf=404)  # a package, say
-    assert [m.status for m in dropscan.fetch(GATEWAY, tmp_path, set())] == ["no-scan"] * 3
+    assert [m.status for m in dropscan.fetch(GATEWAY, tmp_path, set())] == ["no-scan", "no-scan", "failed"]
 
 
 def test_one_bad_download_does_not_hold_up_the_rest(box, tmp_path):
@@ -205,7 +205,10 @@ class Pingen(Service):
             letter = {"id": f"letter-{len(self.letters)}", "attributes": attributes}
             return {"data": self.letters.setdefault(request.get_header("Idempotency-key"), letter)}
         if path.endswith("/letters"):
-            wanted = json.loads(urllib.parse.parse_qs(urllib.parse.urlsplit(request.full_url).query)["filter"][0])
+            query = urllib.parse.parse_qs(urllib.parse.urlsplit(request.full_url).query)
+            if "filter" not in query:
+                return {"data": list(self.letters.values())[:1]}
+            wanted = json.loads(query["filter"][0])
             start = wanted["file_original_name"][:6]  # a looser match than Pingen's
             names = [(x["attributes"]["file_original_name"], x) for x in self.letters.values()]
             return {"data": [x for name, x in names if name.startswith(start)]}
