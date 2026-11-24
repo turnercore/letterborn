@@ -126,8 +126,8 @@ def activity(living):
                 add(entry.get("read_at"), "read", number)
                 add(reply.get("written_at"), "answered", number, channel)
             if entry["state"] == "sent":
-                add(reply["sent_at"], "sent", number, channel)
-                add(reply.get("handed_at"), "handed", number, channel)
+                add(reply["sent_at"], "sent", number, channel, proactive="next_proactive_after" in entry)
+                add(reply.get("handed_at"), "handed", number, channel, proactive="next_proactive_after" in entry)
         for _, note in between.notes(pal):
             if note["from"] == pal.slug:
                 add(note["written"], "note", to=note["to"], to_name=note["to_name"])

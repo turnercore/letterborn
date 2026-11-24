@@ -57,6 +57,7 @@ def test_a_day_that_calls_for_it_makes_them_write(moved, margriet, answers, data
     assert (totals["received"], totals["replied"], totals["waiting"]) == (0, 0, 0)
     kinds = [(one["kind"], one["letter"]) for one in overview.activity([margriet])]
     assert ("sent", "0001") in kinds and ("arrived", "0001") not in kinds
+    assert {one["letter"]: one["proactive"] for one in overview.activity([margriet]) if one["kind"] == "sent"} == {"0000": False, "0001": True}
     assert "0 letters received" in (data / "public/margriet/index.html").read_text()
 
     answers["notes"] = json.dumps({"notes": "- x", "facts": [{"fact": "Pickle died", "letter": "0001"}]})
