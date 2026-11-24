@@ -145,25 +145,26 @@ def _ended(pal, run_id):
 def lines(record, living):
     """What a run did, in order, in plain English."""
     done = []
-    for name, error in _steps(record):
+    for name, error, judged in _steps(record):
         if not name.startswith("pen pal "):
-            done.append({"pal": None, "text": _words(name), "error": error})
+            done.append({"pal": None, "text": _words(name), "error": error} | judged)
             continue
         slug = name.removeprefix("pen pal ")
         if error:
             done.append({"pal": slug, "text": STEPS["day"], "error": FAILED})
         log = next((_record(p.dir / "log" / f"{record['run']}.json") for p in living if p.slug == slug), {})
-        for name, error in _steps(log):
-            done.append({"pal": slug, "text": _words(name), "error": error and FAILED})
+        for name, error, judged in _steps(log):
+            done.append({"pal": slug, "text": _words(name), "error": error and FAILED} | judged)
     return done
 
 
 def _steps(record):
-    """(step, its error or None). A step that failed has its error noted right before its time."""
-    failed = None
-    for step in record.get("steps", ()):
+    """(step, its error or None, what Jev judged in it). A step that failed has its error noted right before its time."""
+    failed, steps = None, record.get("steps", [])
+    for step, after in zip(steps, [*steps[1:], {}]):
         if step["step"] != failed or "error" in step:
-            yield step["step"], step.get("error")
+            timed = after if "error" in step and after.get("step") == step["step"] else step
+            yield step["step"], step.get("error"), {"judged": timed["judged"]} if "judged" in timed else {}
         failed = step["step"] if "error" in step else None
 
 

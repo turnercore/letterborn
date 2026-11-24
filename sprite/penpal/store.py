@@ -111,7 +111,7 @@ def locked(path, wait=1.0):
 
 # Settings: one mode-600 file outside every pen pal's folder.
 
-PROVIDERS = ("claude", "codex", "openrouter", "openai", "gemini", "deepseek", "fake")
+PROVIDERS = ("claude", "codex", "openrouter", "openai", "gemini", "deepseek", "ollama", "fake")
 PAINTERS = ("codex", "openrouter", "openai", "gemini")
 GATEWAY = "https://api.sprites.dev/v1/gateway/"
 
@@ -155,6 +155,7 @@ SETTINGS = {
     "openai.connector": _or_empty(_gateway),
     "gemini.connector": _or_empty(_gateway),
     "deepseek.connector": _or_empty(_gateway),
+    "ollama.connector": _or_empty(_gateway),
     "portrait.provider": _or_empty(lambda value: value in (*PAINTERS, "none")),
     "portrait.model": _or_empty(_text),
     "paper.enabled": lambda value: isinstance(value, bool),
@@ -165,7 +166,7 @@ SETTINGS = {
     "proactive.min_days": lambda value: type(value) is int and 3 <= value <= 30,
     "proactive.allow_paper": lambda value: isinstance(value, bool),
     "house.open_letters": lambda value: isinstance(value, bool),
-    "house.open_letters_daily_cap": lambda value: type(value) is int and 1 <= value <= 100,
+    "house.open_letters_daily_cap": lambda value: type(value) is int and 1 <= value <= 200,
     "house.open_letters_url": lambda value: value == "" or _text(value) and bool(re.fullmatch(r"https://[\w.-]+(:\d+)?", value)),
     "house.penpals_write_each_other": lambda value: isinstance(value, bool),
     "letters.max_pages": lambda value: type(value) is int and 1 <= value <= 4,
@@ -177,7 +178,7 @@ SETTINGS = {
 SECRET = ("pingen.client_secret",)
 DEFAULTS = {
     "provider": {"name": "claude", "model": "", "research_model": "", "decision_model": ""}, "portrait": {"provider": "", "model": ""},
-    "openai": {"connector": ""}, "gemini": {"connector": ""}, "deepseek": {"connector": ""}, "letters": {"max_pages": 2},
+    "openai": {"connector": ""}, "gemini": {"connector": ""}, "deepseek": {"connector": ""}, "ollama": {"connector": ""}, "letters": {"max_pages": 2},
     "paper": {"enabled": False, "colour": False, "monthly_cap": 8, "auto_send": False},
     "proactive": {"enabled": True, "min_days": 7, "allow_paper": False},
     "house": {

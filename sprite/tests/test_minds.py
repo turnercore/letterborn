@@ -34,13 +34,14 @@ def asked(data, monkeypatch):
         return io.BytesIO(json.dumps(said).encode())
 
     monkeypatch.setattr(paper, "_open", answer)
-    store.change_settings({name: {"connector": GATEWAY} for name in ("openai", "gemini", "deepseek")} | {"provider": {"base_url": GATEWAY}})
+    store.change_settings({name: {"connector": GATEWAY} for name in ("openai", "gemini", "deepseek", "ollama")} | {"provider": {"base_url": GATEWAY}})
     return asked, answers
 
 
 @pytest.mark.parametrize("name, model, quick", [
     ("openrouter", "~anthropic/claude-sonnet-latest", {}), ("openai", "gpt-6.2-sol", {"reasoning_effort": "low"}),
     ("deepseek", "deepseek-flash", {"thinking": {"type": "disabled"}}),
+    ("ollama", "deepseek-v4.1-flash", {"reasoning_effort": "none"}),
 ])
 def test_minds_like_openai(asked, name, model, quick):
     store.change_settings({"provider": {"name": name}})
@@ -152,7 +153,7 @@ def test_who_paints(data):
     for name in ("openai", "openrouter", "gemini"):
         section, key = models.KEYED[name][0].split(".")
         store.change_settings({section: {key: f"https://api.sprites.dev/v1/gateway/{name}/made-up"}})
-        assert painter({"name": "deepseek"})[0] == painter({"name": "claude"})[0] == name, "the one that has a connector"
+        assert painter({"name": "ollama"})[0] == painter({"name": "deepseek"})[0] == painter({"name": "claude"})[0] == name, "the one that has a connector"
         store.change_settings({section: {key: None}})
     store.change_settings({one: {"connector": "https://api.sprites.dev/v1/gateway/custom/made-up"} for one in ("openai", "gemini")})
     assert painter({"name": "claude"}) == ("claude", ""), "of several, the owner chooses"
@@ -177,7 +178,9 @@ def test_a_model_that_cannot_see(asked):
 def test_the_settings_are_always_shown_and_can_be_put_back(data):
     shown = penpal("settings", "get")[1]
     assert shown["portrait"] == {"provider": "", "model": ""} and shown["provider"]["model"] == ""
-    assert all(shown[name] == {"connector": ""} for name in ("openai", "gemini", "deepseek"))
+    assert all(shown[name] == {"connector": ""} for name in ("openai", "gemini", "deepseek", "ollama"))
+    assert penpal("settings", "set", stdin='{"house": {"open_letters_daily_cap": 200}, "provider": {"name": "ollama"}}')[0] == 0
+    assert penpal("settings", "set", stdin='{"house": {"open_letters_daily_cap": 201}}')[0] == 1
     assert penpal("settings", "set", stdin=json.dumps(shown))[0] == 0
     for bad in ({"portrait": {"provider": "deepseek"}}, {"openai": {"connector": "https://api.openai.com/v1"}}):
         assert penpal("settings", "set", stdin=json.dumps(bad))[0] == 1
