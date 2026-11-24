@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Pen Pal status{% endblock %}
+{% block main %}
+<h1>At home</h1>
+{% if state.version != version and not state.installing %}
+<p class="note">Their home has version {{ state.version }}. <a href="{{ url_for('their_home') }}">Update it</a></p>
+{% endif %}
+<dl>
+  <dt>Public diary</dt><dd>{% if state.public %}<a href="{{ state.url }}">{{ state.url }}</a>{% else %}Not public. <a href="{{ url_for('their_home') }}">Repair</a>{% endif %}</dd>
+  <dt>Version</dt><dd>{{ state.version }}{% if state.installing %}, updating now{% endif %}{% if state.failed %}. The last update failed. <a href="{{ url_for('their_home') }}">Details</a>{% endif %}</dd>
+</dl>
+<form method="post" action="{{ url_for('run_now') }}"><button>Run now</button></form>
+<h2>Status</h2>
+<pre>{{ status }}</pre>
+{% endblock %}

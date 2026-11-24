@@ -53,19 +53,17 @@ FULL = range(20, 275, 10)
     ([range(20, 200, 10), FULL], False, "the bottom of page 1 is empty"),
     ([FULL, range(20, 80, 10)], False, "page 2 is mostly blank"),
     ([[*FULL, 289]], False, "the writing on page 1 runs into the edge"),
-    ([FULL], True, "the writing on page 1 runs into the space kept for the post office"),
-    ([[20, 30, *range(88, 275, 10)]], True, "there is a hole in the middle of page 1"),
-    ([[*range(90, 270, 10), 278]], True, "the top of page 1 is empty"),
+    ([FULL], True, None),
 ])
 def test_measuring(tmp_path, pages, paper, wrong):
     drawn = [page(tmp_path / f"{i}.png", *rows) for i, rows in enumerate(pages)]
     assert look.measure(drawn, paper) == wrong
 
 
-def test_the_corner_and_the_window_are_kept_free(tmp_path):
-    for rows, left in (((20, 45), 112), ((20, 45), 100), ((20, 279), 10)):
-        wrong = look.measure([page(tmp_path / "p.png", *rows, left=left)], True)
-        assert (left == 112) == ("post office" not in (wrong or ""))
+def test_the_corner_is_kept_free(tmp_path):
+    for left in (10, 22):
+        wrong = look.measure([page(tmp_path / "p.png", 20, 279, left=left)], True)
+        assert (left == 10) == ("post office" in (wrong or ""))
 
 
 def test_lines_that_do_not_read_right_are_drawn_again(data, margriet, monkeypatch):
@@ -217,9 +215,9 @@ def test_paper_goes_by_the_settings_when_it_is_sent(data, margriet, monkeypatch)
     assert sent and addresses == [["Sam", "Markt 1"]]
 
     entry["reply"]["status"] = "ready"
-    store.change_settings({"owner": {"postal_address": ["Sam", "Plein 2"]}})
+    store.change_settings({"owner": {"postal_address": ["Sam", "Plein 2"]}, "paper": {"colour": True}})
     letters.send(margriet, "0001", entry)
-    assert addresses[-1] == ["Sam", "Plein 2"]
+    assert addresses[-1] == ["Sam", "Plein 2"] and [one["colour"] for one in sent] == [False, True]
 
 
 def test_a_mostly_blank_page_is_written_again(data, margriet, answers, monkeypatch):

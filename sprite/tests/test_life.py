@@ -180,12 +180,14 @@ def test_paper_is_routed_held_at_the_cap_and_assigned_by_hand(data, margriet, an
     again = letter(margriet, "0002")["reply"]["drawn"]
     new = ["Sam Smit", "Markt 1", "1234 AB Amsterdam"]
     store.change_settings({"paper": {"monthly_cap": 2}, "owner": {"postal_address": new}, "letters": {"max_pages": 1}})
+    store.change_settings({"paper": {"colour": True}})
     live()
     assert letter(margriet, "0002")["state"] == "sent" and len(outbox(data)) == 3
     key = letter(margriet, "0002")["reply"]["payload"]["key"]
     document = pypdfium2.PdfDocument(data / "outbox" / key / "letter.pdf")
     words = document[0].get_textpage().get_text_bounded()
-    assert len(document) == 3, "a letter already written keeps its pages"
+    assert len(document) == 2 + 3, "a letter already written keeps its pages"
+    assert letter(margriet, "0002")["reply"]["payload"]["colour"] is True and payload["colour"] is False
     document.close()
     assert "Markt 1" in words and street not in words, "the address it was held with"
     assert drawn == again == letter(margriet, "0002")["reply"]["drawn"]
@@ -428,7 +430,7 @@ def test_a_letter_can_be_drawn_the_same_again(data, margriet, answers, monkeypat
     live()
     (how,), reply = asked, letter(margriet)["reply"]
     assert how["bias"] < margriet.setup["hand"]["bias"] or how["bias"] == 0.6
-    assert reply["drawn"] == {k: how[k] for k in ("style", "bias", "variant", "place", "seed")} | {
+    assert reply["drawn"] == {k: how[k] for k in ("style", "bias", "variant", "seed")} | {
         "feeling": "wistful", "line_seeds": {},
     }
     assert type(how["seed"]) is int

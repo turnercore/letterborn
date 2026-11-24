@@ -62,7 +62,7 @@ def send(payload, folder):
     """Send a reply and return the provider's id for it.
 
     payload: key (idempotency), channel ("email" or "paper"), to, subject, in_reply_to (the source of the letter it
-    answers, or None), and text, pdf and pages as paths in `folder`.
+    answers, or None), and text, pdf and pages as paths in `folder`; `colour`, for paper, says how to print it.
     """
     partial = _out(payload).with_name(f".{payload['key']}.partial")
     shutil.rmtree(partial, ignore_errors=True)

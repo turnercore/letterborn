@@ -16,7 +16,7 @@ from PIL import Image
 
 from . import pal as pals, store, world
 
-HOME = "https://penpal.elephanthand.com"
+HOME = "https://letterborn.elephanthand.com"
 
 
 def build():

@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "penpal"
 version = "0.1.0"
-description = "Everything that runs on the Pen Pal Sprite"
+description = "Everything that runs on the Letterborn Sprite"
 license = "AGPL-3.0-only"
 requires-python = ">=3.11"
 dependencies = ["anyascii", "numpy>=2", "pillow>=11", "pypdfium2>=5", "reportlab>=4", "tzdata"]
@@ -15,6 +15,9 @@ test = ["pytest"]
 
 [tool.setuptools.packages.find]
 include = ["penpal*"]
+
+[tool.setuptools.package-data]
+"penpal.hand" = ["fonts/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

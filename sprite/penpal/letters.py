@@ -314,6 +314,16 @@ def _draw_again(text, folder, drawn, **how):
     return hand.render_letter(text, folder, seed=drawn["seed"], line_seeds=line_seeds, **how)
 
 
+def _cover(pal):
+    """What only a paper letter takes."""
+    portrait = pal.dir / "portrait.png"
+    return {
+        "recipient": store.setting("owner.postal_address"), "name": pal.setup["name"],
+        "place": f"{pal.place['name']}, {pal.place['country']}", "portrait": portrait if portrait.exists() else None,
+        "colour": store.setting("paper.colour"),
+    }
+
+
 def _claims(text, sources, owner_words):
     """What the check found wrong with a letter."""
     found = []
@@ -349,16 +359,15 @@ def write(pal, number, entry, task, prompt, *, date, sources, owner_words, feeli
             f"{task}-again", f"{prompt}\n\nYour draft:\n{text}\n\nIt makes {' and '.join(wrong)}. "
             f"Write it again without them.\n\n{style}", system=system,
         )
-    recipient = store.setting("owner.postal_address") if paper else None
+    cover = _cover(pal) if paper else {}
 
     folder = pal.dir / "letters" / f"{number}-out"
     how = {
         "style": pal.setup["hand"]["style"], "bias": bias, "variant": "paper" if paper else "plain",
-        "place": f"{pal.place['name']}, {pal.place['country']}" if paper else None,
     }
     for last in (False, True):
         try:
-            letter, seeds, status, reason = _fit(text, folder, recipient=recipient, max_pages=most_pages, **how)
+            letter, seeds, status, reason = _fit(text, folder, max_pages=most_pages, **cover, **how)
             if last or not (reason or "").startswith("page ") or not reason.endswith(look.MOSTLY_BLANK):
                 break
             problem, length = "It is too short: the last page is mostly blank.", fills
@@ -389,6 +398,7 @@ def write(pal, number, entry, task, prompt, *, date, sources, owner_words, feeli
         "drawn": how | seeds | {"feeling": feeling},  # the same again gives the same pages
         "payload": {
             "key": f"{pal.slug}-{number}-{pal.setup['id'][:8]}", "channel": "paper" if paper else "email",
+            "colour": cover.get("colour", False),
             # Who it goes to is the owner's setting when it is sent, never in a pen pal's text files.
             "subject": f"{pal.setup['name']}: a letter from {pal.place['name']}",
             "in_reply_to": None if paper else entry.get("source"),
@@ -492,16 +502,16 @@ def send(pal, number, entry):
         if provider_id:
             return sent(provider_id)
     hold = reply["status"] if reply.get("unfit") else "held"  # the owner's choice stands until it can be acted on
-    recipient = None
+    cover = {}
     if payload["channel"] == "paper":
-        recipient = store.setting("owner.postal_address")
-        if not store.setting("paper.enabled") or not recipient:
+        cover = _cover(pal)
+        if not store.setting("paper.enabled") or not cover["recipient"]:
             return save(hold, "paper post is switched off")
         if _paper_this_month() >= store.setting("paper.monthly_cap"):
             return save(hold, "this month's paper replies are used up")
     drawn = reply["drawn"]
-    how = {name: drawn.get(name) for name in ("style", "bias", "variant", "place")}
-    how |= {"recipient": recipient, "max_pages": 4}  # it is written, and the setting may have changed since
+    how = {name: drawn.get(name) for name in ("style", "bias", "variant")}
+    how |= cover | {"max_pages": 4}  # it is written, and the setting may have changed since
     about = pal.read(f"letters/{number}-out.md"), (pal.dir / payload["pdf"]).parent
     if reply["status"] == "redraw":
         payload["pages"] = []  # if this is cut short, what is there was never looked at and cannot be released
@@ -518,8 +528,9 @@ def send(pal, number, entry):
         reply["unfit"] = False
         save("held")
         return send(pal, number, entry)  # the settings may have changed while it was drawn
-    if recipient and reply["status"] != "sending":  # the address may have changed since it was drawn
+    if cover and reply["status"] != "sending":  # the address may have changed since it was drawn
         _draw_again(*about, drawn, **how)
+        payload["colour"] = cover["colour"]
     reply["unfit"] = False
     to = store.setting("owner.email") if payload["channel"] == "email" else None
     reply.setdefault("sending_at", store.stamp())  # the first try: a provider may forget the key after a while

@@ -7,7 +7,6 @@ from . import models, store
 
 MM = 300 / 25.4  # pixels in a page image
 EDGE = 5
-WINDOW = (20, 40, 109.5, 87.5)  # page 1 of a paper letter: where the address goes
 CORNER = (0, 277, 20, 297)
 TOP, HOLE, BOTTOM = 40, 25, 45  # the most paper left white at the top, inside and at the bottom of a page
 LAST = 0.4  # the last page is written on at least this far down
@@ -30,7 +29,7 @@ def measure(pages, paper):
         edges = ((0, 0, width, EDGE), (0, height - EDGE, width, height), (0, 0, EDGE, height), (width - EDGE, 0, width, height))
         if any(_inside(ink, *edge) for edge in edges):
             return f"the writing on page {number} runs into the edge"
-        if paper and (_inside(ink, *CORNER) or number == 1 and _inside(ink, *WINDOW)):
+        if paper and _inside(ink, *CORNER):
             return f"the writing on page {number} runs into the space kept for the post office"
         if rows[0] > TOP:
             return f"the top of page {number} is empty"
