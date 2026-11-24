@@ -501,7 +501,7 @@ def test_the_most_pages_is_the_owners_choice(data, margriet, monkeypatch):
     assert store.setting("letters.max_pages") == 2
     asked, real = [], models.think
     monkeypatch.setattr(models, "think", lambda task, prompt, **how: asked.append((task, prompt)) or real(task, prompt, **how))
-    for most, words in ((2, "Between 260 and 300 words."), (1, "Between 110 and 150 words.")):
+    for most, words in ((2, "Between 220 and 260 words."), (1, "Between 90 and 130 words.")):
         store.change_settings({"letters": {"max_pages": most}})
         drop(data, f"margriet/{most}.txt")
         live()
