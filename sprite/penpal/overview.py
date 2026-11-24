@@ -10,7 +10,9 @@ STEPS = {
     "public pages": "Updated the public pages", "town": "Got to know the town", "weather": "Looked at the weather",
     "how unusual the weather is": "Wondered at the weather", "what to pass on": "Chose what to pass on", "news": "Read the news",
     "mood": "Settled on a mood", "their day": "Lived their day", "read": "Read letter", "answer": "Answered letter",
-    "send": "Tried to send the reply to letter", "diary": "Wrote their diary",
+    "send": "Tried to send the reply to letter",
+    "send own letter": "Tried to send a letter of their own accord", "whether to write": "Wondered whether to write of their own accord",
+    "letter of their own accord": "Wrote a letter of their own accord", "diary": "Wrote their diary",
     "privacy check": "Checked the diary for anything private", "notes": "Kept notes",
     "diary summary": "Summed up the diary", "memory": "Put things in memory", "shoebox": "Filed letters in the shoebox",
     "note from another pen pal": "Read a note from another pen pal",
@@ -19,11 +21,11 @@ STEPS = {
 
 
 def totals(pal, entries):
-    real = {number: entry for number, entry in entries.items() if entry["kind"] != "intro"}
+    real = {number: entry for number, entry in entries.items() if not letters.unasked(entry)}
     sent = [entry["reply"] for entry in real.values() if entry["state"] == "sent"]
     channels = [reply["payload"]["channel"] for reply in sent]
     return {
-        "received": len(real), "replied": len(sent), "waiting": len(real) - len(sent),
+        "received": len(real), "replied": len(sent), "waiting": sum(entry["state"] not in ("sent", "discarded") for entry in real.values()),
         "by_email": channels.count("email"), "by_paper": channels.count("paper"),
         "diary_entries": len(pal.diary_dates()),
         "last_in": max((entry["received"] for entry in real.values()), default=None),
@@ -55,16 +57,15 @@ def show(pal):
 
 def _letter(pal, number, entry):
     reply = entry.get("reply")
-    intro = entry["kind"] == "intro"
     return {
         "letter": number, "state": entry["state"], "error": entry.get("error"),
-        "in": None if intro else {
+        "in": None if letters.unasked(entry) else {
             "channel": entry["kind"], "received": entry["received"], "read": entry.get("read_at"),
             "text": pal.read(f"letters/{number}-in.md").strip() or None, "files": entry.get("files", []),
         },
         "out": reply and {
             "channel": reply["payload"]["channel"], "status": reply["status"], "reason": reply.get("reason"),
-            "choices": letters.choices(entry),
+            "choices": letters.choices(entry), "proactive": "next_proactive_after" in entry,
             "answered": reply.get("written_at"), "sent": reply.get("sent_at"), "handed": reply.get("handed_at"),
             "delivery": reply.get("delivery"), "text": pal.read(f"letters/{number}-out.md").strip() or None,
             "pages": reply["payload"]["pages"],
@@ -77,7 +78,7 @@ def paper():
         sent = letters.paper_this_month()
     except Exception:  # a ledger that cannot be read
         sent = None
-    return {"enabled": store.setting("paper.enabled"), "sent_this_month": sent, "cap": store.setting("paper.monthly_cap")}
+    return {"enabled": store.setting("paper.enabled"), "sent_this_month": sent, "cap": store.setting("paper.monthly_cap"), "auto_send": store.setting("paper.auto_send")}
 
 
 def _record(path):
@@ -120,13 +121,13 @@ def activity(living):
         for number, entry in entries.items():
             reply = entry.get("reply", {})
             channel = reply.get("payload", {}).get("channel")
-            if entry["kind"] != "intro":
+            if not letters.unasked(entry):
                 add(entry["received"], "arrived", number, entry["kind"])
                 add(entry.get("read_at"), "read", number)
                 add(reply.get("written_at"), "answered", number, channel)
             if entry["state"] == "sent":
-                add(reply["sent_at"], "sent", number, channel)
-                add(reply.get("handed_at"), "handed", number, channel)
+                add(reply["sent_at"], "sent", number, channel, proactive="next_proactive_after" in entry)
+                add(reply.get("handed_at"), "handed", number, channel, proactive="next_proactive_after" in entry)
         for _, note in between.notes(pal):
             if note["from"] == pal.slug:
                 add(note["written"], "note", to=note["to"], to_name=note["to_name"])

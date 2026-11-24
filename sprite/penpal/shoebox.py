@@ -16,8 +16,8 @@ from . import box, letters, store
 
 
 def keep(pal):
-    """File what is not there yet: each scan the owner sent, and the PDF of each letter sent to them. One that answers a photo
-    from Box is filed as soon as it is fit to be seen, for they are waiting for it there."""
+    """File what is not there yet: each scan the owner sent, and the PDF of each letter sent to them. One on paper, or that answers
+    a photo from Box, is filed as soon as it is fit to be seen, for they may be waiting for it there."""
     if not box.ready():
         return
     where = store.setting("box.connector")  # another connector may be another account
@@ -44,8 +44,10 @@ def _papers(pal):
         for path in entry.get("files", []):
             if not path.endswith(letters.TEXT):
                 yield Path(path).stem, path
-        if entry["state"] == "sent" or entry["kind"] == "box" and entry["state"] == "answered" and not entry["reply"].get("unfit"):
-            yield f"{number}-out", entry["reply"]["payload"]["pdf"]
+        reply = entry.get("reply", {})
+        early = entry["state"] == "answered" and not reply.get("unfit") and (entry["kind"] == "box" or reply["payload"]["channel"] == "paper")
+        if entry["state"] == "sent" or early:
+            yield f"{number}-out", reply["payload"]["pdf"]
 
 
 def _file(folder, name, path):

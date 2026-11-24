@@ -12,7 +12,7 @@ from test_paper import GATEWAY, NOW, Pingen, Scanbox, Service, make_pdf, refuse
 SETTINGS = {
     "dropscan": {"connector": GATEWAY, "scanbox": "00007"},
     "pingen": {"client_id": "made-up-id", "client_secret": "made-up-secret"},
-    "paper": {"enabled": True, "colour": True},
+    "paper": {"enabled": True, "colour": True, "auto_send": True},
     "owner": {"postal_address": ["Sam", "Markt 1", "1234 AB Town"]},
 }
 

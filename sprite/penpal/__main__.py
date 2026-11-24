@@ -189,10 +189,26 @@ def paper_test(args):
 
 def letter_choose(args):
     try:
-        letters.choose(args.slug, args.number, args.choice)
+        entry = letters.choose(args.slug, args.number, args.choice)
     except store.Locked:
         raise ValueError(f"{args.slug} is in the middle of a run; try again when it is done") from None
-    return {"pal": args.slug, "letter": args.number, "status": args.choice}
+    status = entry["reply"]["status"]
+    if status == "release" and not entry["reply"].get("unfit") and not pals.named(args.slug).setup["paused"]:
+        try:
+            lock = store.lock(run.lock_path())  # no run looks at what is left of the month's letters meanwhile
+        except store.Locked:
+            pass  # the next run sends it
+        else:
+            detach("_send", args.slug, args.number, str(lock.fileno()), pass_fds=(lock.fileno(),))
+            status = "sending"
+    return {"pal": args.slug, "letter": args.number, "status": status}
+
+
+def _send(args):
+    os.set_inheritable(args.lock, False)
+    with awake.awake(f"penpal-{store.new_id()}"):
+        letters.send_now(args.slug, args.number)
+    return {"pal": args.slug, "letter": args.number}
 
 
 def letter_pages(args):
@@ -245,7 +261,7 @@ def status(args):
         except ValueError:
             living.append({"pal": one.slug, "name": one.setup["name"], "error": "their ledger cannot be read"})
             continue
-        states = [entry["state"] for entry in entries.values() if entry["kind"] != "intro"]
+        states = [entry["state"] for entry in entries.values() if not letters.unasked(entry)]
         living.append({
             "pal": one.slug, "name": one.setup["name"], "place": one.place, "paused": one.setup["paused"],
             "born": one.setup["born"], "days_lived": one.days_lived(), "page": f"/{one.slug}/",
@@ -260,7 +276,10 @@ def status(args):
             unsent.append({
                 "pal": one.slug, "letter": number, "channel": reply["payload"]["channel"], "status": reply["status"],
                 "reason": reply.get("reason"), "pages": [str(one.dir / page) for page in reply["payload"]["pages"]],
+                "proactive": "next_proactive_after" in entry,
             })
+    waiting = [reply for reply in unsent if reply["status"] == "waiting"]
+    unsent = [reply for reply in unsent if reply["status"] != "waiting"]
     pile = []
     for folder in letters.unsorted():
         item = store.read_json(folder / "item.json")
@@ -276,6 +295,7 @@ def status(args):
         "pals": living, "running": store.is_locked(run.lock_path()),
         "last_run": last and last | {"lines": overview.lines(last, everyone)}, "births": _births(),
         "last_ping": overview.last_ping(), "paper": overview.paper(), "activity": overview.activity(everyone),
+        "waiting": [{key: reply[key] for key in ("pal", "letter", "channel", "proactive", "pages")} for reply in waiting],
         "held_paper": [reply for reply in unsent if reply["channel"] == "paper"],
         "unsent_email": [reply for reply in unsent if reply["channel"] == "email"], "unsorted": pile,
         "owner": {"email_confirmed": bool(owner.confirmed())},
@@ -366,7 +386,7 @@ def parse():
     command("post seen", post_seen, "never fetch this item, for a letter already answered").add_argument("source")
     command("post begin", post_begin, "the letters in the scanbox now are old post, and are never fetched")
     command("paper test", paper_test, "can Dropscan and Pingen be reached? Sends nothing")
-    for choice in ("release", "redraw"):
+    for choice in ("release", "redraw", "discard"):
         made = command(f"letter {choice}", letter_choose)
         made.add_argument("slug")
         made.add_argument("number")
@@ -388,6 +408,10 @@ def parse():
     made.add_argument("lock", type=int)
     made.add_argument("--only")
     made.add_argument("--force", action="store_true")
+    made = command("_send", _send)
+    made.add_argument("slug")
+    made.add_argument("number")
+    made.add_argument("lock", type=int)
     made = command("_birth", _birth)
     made.add_argument("id")
     made.add_argument("place")

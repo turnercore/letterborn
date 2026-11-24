@@ -194,7 +194,7 @@ def scan(path):
 def test_paper_is_routed_held_at_the_cap_and_assigned_by_hand(data, margriet, answers):
     street = "Kerkstraat 12"
     store.change_settings({
-        "owner": {"postal_address": ["Sam Smit", street, "1234 AB Amsterdam"]}, "paper": {"enabled": True, "monthly_cap": 1},
+        "owner": {"postal_address": ["Sam Smit", street, "1234 AB Amsterdam"]}, "paper": {"enabled": True, "monthly_cap": 1, "auto_send": True},
         "letters": {"max_pages": 4},
     })
     answers["reply"] = "Dear Sam,\n\n" + "a line\n\n" * 40 + "Margriet"
@@ -278,7 +278,7 @@ def test_a_letter_nobody_can_place_stops_costing_after_three_runs(data, margriet
 
 
 def test_paper_nobody_took_is_not_sent_past_the_cap(data, margriet, answers, monkeypatch):
-    store.change_settings({"owner": {"postal_address": ["Sam", "Markt 1"]}, "paper": {"enabled": True}})
+    store.change_settings({"owner": {"postal_address": ["Sam", "Markt 1"]}, "paper": {"enabled": True, "auto_send": True}})
     scan_to = data / "inbox/margriet"
     scan_to.mkdir()
     scan(scan_to / "one.pdf")
@@ -294,7 +294,7 @@ def test_paper_nobody_took_is_not_sent_past_the_cap(data, margriet, answers, mon
 
 @pytest.mark.parametrize("changed", ["after a failed try", "while it is drawn"])
 def test_paper_goes_by_the_settings_of_the_moment(data, margriet, answers, monkeypatch, changed):
-    store.change_settings({"owner": {"postal_address": ["Sam", "Markt 1"]}, "paper": {"enabled": True}})
+    store.change_settings({"owner": {"postal_address": ["Sam", "Markt 1"]}, "paper": {"enabled": True, "auto_send": True}})
     (data / "inbox/margriet").mkdir()
     scan(data / "inbox/margriet/one.pdf")
     with monkeypatch.context() as patch:
@@ -327,7 +327,7 @@ def test_paper_goes_by_the_settings_of_the_moment(data, margriet, answers, monke
 
 
 def test_paper_switched_off_while_a_reply_is_drawn_does_not_go(data, margriet, answers, monkeypatch):
-    store.change_settings({"owner": {"postal_address": ["Sam", "Markt 1"]}, "paper": {"enabled": True}})
+    store.change_settings({"owner": {"postal_address": ["Sam", "Markt 1"]}, "paper": {"enabled": True, "auto_send": True}})
     (data / "inbox/margriet").mkdir()
     scan(data / "inbox/margriet/one.pdf")
     draw = letters._draw_again
@@ -398,7 +398,7 @@ def test_a_letter_for_somebody_who_is_gone_is_the_owners_to_assign(data, margrie
 def test_a_letter_from_a_folder_goes_to_whose_it_is(data, margriet, monkeypatch, paper):
     other = pals.named(birth.birth(store.new_id(), PLACE)["pal"])
     if paper:
-        store.change_settings({"owner": {"postal_address": ["Sam", "Markt 1"]}, "paper": {"enabled": True}})
+        store.change_settings({"owner": {"postal_address": ["Sam", "Markt 1"]}, "paper": {"enabled": True, "auto_send": True}})
     monkeypatch.setattr(letters, "_whose", lambda *_: 1 / 0)
     photo = drop(data, "x.txt")
     monkeypatch.setattr(post, "fetch", lambda now: [post.Item("box:1", "box", [photo], lambda: None, to=other.slug)])

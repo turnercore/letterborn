@@ -78,7 +78,7 @@ def _day(pal, run_id, log, only):
     if only != "diary":
         # Replies an earlier run left unsent.
         for number, entry in letters.unsent(pal):
-            with log.step(f"send {number}"):
+            with log.step("send own letter" if entry.get("next_proactive_after") else f"send {number}"):
                 letters.send(pal, number, entry)
         for number, entry in sorted(pal.ledger()["letters"].items()):
             if entry["state"] == "received":
@@ -138,13 +138,10 @@ def _live(pal, run_id, log, waiting, only):
     # Letters read and answered whose news is not in the diary yet, including any a killed run left.
     fresh = [
         number for number, entry in sorted(pal.ledger()["letters"].items())
-        if entry["state"] in ("answered", "sent") and not entry.get("noted") and entry["kind"] != "intro"
+        if entry["state"] in ("answered", "sent", "discarded") and not entry.get("noted") and entry["kind"] != "intro"
         and not entry["reply"].get("unfit")  # its text may not be right, and the diary is public
     ]
-    correspondence = "\n\n".join(
-        f"Letter {n} from your pen pal:\n{pal.read(f'letters/{n}-in.md')}\nYour answer:\n{pal.read(f'letters/{n}-out.md')}"
-        for n in fresh
-    )
+    correspondence = "\n\n".join(_told(pal, n) for n in fresh)
     folders, told = between.fresh(pal)
     correspondence = "\n\n".join(filter(None, [correspondence, *told]))
     with log.timed("diary"):
@@ -154,7 +151,8 @@ def _live(pal, run_id, log, waiting, only):
     lived.unlink(missing_ok=True)
     log.record["diary_published"] = published
     with log.timed("notes"):
-        day.keep_notes(pal, context, account, correspondence, fresh)
+        answers = [n for n in fresh if "next_proactive_after" not in pal.ledger()["letters"][n]]  # only these have words of theirs
+        day.keep_notes(pal, context, account, correspondence, answers)
     for number in fresh:
         entry = pal.ledger()["letters"][number]
         entry["noted"] = True
@@ -162,6 +160,8 @@ def _live(pal, run_id, log, waiting, only):
     between.noted(folders)
     if published and store.setting("house.penpals_write_each_other"):
         between.perhaps_write(pal, log, entry_text, sources, feeling, bias)
+    if only != "diary":  # it would be posted
+        letters.perhaps_write(pal, log, context, date, sources, feeling, bias)
     with log.step("diary summary"):
         day.summarise(pal)
 
@@ -172,6 +172,15 @@ def _live(pal, run_id, log, waiting, only):
         memory.store(pal, "diary", f"{pal.today()}-{run_id}", entry_text)
         for text, _, url in new_gossip:
             memory.store(pal, "gossip", url, text)
+
+
+def _told(pal, number):
+    entry = pal.ledger()["letters"][number]
+    unsent = " It was never posted." if entry["state"] == "discarded" else ""
+    written = pal.read(f"letters/{number}-out.md")
+    if "next_proactive_after" in entry:
+        return f"Letter {number}, which you wrote to your pen pal of your own accord.{unsent}\n{written}"
+    return f"Letter {number} from your pen pal:\n{pal.read(f'letters/{number}-in.md')}\nYour answer:{unsent}\n{written}"
 
 
 def _tried(pal, number, entry, work):

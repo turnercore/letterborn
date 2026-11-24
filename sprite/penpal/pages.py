@@ -16,7 +16,7 @@ from zoneinfo import ZoneInfo
 
 from PIL import Image
 
-from . import hand, pal as pals, store, world
+from . import hand, letters, pal as pals, store, world
 
 HOME = "https://letterborn.elephanthand.com"
 WEB = Path(__file__).parent / "web"
@@ -193,7 +193,7 @@ def _pen_pal(pal):
         age = (date.fromisoformat(pal.today()) - day).days
         sky = f"{weather['day'].capitalize()}, {weather['low']} to {weather['high']} °C" + (f" on {_words(day)}." if age else ".")
     ledger = pal.ledger()["letters"]
-    received = sum(entry["kind"] != "intro" for entry in ledger.values())
+    received = sum(not letters.unasked(entry) for entry in ledger.values())
     sent = sum(entry["state"] == "sent" for entry in ledger.values())
     days = pal.days_lived()
 

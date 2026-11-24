@@ -28,6 +28,7 @@ Everything the control app does goes through `python -m penpal <command>`. Each 
 | `pal soul SLUG` | `{"pal": slug, "soul": text}`. Only for the panel, behind its sign-in: it is never published or logged |
 | `pal soul SLUG --set` | `{"pal": slug, "ok": true}` after replacing `SOUL.md` with standard input, from the next step of a run on. Empty input, more than 20000 characters or a NUL is an error |
 | `letter release SLUG NUMBER`, `letter redraw SLUG NUMBER` | `{"pal", "letter", "status"}`. For a letter held because it did not look right: the next run sends it as it is, or draws and looks at it again (not for one held for its claims). Until then the last one wins |
+| `letter release SLUG NUMBER`, `letter discard SLUG NUMBER` | The same shape. For a letter on paper that waits for the owner's go-ahead, or that could not be posted (`choices` has both). `release` with no run going sends it at once, in the background: `status` is `sending` (and `running` is true in `status` for that moment; what became of it is in `pal show`). With a run going, or a paused pen pal, it is `release`: the next run of theirs sends it. It is refused in a plain sentence, and the letter still waits, when paper post is off or the month is used up. `discard` answers `discarded`: it is never sent, and nothing is deleted. Both are refused once it is being sent |
 | `letter pages SLUG NUMBER`, `unsorted pages ID` | `{"pages": [absolute paths]}`. The scans and photos of a letter from the owner as JPEGs in `/data/cache`, made again if they are gone. `[]` for a letter that is only text |
 | `unsorted assign ID SLUG` | `{"unsorted": id, "pal": slug}`. The letter is answered on the next run |
 | `post seen SOURCE` | `{"seen": source}`. That item (its id in `post.fetch`) is never fetched: for a letter already answered, or a mailing at Dropscan that is no letter. Do it before a run sees the item |
@@ -46,21 +47,24 @@ Write to the panel what `error` and `reason` say: they are plain English.
 ```
 pals        [{pal, name, place, paused, born, days_lived, page, avatar, letters: {received, transcribed, answered, sent},
               totals: {received, replied, waiting, by_email, by_paper, diary_entries, last_in, last_out},
-              problems: [{letter, error}]}]. avatar is a path on the public site or null. The intro letter is in no total.
-              received = replied (sent for certain) + waiting; diary_entries are days; last_in and last_out are times or null
+              problems: [{letter, error}]}]. avatar is a path on the public site or null. The intro letter is in no total, nor is one
+              they wrote of their own accord.
+              received = replied (sent for certain) + waiting + those whose answer was discarded; diary_entries are days; last_in and last_out are times or null
 running     true while a run is going
 last_run    {run, only ("post", "diary" or null; not in records from before), started, finished (null if going or killed), errors, steps, pals: {slug: "ok" or "2 errors"},
              lines: [{pal (or null), text, error (or null)}]} or null. lines say what it did, in order, for a person
 last_ping   when a ping last called `run` (with PENPAL_PING=1 in its environment), whether or not one started, or null
-paper       {enabled, sent_this_month, cap}, as the cap counts. sent_this_month is null if a ledger cannot be read
+paper       {enabled, sent_this_month, cap, auto_send}, as the cap counts. sent_this_month is null if a ledger cannot be read
 activity    the latest 30, newest first: {at, kind, pal, name, letter, channel}. kind is arrived, read, answered, sent (the
             provider took it), handed (paper, with the post), diary (with the pen pal's own date), note (to another pen pal, with their slug to and
             to_name) or born. letter and channel are
-            null where they do not apply; channel is email, paper or (arrived) box. Never a letter's text
+            null where they do not apply; channel is email, paper or (arrived) box. sent and handed have proactive, as a letter's out has. Never a letter's text
 births      the last 10: {birth, started, finished, place, country, step, name, pal, error}.
             step is soul, weather, gossip, map, avatar, first day, intro letter, first diary entry, send, public pages, done.
             Born once finished is set and error is null; pal is then the slug. Absent for a moment after pal create.
-held_paper  [{pal, letter, channel, status, reason, pages}]; pages are the paths of its page images. status is held, release or
+waiting     [{pal, letter, channel, proactive, pages}], the letters on paper that are ready and wait for the owner's go-ahead. They
+            are in neither of the next two
+held_paper  [{pal, letter, channel, status, reason, pages, proactive}]; pages are the paths of its page images. status is held, release or
             redraw (what the next run will do), failed, ready or sending (result not known yet)
 unsent_email  the same for email
 owner       {email_confirmed}; mail from them is let in once it is true
@@ -73,11 +77,14 @@ unsorted    [{id, received, state, text, files}]; state is received (to be route
 pal, name, place, country, born, days_lived, paused, page, avatar, totals    as in status
 portrait    "portrait.png" or null
 weather     {now, temperature, wind_kmh, day, low, high, rain_mm, sunrise, sunset, at}, the latest they had, or null
-letters     all of them, by number: [{letter, state, error, in, out}]. state is received, transcribed, answered or sent
+letters     all of them, by number: [{letter, state, error, in, out}]. state is received, transcribed, answered, sent or
+            discarded
               in    {channel (email, paper or box), received, read, text, files}, or null for the intro (0000)
-              out   {channel (email or paper), status, reason, choices, answered, sent, handed, delivery, text, pages}, or null
-                    until there is one. status is ready, sending, sent, failed, held, release or redraw. choices are those that
-                    `letter` takes now, of "release" and "redraw": [] unless it is held for its looks or its claims
+                    and for one they wrote of their own accord
+              out   {channel (email or paper), status, reason, choices, proactive, answered, sent, handed, delivery, text, pages}, or null
+                    until there is one. status is ready, sending, sent, failed, held, waiting, release, redraw or discarded. choices are those that
+                    `letter` takes now, of "release", "redraw" and "discard": [] unless it is held for its looks or its
+                    claims, or on paper and waiting, released and not sent yet, held or failed. proactive is true if nobody had written
             read, answered, sent and handed are times or null; text is null until it is read or written; files are the scans,
             photos or text that came in and pages the images of the reply, never the cover or the PDF
 diary       newest first: [{date, text, published}]
@@ -93,6 +100,10 @@ Letters as images: `/data/penpals/<slug>/letters/NNNN-in-*` are the scans and ph
 `/data/penpals/<slug>/town.md` is what is known of their town, a note a line, each with its source. It is looked up when somebody is first imagined in a place, through Exa, and kept in `/data/cache`; the next run looks it up for a pen pal who has none, and once a week while nothing is found. It is in their prompts and never on a page. `weather.json` has `notable`: whether the day's weather is worth talking about. If not, they are given it in words, without figures.
 
 Nothing is sent before it was looked at (`look.py`). The pages are measured: edges, the corner kept for the post office, white at the top and bottom, holes, a mostly blank last page. Then the model reads them, and lines with words that do not read right are drawn again, up to 5 times. If more than 1 word in 50 still does not, or the greeting or the signature, or if it still claims things that have no source, the letter is held with the reason, by email too, and stays out of the diary until it is sent. Drawing it again does not put a claim right, so such a letter can only be released. `redraw` without the owner's doing means the look itself failed and the next run tries again.
+
+Email is always sent without asking. A letter on paper costs money, so with `paper.auto_send` off (the default) one that is ready is `waiting` until `letter release` or `letter discard`; the PDF is in Box at the same run, and it is not sent by email meanwhile. It counts for the month only once it is being sent. With `paper.auto_send` on, the next run posts what waits, up to `paper.monthly_cap`. `letter release` of one held for its looks is a go-ahead too; one that was drawn again waits. A discarded letter stays in `pal show`, the letter it answered is not answered again, and its words never come into the pen pal's memory (but for what a diary had already said): a letter does only once it is sent.
+
+With `proactive.enabled`, at the end of each whole run the judge is asked whether the day, as it is in the diary, would make somebody sit down and write without having been written to. Mostly not. It is not asked while the owner's address is not confirmed, on a day when a letter was written or sent, while an earlier such letter is not out of the house, or before `next_proactive_after` in the ledger: `proactive.min_days` and up to 5 days more. The letter is written, checked, drawn and sent as a reply is, in `letters/NNNN-out*` with no `NNNN-in*`, and the diary has it in the next run. About one day in 20, and never in their first week, `day.live` is told that life took a turn.
 
 With `house.penpals_write_each_other` on and at least two pen pals not paused, each run that keeps a diary asks the judge whether somebody's diary of the day has something in it for one of the others; mostly not, and at most once in four days each. If so they write a note of a page. It is drawn and looked at as a letter is, and one that does not read well is thrown away. It goes into `between/<id>/` of both of them, costs no postage and never leaves the Sprite. Who it is for reads it in their next run and answers it once, and both mention it in their diaries if it struck them. A note is written from what its writer has published in their diary, never from the owner's letters or notes on them, and is itself on no public page.
 
@@ -115,6 +126,9 @@ Settings (all optional):
 | `portrait.provider` | Who paints: `codex`, `openai`, `gemini`, `openrouter`, `none` for no portraits, or `""` (default) for the same as `provider.name`. Claude and DeepSeek do not paint, so their pen pals then have no portrait |
 | `portrait.model` | Left out or `""`, the painter's default: `gpt-image-2.6-sunburst`, `gemini-3.1-flash-image`, `google/gemini-3.1-flash-image` (OpenRouter; or `provider.image_model`, its old name) |
 | `paper.enabled`, `paper.monthly_cap` | Paper replies on or off (default off), and how many a month (default 8) |
+| `paper.auto_send` | Post letters on paper without asking (default off: they wait for `letter release`) |
+| `proactive.enabled`, `proactive.min_days` | Letters nobody asked for (default on), and how many days are at least between two of one pen pal (3 to 30, default 7) |
+| `proactive.allow_paper` | Such letters go on paper if paper post is on and the month is not used up (default off: by email) |
 | `paper.colour` | Paper letters in blue ink with the portrait in colour, or black and grey (default off) |
 | `house.open_letters`, `house.open_letters_daily_cap`, `house.open_letters_url` | Strangers may drop a postcard on a pen pal's page (default off), how many a day for the whole home (1 to 100, default 20), and where the page sends it: `https://host`, without a slash at the end, or `""`. Both the first and the last are needed for it to be on the page. Setting any of the three builds the pages again |
 | `house.penpals_write_each_other` | Pen pals who live here may write each other notes by hand (default off). See above |

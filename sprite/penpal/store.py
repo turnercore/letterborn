@@ -157,7 +157,11 @@ SETTINGS = {
     "portrait.model": _or_empty(_text),
     "paper.enabled": lambda value: isinstance(value, bool),
     "paper.colour": lambda value: isinstance(value, bool),
+    "paper.auto_send": lambda value: isinstance(value, bool),
     "paper.monthly_cap": lambda value: type(value) is int and 0 <= value <= 100,
+    "proactive.enabled": lambda value: isinstance(value, bool),
+    "proactive.min_days": lambda value: type(value) is int and 3 <= value <= 30,
+    "proactive.allow_paper": lambda value: isinstance(value, bool),
     "house.open_letters": lambda value: isinstance(value, bool),
     "house.open_letters_daily_cap": lambda value: type(value) is int and 1 <= value <= 100,
     "house.open_letters_url": lambda value: value == "" or _text(value) and bool(re.fullmatch(r"https://[\w.-]+(:\d+)?", value)),
@@ -172,7 +176,8 @@ SECRET = ("pingen.client_secret",)
 DEFAULTS = {
     "provider": {"name": "claude", "model": ""}, "portrait": {"provider": "", "model": ""},
     "openai": {"connector": ""}, "gemini": {"connector": ""}, "deepseek": {"connector": ""}, "letters": {"max_pages": 2},
-    "paper": {"enabled": False, "colour": False, "monthly_cap": 8},
+    "paper": {"enabled": False, "colour": False, "monthly_cap": 8, "auto_send": False},
+    "proactive": {"enabled": True, "min_days": 7, "allow_paper": False},
     "house": {
         "penpals_write_each_other": False, "open_letters": False, "open_letters_daily_cap": 20, "open_letters_url": "",
     },

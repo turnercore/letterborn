@@ -201,7 +201,7 @@ def test_the_signature_must_read_right_before_a_ps_too(data, margriet, answers, 
 
 
 def test_paper_goes_by_the_settings_when_it_is_sent(data, margriet, monkeypatch):
-    store.change_settings({"owner": {"postal_address": ["Sam", "Kerkstraat 12"]}, "paper": {"enabled": True}})
+    store.change_settings({"owner": {"postal_address": ["Sam", "Kerkstraat 12"]}, "paper": {"enabled": True, "auto_send": True}})
     sent = []
     monkeypatch.setattr(letters.post, "send", lambda payload, folder: sent.append(payload) or "id")
     drawn, addresses = letters._draw_again, []
