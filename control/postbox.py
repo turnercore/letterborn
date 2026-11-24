@@ -44,7 +44,7 @@ class Postbox:
         if not text or len(text) > TEXT:
             return 400, {"error": f"Write something, in at most {TEXT} characters."}
         if not self.one.acquire(blocking=False):
-            return 429, {"error": BUSY}
+            return 503, {"error": BUSY}
         try:
             if not self.count(sender(address)):
                 return 429, {"error": f"That is {AN_HOUR} postcards in an hour. Try again later."}
@@ -70,7 +70,9 @@ class Postbox:
             print(f"postbox: {error}", flush=True)
             return 503, {"error": ASLEEP}
         if found.get("refused") == "full":
-            return 429, {"error": "The postbox is full for today. Try again tomorrow."}
+            return 429, {}  # the page says so, by the pen pal's name
+        if found.get("refused") == "busy":
+            return 503, {"error": BUSY}
         if found.get("refused"):
             return 404, {"error": SHUT}
         return 200, {name: found.get(name) for name in ("text", "image", "strokes")}

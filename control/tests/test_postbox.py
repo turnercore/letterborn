@@ -83,7 +83,7 @@ def test_a_name_is_a_name(client, home, slug):
 
 @pytest.mark.parametrize(
     "answer, status",
-    [({"refused": "closed"}, 404), ({"refused": "full"}, 429), (NotInstalled(), 404), (CommandFailed("secret"), 503),
+    [({"refused": "closed"}, 404), ({"refused": "full"}, 429), ({"refused": "busy"}, 503), (NotInstalled(), 404), (CommandFailed("secret"), 503),
      (SpriteDown(502, "secret", "x"), 503), (SpritesError(401, "secret"), 503)],
 )
 def test_no_reason_leaks(client, home, answer, status):
@@ -115,7 +115,7 @@ def test_one_at_a_time(home):
         return ANSWER
 
     home.postcard = postcard
-    assert box.take("guanglu", CARD, "1.1.1.1")[0] == 200 and inside == [(429, {"error": module.BUSY})]
+    assert box.take("guanglu", CARD, "1.1.1.1")[0] == 200 and inside == [(503, {"error": module.BUSY})]
     home.postcard = lambda *args, **more: ANSWER
     assert box.take("guanglu", CARD, "9.9.9.9")[0] == 200
 
