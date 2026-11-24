@@ -1,6 +1,6 @@
 """Long-term memory: in Pinecone through its connector, or without it in a full-text index in SQLite on the Sprite.
 
-Their files have everything. Both are made from them, and what either lacks is made good."""
+Their files have everything but the gossip that is over. Both are made from them, and what either lacks is made good."""
 
 import hashlib
 import json
@@ -64,24 +64,22 @@ def _sha(text):
     return hashlib.sha256(text.encode()).hexdigest()
 
 
-def _database():
-    """Everyone's passages. It can be made again from the files, so a broken one is thrown away."""
+def _sqlite(pal, words=""):
+    """What is found, best first, as (key, name, text), once what is there is up to date. It is everyone's. Nearly all of it can
+    be made again from the files, so a broken one is thrown away."""
     path = disk.data() / "memory.db"
     for last in (False, True):
-        db = sqlite3.connect(path, timeout=30)
         try:
-            with db:
-                db.execute("CREATE TABLE IF NOT EXISTS known (pal, key, mark, PRIMARY KEY (pal, key))")
-                db.execute(
-                    "CREATE VIRTUAL TABLE IF NOT EXISTS passages USING fts5 "
-                    "(pal UNINDEXED, key UNINDEXED, name UNINDEXED, text, tokenize = 'porter unicode61')"
-                )
-            return db
+            with closing(sqlite3.connect(path, timeout=30)) as db:
+                _index(db, pal)
+                return words and db.execute(
+                    "SELECT key, name, text FROM passages WHERE passages MATCH ? AND pal = ? ORDER BY rank", (words, pal.setup["id"]),
+                ).fetchall()
         except sqlite3.DatabaseError as error:
-            db.close()
-            if last or isinstance(error, sqlite3.OperationalError):  # busy, or a disk that is full
+            if last or type(error) is not sqlite3.DatabaseError:  # busy, or a disk that is full
                 raise
-            path.unlink(missing_ok=True)
+            for end in ("", "-journal"):  # an old journal would be played back into the new one
+                path.with_name(path.name + end).unlink(missing_ok=True)
 
 
 def _index(db, pal):
@@ -89,6 +87,11 @@ def _index(db, pal):
     who, texts = pal.setup["id"], _everything(pal)
     with db:
         db.execute("BEGIN IMMEDIATE")
+        db.execute("CREATE TABLE IF NOT EXISTS known (pal, key, mark, PRIMARY KEY (pal, key))")
+        db.execute(
+            "CREATE VIRTUAL TABLE IF NOT EXISTS passages USING fts5 "
+            "(pal UNINDEXED, key UNINDEXED, name UNINDEXED, text, tokenize = 'porter unicode61')"
+        )
         known = dict(db.execute("SELECT key, mark FROM known WHERE pal = ?", (who,)))
         gone = {key for key in known if key not in texts and not key.startswith("gossip ")}
         changed = {key: text for key, text in texts.items() if known.get(key) != _sha(text)}
@@ -107,11 +110,7 @@ def _local(pal, query, limit, only=None):
     if not words or only is not None and not only:
         return []
     try:
-        with closing(_database()) as db:
-            _index(db, pal)
-            found = db.execute(
-                "SELECT key, name, text FROM passages WHERE passages MATCH ? AND pal = ? ORDER BY rank", (words, pal.setup["id"]),
-            ).fetchall()
+        found = _sqlite(pal, words)
     except sqlite3.Error:
         return []
     return [f"{name}: {text}" for key, name, text in found if only is None or key in only][:limit]
@@ -122,8 +121,7 @@ def store(pal, kind, name, text):
     it was down, or the time before it was set up, is made good."""
     where = disk.setting("pinecone.connector")
     if not where:
-        with closing(_database()) as db:
-            _index(db, pal)
+        _sqlite(pal)
         return
     known, missing = _missing(pal)
     for key, content in missing.items():

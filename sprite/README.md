@@ -145,7 +145,7 @@ Each outside service goes behind one small module. The fallback is what is there
 | `post.py` | `fetch`, `send`, `find`, `delivery`; email through `agentmail.py`, photos in through `box.py`, paper through `paperpost.py` (Dropscan in, Pingen out) | `/data/inbox` and `/data/outbox` |
 | `search.py` | `news`, `lookup`, through Exa | No search |
 | `judge.py` | `decide`, through Jev | The main model, which also decides when Jev is down or less than 80% sure of a yes, a no or whose letter it is |
-| `memory.py` | `search`, `store`, through Pinecone | A full-text index in SQLite, `/data/memory.db`, also when Pinecone is down. It is made from their files, and can be deleted |
+| `memory.py` | `search`, `store`, through Pinecone | A full-text index in SQLite, `/data/memory.db`, also when Pinecone is down. It is made from their files, and again if it is deleted or broken; only gossip that is over is in no file |
 | `shoebox.py` | `keep`, through Box | None |
 
 With the fallback post, drop a text file, a photo, a scan PDF, or a folder of photos into `/data/inbox/`, or into `/data/inbox/<slug>/` to stand in for a mail in that pen pal's thread. A PDF counts as paper, anything else as email. Copy a file in under a name starting with a dot, then rename it, so a run never takes half a letter. Replies land in `/data/outbox/<key>/`.
