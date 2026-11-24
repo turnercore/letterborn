@@ -2,7 +2,7 @@ import { MinusIcon, PlusIcon } from "lucide-react"
 import { useEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent } from "react"
 import { feature, mesh } from "topojson-client"
 import type { GeometryCollection, Topology } from "topojson-specification"
-import atlas from "world-atlas/countries-50m.json?url"
+import countries from "world-atlas/countries-50m.json?url"
 
 import { Button } from "@/components/ui/button"
 
@@ -31,26 +31,27 @@ const draw = (lines: number[][][], close: string) =>
     })
     .join("")
 
-function useWorld() {
+export function useWorld(atlas: string) {
   const [world, setWorld] = useState<{ land: string; borders: string } | null>(null)
   const [failed, setFailed] = useState(false)
   useEffect(() => {
     fetch(atlas)
       .then((reply) => reply.json())
-      .then((topology: Topology<{ land: GeometryCollection; countries: GeometryCollection }>) => {
+      .then((topology: Topology<{ land: GeometryCollection; countries?: GeometryCollection }>) => {
         const shapes = feature(topology, topology.objects.land).features.flatMap(({ geometry }) =>
           geometry.type === "MultiPolygon" ? geometry.coordinates.flat() : geometry.type === "Polygon" ? geometry.coordinates : [],
         )
-        setWorld({ land: draw(shapes, "Z"), borders: draw(mesh(topology, topology.objects.countries, (a, b) => a !== b).coordinates, "") })
+        const { countries } = topology.objects
+        setWorld({ land: draw(shapes, "Z"), borders: countries ? draw(mesh(topology, countries, (a, b) => a !== b).coordinates, "") : "" })
       })
       .catch(() => setFailed(true))
-  }, [])
+  }, [atlas])
   return { world, failed }
 }
 
 /** The world, to click on. The search beside it does the same for those who cannot. */
 export function WorldMap({ pin, onPick }: { pin: Pin | null; onPick: (lat: number, lon: number) => void }) {
-  const { world, failed } = useWorld()
+  const { world, failed } = useWorld(countries)
   const box = useRef<HTMLDivElement>(null)
   const [size, setSize] = useState({ width: 1, height: 1 })
   const [view, setView] = useState<View>({ x: 80, y: 0, w: WIDTH }) // Where the world does not fit, it opens on the Atlantic

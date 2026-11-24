@@ -151,6 +151,11 @@
     background: url("./paper.png") #fbf6ea;
   }
 
+  /* The same paper at the size it has in the page images. */
+  .sheet {
+    background: white url("./paper.png") 0 0 / 20.65%;
+  }
+
   /* A sheet with the red and blue edge of an airmail envelope. */
   .airmail {
     border: 9px solid transparent;
