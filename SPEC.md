@@ -34,7 +34,7 @@ Repos live on GitHub (`turnercore`), mirrored to Forgejo, and go public under **
 | Daily ping | Control app, second Machine, same image, `--schedule daily` | Once a day starts the run on the Sprite through the Sprites API, then exits |
 | Public site | superzima, behind Caddy | Install instructions and the waitlist |
 
-**The control app is stateless.** It has no volume. Every setting lives on the Sprite, which is the persistent disk. The app holds two Fly secrets, `ADMIN_PASSWORD` and `SPRITES_TOKEN`, and uses the Sprites API (`https://api.sprites.dev`, bearer token) to create and manage the Sprite and its connectors. Because nothing depends on a volume, the ping Machine reaches the Sprite itself and never needs to wake the web Machine. The Sprite's name is derived from the Fly app name, so both Machines find it with no stored state. Before setup, a ping that finds no Sprite does nothing.
+**The control app is stateless.** It has no volume. Every setting lives on the Sprite, which is the persistent disk. The app holds two Fly secrets, `ADMIN_PASSWORD` and `SPRITES_TOKEN`, and uses the Sprites API (`https://api.sprites.dev`, bearer token) to create and manage the Sprite and its connectors. Because nothing depends on a volume, the ping Machine reaches the Sprite itself and never needs to wake the web Machine. The Sprite is always named `letterborn`, so both Machines find it with no stored state. The wizard never takes over a Sprite of that name that this app did not make. Before setup, a ping that finds no Sprite does nothing.
 
 **The Sprite's URL is public**, because of the diary pages, and URL auth is all-or-nothing [verified]. So the URL serves only read-only diary pages, from one HTTP service. Everything that acts (setup, settings, the daily run) goes through the Sprites API's exec with the Sprites token, never through the public URL.
 
@@ -388,3 +388,4 @@ All decided by Turner on 23 Nov 2026 unless marked.
 | 42 | The product is called Letterborn, at letterborn.elephanthand.com, in the repo `turnercore/letterborn`; the people are still pen pals. Its name is handwritten on the cover (Turner) |
 | 43 | The control panel opens on an overview of what is happening inside, such as how many letters each pen pal has received and replied to (Turner) |
 | 44 | Letters shown on a screen (email, diary page, panel, site) have one subtle warm paper texture behind the ink. Printed letters and their PDFs stay plain white (Turner) |
+| 45 | The Sprite an owner's install makes is named `letterborn`, not `<app>-home` (Turner) |
