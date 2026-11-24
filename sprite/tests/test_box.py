@@ -55,7 +55,7 @@ class Box:
         if kind == "files":
             return io.BytesIO(self.content[id])
         start = int(parse_qs(parts.query)["offset"][0])
-        return io.BytesIO(json.dumps({"entries": self.items[id][start : start + 1000]}).encode())
+        return io.BytesIO(json.dumps({"entries": self.items[id][start : start + 1000], "total_count": len(self.items[id])}).encode())
 
 
 @pytest.fixture
@@ -147,13 +147,44 @@ def test_a_letter_that_is_too_big_stays(account, inbox, monkeypatch):
         taken()
 
 
-def test_a_run_that_died_never_makes_two_letters_of_one(account, inbox):
-    account.put(inbox, "1.png", PNG)
+def test_a_run_that_died_takes_the_same_letter_whatever_box_has_now(account, inbox):
+    sub = account.put(inbox, "Tuesday")
+    account.put(sub, "1.png", PNG)
+    account.put(sub, "2.jpg", JPEG)
     [first] = post.fetch()  # and the run dies before done
-    account.put(inbox, "2.png", PNG)
-    again = list(post.fetch())
-    assert [item.source == first.source for item in again] == [True, False]
-    assert [len(item.files) for item in again] == [1, 1]
+    account.items[inbox].append(account.items[sub].pop())
+    account.put(inbox, "3.png", PNG)
+    again = []
+    for item in post.fetch():
+        again.append((item.source == first.source, [f.read_bytes() for f in item.files]))
+        item.done()
+    assert again == [(True, [PNG, JPEG]), (False, [PNG])]
+    assert taken() == []
+
+
+def test_one_we_fail_to_set_down_is_tried_once_a_run(account, inbox):
+    account.put(inbox, "1.png", PNG)
+    assert [len(list(post.fetch())) for _ in range(3)] == [1, 1, 1]
+
+
+def test_a_letter_with_too_many_pages_stays(account, inbox):
+    assert letters.MAX_PAGES_IN == box.PAGES
+    out = io.BytesIO()
+    page = Image.new("RGB", (40, 60), "white")
+    page.save(out, "PDF", save_all=True, append_images=[page] * 20)
+    account.put(inbox, "long.pdf", out.getvalue())
+    with pytest.raises(box.Unreadable, match="long.pdf.*20 pages"):
+        taken()
+
+
+def test_a_folder_that_cannot_be_listed_does_not_hold_up_the_rest(account, inbox):
+    account.down.add(account.put(inbox, "Tuesday"))
+    account.put(inbox, "fine.pdf", pdf())
+    came = []
+    with pytest.raises(box.Unreadable, match="Tuesday"):
+        for item in post.fetch():
+            came.append(item)
+    assert len(came) == 1
 
 
 def test_one_file_that_fails_does_not_hold_up_the_rest(account, inbox):

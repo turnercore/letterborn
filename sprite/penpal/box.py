@@ -18,6 +18,7 @@ from . import paper, post, store
 PICTURES = (".jpg", ".jpeg", ".png")
 SETTLED = timedelta(minutes=30)  # a letter with a newer file may not be all there yet
 LIMIT = 50_000_000  # bytes a letter may have
+PAGES = 20  # what letters.page_images takes
 
 
 class Unreadable(Exception):
@@ -34,13 +35,11 @@ def _call(path, method="GET", body=None):
 
 
 def _items(folder):
-    start = 0
-    while True:
-        page = json.loads(_call(f"folders/{folder}/items?fields=id,type,name,size,created_at&limit=1000&offset={start}"))["entries"]
-        yield from page
-        start += 1000
-        if len(page) < 1000:
-            return
+    start, total = 0, 1
+    while start < total:
+        page = json.loads(_call(f"folders/{folder}/items?fields=id,type,name,size,created_at&limit=1000&offset={start}"))
+        yield from page["entries"]
+        start, total = start + 1000, page["total_count"]  # a page may be short and not the last
 
 
 def _folder(name, parent):
@@ -62,32 +61,37 @@ def _path():
 def fetch():
     """Letters not taken before. One that cannot be read is left there, named, and does not hold up the rest."""
     known = store.read_json(_path(), {})  # {source: {"files": [ids], "done": bool}}
-    taken = {id for letter in known.values() for id in letter["files"]}
+    taken = set()
+    for source, letter in known.items():
+        pages = sorted(_cache(source).glob("[0-9]*"), key=lambda page: int(page.stem))
+        whole = len(pages) == len(letter["files"])
+        if letter["done"] or whole:
+            taken.update(letter["files"])
+        if whole and not letter["done"]:  # a run died: the same letter, whatever Box has now
+            yield _item(source, pages, known)
+
     inside = list(_items(_folder("Inbox", _folder("Letterborn", "0"))))
-    letters = [(f"the folder {i['name']!r}", [f for f in _items(i["id"]) if f["type"] == "file"]) for i in inside if i["type"] == "folder"]
     loose = [item for item in inside if item["type"] == "file"]
-    letters += [(repr(item["name"]), [item]) for item in loose if item["name"].lower().endswith(".pdf")]
-    letters.append(("the loose files", [item for item in loose if not item["name"].lower().endswith(".pdf")]))
+    letters = [("the loose files", lambda: [f for f in loose if not f["name"].lower().endswith(".pdf")])]
+    letters += [(repr(f["name"]), lambda f=f: [f]) for f in loose if f["name"].lower().endswith(".pdf")]
+    for item in inside:
+        if item["type"] == "folder":
+            files = lambda id=item["id"]: [f for f in _items(id) if f["type"] == "file"]
+            letters.append((f"the folder {item['name']!r}", files))
 
     wrong = []
     for name, files in letters:
-        # A letter half taken when a run died is the same letter, whatever was added since.
-        started = [s for s, letter in known.items() if not letter["done"] and set(letter["files"]) & {f["id"] for f in files}]
-        for source in [*started, None]:
-            part = [f for f in files if (f["id"] in known[source]["files"] if source else f["id"] not in taken)]
-            if not part:
-                continue
-            if not source and store.now() - max(_put(f) for f in part) < SETTLED:
-                continue
-            try:
-                yield _letter(part, known, source)
-            except (Unreadable, OSError) as error:
-                wrong.append(f"{name} in your Box Inbox: {error}")
+        try:
+            new = [f for f in files() if f["id"] not in taken]
+            if new and store.now() - max(_put(f) for f in new) >= SETTLED:
+                yield _letter(new, known)
+        except (Unreadable, OSError) as error:
+            wrong.append(f"{name} in your Box Inbox: {error}")
     if wrong:
         raise Unreadable("; ".join(wrong))
 
 
-def _letter(files, known, source):
+def _letter(files, known):
     files.sort(key=lambda f: (_put(f), f["name"]))
     waits = "The letter waits until you swap it or take it out"
     if sum(f["size"] for f in files) > LIMIT:
@@ -96,37 +100,50 @@ def _letter(files, known, source):
         if not file["name"].lower().endswith((*PICTURES, ".pdf")):
             raise Unreadable(f"{file['name']!r} is not a JPEG, PNG or PDF. {waits}")
     ids = [f["id"] for f in files]
-    source = source or f"box:{hashlib.sha256(' '.join(sorted(ids)).encode()).hexdigest()[:24]}"
-    folder = store.data() / "cache" / source.replace(":", "-")
-    pages = []
+    source = f"box:{hashlib.sha256(' '.join(sorted(ids)).encode()).hexdigest()[:24]}"
+    pages, count = [], 0
     try:
         for i, file in enumerate(files, 1):
-            pages.append(folder / f"{i}{Path(file['name']).suffix.lower()}")
-            store.write(pages[-1], _call(f"files/{file['id']}/content"))
+            pages.append(_cache(source) / f"{i}{Path(file['name']).suffix.lower()}")
             try:
-                _open(pages[-1])
+                store.write(pages[-1], _call(f"files/{file['id']}/content"))
+            except OSError as error:
+                raise Unreadable(f"{file['name']!r} could not be fetched: {error}") from error
+            try:
+                count += _open(pages[-1])
             except Exception:
                 raise Unreadable(f"{file['name']!r} cannot be opened. {waits}") from None
+        if count > PAGES:
+            raise Unreadable(f"it has more than {PAGES} pages and is left there")
     except Exception:
-        shutil.rmtree(folder, ignore_errors=True)
+        shutil.rmtree(_cache(source), ignore_errors=True)
         raise
+    known[source] = {"files": ids, "done": False}  # before anything is done with it, so it never comes in as two letters
+    store.write_json(_path(), known)
+    return _item(source, pages, known)
 
-    def record(done):
-        known[source] = {"files": ids, "done": done}
+
+def _cache(source):
+    return store.data() / "cache" / source.replace(":", "-")
+
+
+def _item(source, pages, known):
+    def done():
+        known[source]["done"] = True
         store.write_json(_path(), known)
+        shutil.rmtree(_cache(source), ignore_errors=True)
 
-    def finish():
-        record(True)
-        shutil.rmtree(folder, ignore_errors=True)
-
-    record(False)  # before anything is done with it, so it can never come in as two letters
-    return post.Item(source, "box", pages, finish)
+    return post.Item(source, "box", pages, done)
 
 
 def _open(page):
-    """Raises if a page is not what its name says."""
+    """How many pages it has. Raises if it is not what its name says."""
     if page.suffix == ".pdf":
-        pypdfium2.PdfDocument(page).close()
-    else:
-        with Image.open(page, formats=("JPEG", "PNG")) as image:
-            image.load()
+        document = pypdfium2.PdfDocument(page)
+        try:
+            return len([document[i].close() for i in range(len(document))])
+        finally:
+            document.close()
+    with Image.open(page, formats=("JPEG", "PNG")) as image:
+        image.load()
+    return 1
