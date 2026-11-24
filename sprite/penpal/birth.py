@@ -12,7 +12,7 @@ import uuid
 
 from PIL import Image, ImageOps
 
-from . import day, hand, letters, models, pages, pal as pals, privacy, store, town, world
+from . import day, hand, letters, models, pages, pal as pals, privacy, store, town, usage, world
 from .hand.text import normalise
 from .log import Log
 
@@ -308,6 +308,7 @@ def birth(birth_id, place, candidate_id=None, picked=None):
             "hand": soul["hand"], "age": soul["age"], "work": soul["work"], "caps": {"replies_per_run": 2},
         }
         log.record["name"] = soul["name"]
+        usage.mark(pal=soul["name"].lower())
         store.write(folder / "SOUL.md", soul["soul"].strip() + "\n")
         for name in ("gossip.md", "notes.md", "correspondent.md"):
             store.write(folder / name, "")
@@ -394,6 +395,7 @@ def birth(birth_id, place, candidate_id=None, picked=None):
         shutil.rmtree(folder, ignore_errors=True)
         raise
     finally:
+        usage.mark(pal="")
         log.finish()
         lock.close()
         if picked:

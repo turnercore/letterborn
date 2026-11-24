@@ -10,7 +10,7 @@ import signal
 import tempfile
 from pathlib import Path
 
-from . import day, letters, models, pal as pals, privacy, store
+from . import day, letters, models, pal as pals, privacy, store, usage
 
 LIMIT = 42  # seconds. Whoever asked is gone after 45
 WAIT = 12  # of them, for the card before this one
@@ -44,7 +44,8 @@ def answer(slug, name, text):
         except store.Locked:
             return {"refused": "busy"}
         with busy:
-            return _answer(pal, name, text) if _room() else {"refused": "full"}
+            with usage.of(pal=pal.slug):
+                return _answer(pal, name, text) if _room() else {"refused": "full"}
     finally:
         signal.alarm(0)
         signal.signal(signal.SIGALRM, before)

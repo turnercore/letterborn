@@ -224,6 +224,7 @@ print(json.dumps({{"type": "thread.started", "thread_id": "019a-aa00-11"}}))
     assert words == "Somebody." and "features.shell_tool=false" in arguments and "read-only" in arguments
     assert "features.image_generation=false" not in arguments
     assert not list((tmp_path / "home/generated_images").iterdir())
+    assert penpal("status")[1]["usage"]["total"] == {"calls": 1, "input": 0, "output": 0, "cache_read": 0, "reasoning": 0, "images": 1}
 
 
 def test_post_marked_seen_is_never_fetched(data, margriet):
@@ -351,12 +352,12 @@ def test_the_owner_may_read_and_change_a_soul(data, margriet):
 
 
 def test_what_a_provider_says_is_not_passed_on_when_it_was_told_a_soul(monkeypatch):
-    said = subprocess.CompletedProcess(["claude"], 1, "", "You are afraid of geese.")
+    said = subprocess.CompletedProcess(["claude"], 1, '{"type":"item","text":"a bear"}\n{"type":"error","message":"a goat"}', "You are afraid of geese.")
     monkeypatch.setattr(models, "_run", lambda *_: said)
     for system, told in (("You are afraid of geese.", False), ("", True)):
         with pytest.raises(models.ModelError) as error:
             models._claude("plan", "hello", system, (), None)
-        assert ("geese" in str(error.value)) is told
+        assert ("geese" in str(error.value)) is ("goat" in str(error.value)) is told and "bear" not in str(error.value)
 
 
 def test_a_letter_from_the_owner_as_pages(data, margriet):

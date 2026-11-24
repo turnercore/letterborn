@@ -8,7 +8,7 @@ import sys
 
 from . import (
     agentmail, awake, birth, letters, models, overview, owner, pages, pal as pals, paperpost, postcard, run, store,
-    world,
+    usage, world,
 )
 
 
@@ -299,6 +299,7 @@ def status(args):
         "held_paper": [reply for reply in unsent if reply["channel"] == "paper"],
         "unsent_email": [reply for reply in unsent if reply["channel"] == "email"], "unsorted": pile,
         "owner": {"email_confirmed": bool(owner.confirmed())},
+        "usage": usage.summary(last and last["run"]),
     }
 
 

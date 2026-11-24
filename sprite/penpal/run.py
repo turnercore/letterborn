@@ -2,7 +2,7 @@
 
 from datetime import datetime, timedelta
 
-from . import between, day, letters, memory, pages, pal as pals, shoebox, store, town, world
+from . import between, day, letters, memory, pages, pal as pals, shoebox, store, town, usage, world
 from .log import Log
 
 REST = timedelta(hours=12)
@@ -39,6 +39,11 @@ def run(run_id, only=None, force=False):
     """Everything below the guard. The caller holds the lock and keeps the Sprite awake. `only` "post" or "diary" is half of it."""
     log = Log(store.data() / "runs" / f"{run_id}.json", run_id)
     log.record |= {"only": only, "pals": {}}
+    with usage.of(run=run_id):
+        return _whole(run_id, log, only, force)
+
+
+def _whole(run_id, log, only, force):
     living = pals.pals()
 
     if only != "diary":
@@ -65,7 +70,8 @@ def live(pal, run_id, only=None):
     log = Log(pal.dir / "log" / f"{run_id}.json", run_id)
     try:
         if not pal.setup["paused"]:
-            _day(pal, run_id, log, only)
+            with usage.of(pal=pal.slug):
+                _day(pal, run_id, log, only)
     except Exception as error:
         log.error("day", error)
     log.finish()
