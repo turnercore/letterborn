@@ -8,6 +8,7 @@ is called, so a run that finds one asks the provider what happened instead of se
 import json
 import random
 import shutil
+import tempfile
 from pathlib import Path
 
 import pypdfium2
@@ -203,6 +204,7 @@ def _give(folder, pal):
         if new:
             receive(pal, item["source"], item["kind"], _scans(folder), item["text"])
         shutil.rmtree(folder)
+        shutil.rmtree(_shown(folder.name), ignore_errors=True)
         return new
 
 
@@ -230,6 +232,27 @@ def page_images(files):
     if len(pages) > MAX_PAGES_IN:
         raise LetterError(f"the letter has more than {MAX_PAGES_IN} pages")
     return pages
+
+
+def _shown(name):
+    return store.data() / "cache" / f"pages-{name}"
+
+
+def shown(name, files):
+    """Scans and photos as images a browser can show. They are made once, and kept."""
+    files = [file for file in files if file.suffix.lower() not in TEXT]
+    kept = _shown(name)
+    if files and not kept.exists():
+        with tempfile.TemporaryDirectory(dir=kept.parent) as folder:
+            made = Path(folder) / "pages"
+            for i, page in enumerate(page_images(files), 1):
+                store.write(made / f"{i:02}.jpg", page)
+            try:
+                made.rename(kept)
+            except OSError:
+                if not kept.exists():  # or somebody else has just made them
+                    raise
+    return [str(page) for page in sorted(kept.glob("*.jpg"))]
 
 
 def transcribe_files(files):
@@ -469,17 +492,26 @@ def paper_this_month():
     )
 
 
+def choices(entry):
+    """What the owner may choose now for a letter held for its looks. Drawing it again does not put a claim right."""
+    reply = entry.get("reply", {})
+    if reply.get("status") not in ("held", "release", "redraw") or not reply.get("unfit"):
+        return []
+    return ["release"] * bool(reply["payload"]["pages"]) + ["redraw"] * (not reply.get("unsourced"))
+
+
 def choose(slug, number, choice):
     """The owner's answer to a letter held for its looks, for the next run: "release" it as it is, or "redraw" it."""
     with store.locked(store.data() / "locks" / "pals", wait=5):
         pal = pals.named(slug)
         with store.locked(pal.lock_path, wait=5):
             entry = pal.ledger()["letters"].get(number)
-            reply = (entry or {}).get("reply", {})
-            if reply.get("status") not in ("held", "release", "redraw") or not reply.get("unfit"):
+            allowed = choices(entry or {})
+            if not allowed:
                 raise ValueError("that letter is not waiting for you")
-            if choice == "release" and not reply["payload"]["pages"]:
-                raise ValueError("that letter is being drawn again")
+            if choice not in allowed:
+                raise ValueError("that letter is being drawn again" if choice == "release" else "drawing it again would not help")
+            reply = entry["reply"]
             reply["status"] = choice
             reply["asked"] = True
             pal.save_letter(number, entry)

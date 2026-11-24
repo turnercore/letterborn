@@ -62,6 +62,7 @@ def _letter(pal, number, entry):
         },
         "out": reply and {
             "channel": reply["payload"]["channel"], "status": reply["status"], "reason": reply.get("reason"),
+            "choices": letters.choices(entry),
             "answered": reply.get("written_at"), "sent": reply.get("sent_at"), "handed": reply.get("handed_at"),
             "delivery": reply.get("delivery"), "text": pal.read(f"letters/{number}-out.md").strip() or None,
             "pages": reply["payload"]["pages"],

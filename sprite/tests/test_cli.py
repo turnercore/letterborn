@@ -355,3 +355,28 @@ def test_what_a_provider_says_is_not_passed_on_when_it_was_told_a_soul(monkeypat
         with pytest.raises(models.ModelError) as error:
             models._claude("plan", "hello", system, (), None)
         assert ("geese" in str(error.value)) is told
+
+
+def test_a_letter_from_the_owner_as_pages(data, margriet):
+    scan, photo, text = data / "scan.pdf", data / "photo.png", data / "words.txt"
+    blank = [Image.new("RGB", (80, 120), "white") for _ in range(2)]
+    blank[0].save(scan, save_all=True, append_images=blank[1:])
+    blank[0].save(photo)
+    text.write_text("Hello")
+    letters.receive(margriet, "inbox:1", "paper", [scan, photo])
+    letters.receive(margriet, "inbox:2", "email", [text], "Hello")
+    code, first = penpal("letter", "pages", "margriet", "0001")
+    assert code == 0 and len(first["pages"]) == 3 and penpal("letter", "pages", "margriet", "0001") == (0, first)
+    for page in first["pages"]:
+        with Image.open(page) as image:
+            assert image.format == "JPEG"
+        assert Path(page).is_relative_to(data / "cache")
+    assert not list((data / "cache").glob("tmp*"))
+    assert penpal("letter", "pages", "margriet", "0002") == (0, {"pages": []})
+    assert penpal("letter", "pages", "margriet", "0000") == (0, {"pages": []})
+    assert penpal("letter", "pages", "margriet", "0009")[0] == penpal("letter", "pages", "../x", "0001")[0] == 1
+    item = post.Item("inbox:3", "paper", [scan], lambda: None)
+    letters._set_down(item)
+    pile = letters.unsorted()[0].name
+    assert len(penpal("unsorted", "pages", pile)[1]["pages"]) == 2 and penpal("unsorted", "pages", "..")[0] == 1
+    assert penpal("unsorted", "assign", pile, "margriet")[0] == 0 and not list((data / "cache").glob(f"pages-{pile}"))

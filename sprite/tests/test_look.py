@@ -101,6 +101,7 @@ def test_a_letter_that_will_not_read_is_held_until_the_owner_decides(data, margr
     assert letter(margriet)["reply"] == reply
 
     for choice in ("release", "redraw"):
+        assert penpal("pal", "show", "margriet")[1]["letters"][1]["out"]["choices"] == ["release", "redraw"]
         assert penpal("letter", choice, "margriet", "0001") == (0, {"pal": "margriet", "letter": "0001", "status": choice})
         assert penpal("status")[1]["unsent_email"][0]["status"] == choice
     monkeypatch.setattr(look, "misread", lambda letter: {0: ["Dear"]})
@@ -111,6 +112,7 @@ def test_a_letter_that_will_not_read_is_held_until_the_owner_decides(data, margr
     run.run(store.new_id())
     assert letter(margriet)["state"] == "sent" and len(outbox(data)) == 2
     assert letter(margriet)["reply"]["drawn"] == again["drawn"]
+    assert penpal("pal", "show", "margriet")[1]["letters"][1]["out"]["choices"] == []
     for wrong in (("margriet", "0001"), ("margriet", "0009"), ("nobody", "0001")):
         assert penpal("letter", "release", *wrong)[0] == 1
 
@@ -137,10 +139,10 @@ def test_claims_that_stay_hold_the_letter(data, margriet, answers):
     reply = letter(margriet)["reply"]
     assert reply["status"] == "held" and "no source" in reply["reason"]
     assert diary and "Your answer" not in "".join(diary), "held, and in the public diary all the same"
-    penpal("letter", "redraw", "margriet", "0001")
+    assert penpal("pal", "show", "margriet")[1]["letters"][1]["out"]["choices"] == ["release"]
+    assert penpal("letter", "redraw", "margriet", "0001")[0] == 1
     run.run(store.new_id())
-    again = letter(margriet)["reply"]
-    assert again["status"] == "held" and again["reason"] == reply["reason"] and len(outbox(data)) == 1
+    assert letter(margriet)["reply"] == reply and len(outbox(data)) == 1
     penpal("letter", "release", "margriet", "0001")
     run.run(store.new_id())
     assert letter(margriet)["state"] == "sent" and "Your answer" in diary[-1]
@@ -164,6 +166,7 @@ def test_a_redraw_cut_short_cannot_be_released(data, margriet, monkeypatch):
     run.run(store.new_id())
     assert letter(margriet)["reply"]["status"] == "redraw"
     assert penpal("letter", "release", "margriet", "0001")[0] == 1
+    assert penpal("pal", "show", "margriet")[1]["letters"][1]["out"]["choices"] == ["redraw"]
     monkeypatch.setattr(look, "misread", lambda letter: {})
     run.run(store.new_id())
     assert letter(margriet)["state"] == "sent" and letter(margriet)["reply"]["payload"]["pages"]
