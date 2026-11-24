@@ -28,7 +28,8 @@ Everything the control app does goes through `python -m penpal <command>`. Each 
 | `post seen SOURCE` | `{"seen": source}`. That item (its id in `post.fetch`) is never fetched: for a letter already answered. Do it before a run sees the item |
 | `settings get` | All settings, `pingen.client_secret` masked as `********` |
 | `settings set` | Reads `{"section": {"key": value}}` on standard input and merges it. `null` removes a key; the mask leaves a secret alone. One bad value and nothing is changed |
-| `owner confirm CODE` | `{"confirmed": address}`. The code is in every email they send until it is given; a new address needs a new one |
+| `owner confirm CODE` | `{"confirmed": address}`. The code is in the first email; a new address needs a new one. Replies wait, as `failed`, until the address is confirmed |
+| `owner code` | `{"sent": address}`. Sends the code by itself, for an address that changed |
 | `provider test` | `{"ok": true, "provider": name}` after a real call that reads a picture |
 
 Write to the panel what `error` and `reason` say: they are plain English.

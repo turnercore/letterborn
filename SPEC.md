@@ -244,6 +244,7 @@ Germany
 - Incoming mail goes to the pen pal whose email thread it answers. Anything else is sorted by Jev, the same way as paper.
 - They answer only mail from the owner's confirmed address that also passed the sender checks (SPF, DKIM, DMARC), since a `From` line alone can be forged. Everything else is left unread.
 - Typed emails are saved as they are. A mail with an attached photo stays unread, and the panel says to put the photo in Box.
+- Replies wait until the owner's address is confirmed, so a mistyped new address never gets one. The code can be sent again by itself.
 - Mail that says it was sent by a machine (an out-of-office note) is not answered.
 - Replies: each page inline as an image, the whole letter attached as a PDF, and a plain-text part with the same words for screen readers. A request may carry at most 6 MB of inline content, so page images are compressed to fit and a full 3-page letter is part of the tests.
 

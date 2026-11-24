@@ -22,14 +22,15 @@ def confirmed():
     return record["address"] if record.get("confirmed") else None
 
 
-def code():
-    """What to print in an email to them, or None once the address is confirmed."""
+def code(address):
+    """What to print in an email to them, or None once that address is confirmed."""
     record = _record()
-    address = store.setting("owner.email")
-    if not record and address:
+    if not address or address != store.setting("owner.email"):  # it was changed while a letter was going out
+        return None
+    if not record:
         record = {"address": address.lower(), "code": f"{secrets.randbelow(10**6):06}", "confirmed": False}
         store.write_json(_path(), record, 0o600)
-    return None if record.get("confirmed") else record.get("code")
+    return None if record["confirmed"] else record["code"]
 
 
 def confirm(given):

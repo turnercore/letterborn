@@ -75,7 +75,7 @@ class Inbox:
             if key not in self.keys:
                 self.keys[key] = f"<out-{len(self.sent)}@email.test>"
                 self.sent.append((path, body))
-                self.messages.append({"message_id": self.keys[key], "labels": ["sent", *body["labels"]], "from": INBOX})
+                self.messages.append({"message_id": self.keys[key], "labels": ["sent", *body.get("labels", [])], "from": INBOX})
             return {"message_id": self.keys[key], "thread_id": "t"}
         message = next((m for m in self.messages if m["message_id"] == path[0]), None)
         if message and request.get_method() == "PATCH":
@@ -89,7 +89,7 @@ def inbox(data, monkeypatch):
     store.change_settings({
         "owner": {"email": OWNER}, "agentmail": {"connector": GATEWAY, "inbox": INBOX},
     })
-    owner.confirm(owner.code())
+    owner.confirm(owner.code(OWNER))
     return Inbox(monkeypatch)
 
 
@@ -140,12 +140,12 @@ def test_nobody_is_let_in_before_the_address_is_confirmed(inbox):
     inbox.add(sender="new@home.test")
     letters.fetch()
     assert owner.confirmed() is None and pile() == []
-    code = owner.code()
+    code = owner.code("new@home.test")
     with pytest.raises(ValueError):
         owner.confirm(f"{(int(code) + 1) % 10**6:06}")
     assert owner.confirmed() is None
     owner.confirm(f" {code[:3]} {code[3:]}")
-    assert owner.confirmed() == "new@home.test" and owner.code() is None
+    assert owner.confirmed() == "new@home.test" and owner.code("new@home.test") is None
     letters.fetch()
     assert [item["source"] for item in pile()] == ["agentmail:<1/a+b@home.test>"]
 
@@ -243,8 +243,32 @@ def test_the_code_is_in_the_mail_and_not_the_letter(inbox, data):
     payload, folder = letter(data, to="new@home.test")
     post.send(payload, folder)
     body = inbox.sent[0][1]
-    assert owner.code() in body["text"] and owner.code() in body["html"]
-    assert owner.code() not in (folder / "a.txt").read_text()
+    code = owner.code("new@home.test")
+    assert code in body["text"] and code in body["html"] and code not in (folder / "a.txt").read_text()
+    payload, folder = letter(data, to=OWNER, key="other")  # the address changed while this one was going out
+    post.send(payload, folder)
+    assert "Your code" not in inbox.sent[1][1]["text"]
+
+
+def test_a_reply_waits_for_a_confirmed_address(inbox, data):
+    store.change_settings({"owner": {"email": "typo@home.test"}})
+    payload, folder = letter(data, to="typo@home.test", in_reply_to="dropscan:1")
+    with pytest.raises(post.SendFailed, match="not confirmed"):
+        post.send(payload, folder)
+    assert inbox.sent == []
+    assert agentmail.send_code() == "typo@home.test"
+    [(path, body)] = inbox.sent
+    owner.confirm(body["text"].partition("code is ")[2][:6])
+    post.send(payload, folder)
+    with pytest.raises(ValueError):
+        agentmail.send_code()
+
+
+def test_a_reply_without_an_id_is_not_a_no(inbox, data):
+    payload, folder = letter(data)
+    inbox.keys[payload["key"]] = None
+    with pytest.raises(OSError):
+        post.send(payload, folder)
 
 
 @pytest.mark.parametrize("code, failed", [(400, True), (403, True), (413, True), (429, True), (408, False), (409, False), (500, False), (502, False)])

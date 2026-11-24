@@ -6,7 +6,7 @@ import os
 import subprocess
 import sys
 
-from . import awake, birth, letters, models, owner, pages, pal as pals, run, store, world
+from . import agentmail, awake, birth, letters, models, owner, pages, pal as pals, run, store, world
 
 
 def detach(*arguments, pass_fds=()):
@@ -231,6 +231,10 @@ def owner_confirm(args):
     return {"confirmed": owner.confirm(args.code)}
 
 
+def owner_code(args):
+    return {"sent": agentmail.send_code()}
+
+
 def provider_test(args):
     models.test()
     return {"ok": True, "provider": store.setting("provider.name")}
@@ -288,6 +292,7 @@ def parse():
     command("settings get", settings_get)
     command("settings set", settings_set, 'merge {"section": {"key": value}} from standard input')
     command("provider test", provider_test)
+    command("owner code", owner_code, "send the code to their address again")
     command("owner confirm", owner_confirm, "the code in their first email, so that mail from them is answered").add_argument("code")
     made = command("_run", _run)
     made.add_argument("id")

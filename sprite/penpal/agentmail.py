@@ -159,12 +159,24 @@ def _attachment(name, kind, content, **more):
     }
 
 
+def _note(address):
+    code = owner.code(address)
+    return f"Your code is {code}. Enter it where you set this up, so your pen pal knows this address is yours." if code else ""
+
+
+def send_code():
+    """The code by itself, for an address that changed after the first letter."""
+    address = store.setting("owner.email")
+    note = _note(address)
+    if not address or not note:
+        raise ValueError("there is no email address to confirm")
+    _post("/messages/send", f"code-{store.new_id()}", {"to": [address], "subject": "Letterborn: your code", "text": note})
+    return address
+
+
 def _body(payload, folder, quality):
     words = (folder / payload["text"]).read_text("utf-8")
-    note = ""
-    code = owner.code()
-    if code:  # outside the letter, which is public
-        note = f"Your code is {code}. Enter it where you set this up, so your pen pal knows this address is yours."
+    note = _note(payload["to"])  # outside the letter, which is public
     pictures = []
     for i, name in enumerate(payload["pages"], 1):
         with Image.open(folder / name) as page:
@@ -186,6 +198,8 @@ def _body(payload, folder, quality):
 def send(payload, folder):
     if not payload["to"]:
         raise post.SendFailed("there is no email address to write to")
+    if payload["in_reply_to"] and owner.confirmed() != payload["to"].lower():
+        raise post.SendFailed("your email address is not confirmed: enter the code that was sent to it")
     for quality in (85, 60, 30):
         body = _body(payload, Path(folder), quality)
         if len(json.dumps(body)) <= LIMIT:
@@ -194,29 +208,30 @@ def send(payload, folder):
         raise post.SendFailed("the letter is too big for an email")
     answered = (payload["in_reply_to"] or "").partition("agentmail:")[2]
     try:
-        sent = None
         if answered:
             try:
-                sent = _post(f"{_path(answered)}/reply", payload["key"], body)
+                return _post(f"{_path(answered)}/reply", payload["key"], body)
             except urllib.error.HTTPError as error:
                 if error.code != 404:  # the mail it answers is gone: then it starts a thread of its own
                     raise
-        sent = sent or _post("/messages/send", payload["key"], body)
+        return _post("/messages/send", payload["key"], body)
     except urllib.error.HTTPError as error:
         # 409: this key was used with another body, so something was sent. 408 and 5xx say nothing either way.
         if 400 <= error.code < 500 and error.code not in (408, 409):
             raise post.SendFailed(f"AgentMail answered {error.code}") from error
         raise
-    return f"agentmail:{sent['message_id']}"
 
 
 def _post(path, key, body):
-    return _call(path, "POST", body, {"Idempotency-Key": key})
+    sent = _call(path, "POST", body, {"Idempotency-Key": key})
+    if not sent or not sent.get("message_id"):  # it may have gone
+        raise OSError("AgentMail gave no message id")
+    return f"agentmail:{sent['message_id']}"
 
 
 def find(payload):
     """AgentMail forgets an idempotency key after a day; the label stays."""
-    for message in _messages(labels=payload["key"]):
+    for message in _messages(labels=payload["key"], include_trash="true"):
         if "sent" in message["labels"]:
             return f"agentmail:{message['message_id']}"
     return None
