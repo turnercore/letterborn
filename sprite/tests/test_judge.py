@@ -63,6 +63,27 @@ def test_the_main_model_answers_when_jev_does_not(jev, said):
         judge.decide("Mood?", "Rain.", MOODS)  # the main model's "no" is not a mood
 
 
+@pytest.mark.parametrize("chance", [-1, 1.5, False, True, "0.01", float("nan"), 10**400, [0.01]])
+def test_a_score_that_is_no_chance_is_no_answer(jev, answers, chance):
+    jev[0]["noul"] = chance
+    answers["judge"] = "yes"
+    assert judge.decide("Is it sensitive?", "The code is 4471.") == "yes"
+    jev[0]["probabilities"] = {"margriet": 0.9, "guanglu": chance, "none": 0.05}
+    answers["judge"] = "none"
+    assert judge.decide("Whose?", "Hello.", ["margriet", "guanglu", "none"]) == "none"
+
+
+def test_chances_that_do_not_add_up_are_no_answer(jev):
+    jev[0]["probabilities"] = {"margriet": 0.9, "guanglu": 0.9, "none": 0}
+    assert judge.decide("Whose?", "Hello.", ["margriet", "guanglu", "none"]) == "none"
+
+
+def test_a_sure_no_does_not_ask_the_main_model(jev, answers):
+    jev[0]["noul"] = 0.2
+    answers["judge"] = "yes"
+    assert judge.decide("Is it sensitive?", "Rain again.") == "no"
+
+
 def test_without_the_connector_jev_is_not_asked(jev):
     store.change_settings({"typesafe": {"connector": None}})
     assert judge.decide("Is it rain?", "Drops fell.") == "no" and jev[1] == []

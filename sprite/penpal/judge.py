@@ -26,10 +26,13 @@ def _jev(question, about, choices):
             f"{base.rstrip('/')}/v1/systemone", "POST", json.dumps(body).encode(), {"Content-Type": "application/json"}, timeout=30,
         ))["answers"]["it"]
         if yes_or_no:
-            chances = {"yes": float(answer["noul"]), "no": 1 - float(answer["noul"])}
+            chances = {"yes": answer["noul"], "no": 1 - answer["noul"]}
         else:
-            chances = {choice: float(answer["probabilities"][choice]) for choice in choices}
+            chances = {choice: answer["probabilities"][choice] for choice in choices}
     except (OSError, ValueError, KeyError, TypeError):
+        return None
+    # A score that is no chance must not pass for a sure "no": that would clear text for publishing.
+    if not all(type(chance) in (int, float) and 0 <= chance <= 1 for chance in chances.values()) or sum(chances.values()) > 1.1:
         return None
     best = max(chances, key=chances.get)
     # Any mood will do, so the likeliest is taken. A yes, a no or a letter's owner has to be sure.
