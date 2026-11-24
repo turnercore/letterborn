@@ -1,5 +1,6 @@
 """Paper, between the post and the owner's Dropscan and Pingen accounts: `paper/` with their settings filled in."""
 
+import shutil
 import urllib.error
 
 from . import letters, post, store
@@ -13,7 +14,7 @@ class Unscanned(Exception):
 # In: Dropscan
 
 
-def scans():
+def ready():
     return bool(store.setting("dropscan.connector") and store.setting("dropscan.scanbox"))
 
 
@@ -39,32 +40,37 @@ def fetch():
     if box not in store.read_json(_begun(), {}):  # old post would be answered
         raise ValueError("paper post in is not set up yet: `post begin` has not been run for this scanbox")
     problems = []
-    for mailing in dropscan.fetch(store.setting("dropscan.connector"), store.data() / "cache" / "dropscan", _Seen(), box):
+    folder = store.data() / "cache" / "dropscan"
+    shutil.rmtree(folder, ignore_errors=True)  # what a killed run left
+    for mailing in dropscan.fetch(store.setting("dropscan.connector"), folder, _Seen(), box):
         if mailing.status == "ready":
             yield post.Item(f"dropscan:{mailing.id}", "paper", [mailing.pdf], mailing.pdf.unlink)
         elif mailing.status == "no-scan":  # say so once
             letters.mark_seen(f"dropscan:{mailing.id}")
         if mailing.detail and mailing.status != "not-scanned":
-            problems.append(mailing.detail)
+            problems.append(f"{mailing.detail} (dropscan:{mailing.id})")
     if problems:
         raise Unscanned("a letter at Dropscan needs you. " + " ".join(problems))
 
 
 def begin():
     """What is in the scanbox now is dealt with. Only the first time, or it would swallow a letter that is on its way in."""
-    if not scans():
+    if not ready():
         raise ValueError("Dropscan is not set up yet: it needs a connector and a scanbox number")
     box = _scanbox()
-    begun = store.read_json(_begun(), {})
-    old = [] if box in begun else dropscan.list_mailings(store.setting("dropscan.connector"), box)
-    for mailing in old:
-        try:
-            letters.mark_seen(f"dropscan:{mailing['uuid']}")
-        except ValueError:  # a pen pal has it already
-            pass
-    if box not in begun:
-        store.write_json(_begun(), begun | {box: store.stamp()})
-    return {"begun": store.read_json(_begun())[box], "seen": len(old)}
+    with store.locked(store.data() / "locks" / "begin", wait=60):
+        begun = store.read_json(_begun(), {})
+        if box in begun:
+            return {"begun": begun[box], "seen": 0}
+        old = dropscan.list_mailings(store.setting("dropscan.connector"), box)
+        for mailing in old:
+            try:
+                letters.mark_seen(f"dropscan:{mailing['uuid']}")
+            except ValueError:  # a pen pal has it already
+                pass
+        begun[box] = store.stamp()
+        store.write_json(_begun(), begun)
+        return {"begun": begun[box], "seen": len(old)}
 
 
 # Out: Pingen
@@ -74,7 +80,7 @@ def _account():
     return store.setting("pingen.client_id"), store.setting("pingen.client_secret")
 
 
-def ready():
+def can_send():
     return all(_account())
 
 
@@ -91,15 +97,16 @@ def find(payload):
 
 
 def delivery(provider_id):
+    """In our own words: Pingen's could hold the address."""
     letter = pingen.status(*_account(), provider_id.removeprefix("pingen:"))
     if letter.state == "delivered":
         return "delivered"
     if letter.detail == "awaiting_credits":
         return "The letter waits at Pingen: the account has no credit left."
     if letter.state == "rejected":
-        return f"Pingen did not post the letter: {letter.reason or letter.detail}"
+        return "Pingen did not post the letter. Its own pages say why."
     if letter.state == "unknown":
-        return f"It is not known what became of the letter: {letter.reason or letter.detail}"
+        return "Pingen does not say what became of the letter. It may have been deleted there."
     return None
 
 
@@ -117,7 +124,7 @@ def _result(ok, message, **more):
 
 
 def _pingen_works():
-    if not ready():
+    if not can_send():
         return _result(False, "Pingen is not set up yet: it needs a client id and a client secret.")
     try:
         pingen.check(*_account())
@@ -131,7 +138,7 @@ def _pingen_works():
 
 
 def _dropscan_works():
-    if not scans():
+    if not ready():
         return _result(False, "Dropscan is not set up yet: it needs a connector and a scanbox number.", begun=None)
     begun = None
     try:

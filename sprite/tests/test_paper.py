@@ -104,7 +104,7 @@ def test_no_scan_will_come(box, tmp_path):
     box.add(scanned=None, status="destroyed")
     box.add(scans_destroyed_at=NOW.isoformat())
     box.add(scanned=NOW - timedelta(days=2), pdf=404)  # a package, say
-    assert [m.status for m in dropscan.fetch(GATEWAY, tmp_path, set())] == ["no-scan"] * 3
+    assert [m.status for m in dropscan.fetch(GATEWAY, tmp_path, set())] == ["no-scan", "no-scan", "failed"]
 
 
 def test_one_bad_download_does_not_hold_up_the_rest(box, tmp_path):

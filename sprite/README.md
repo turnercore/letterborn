@@ -28,7 +28,7 @@ Everything the control app does goes through `python -m penpal <command>`. Each 
 | `pal soul SLUG --set` | `{"pal": slug, "ok": true}` after replacing `SOUL.md` with standard input, from the next step of a run on. Empty input, more than 20000 characters or a NUL is an error |
 | `letter release SLUG NUMBER`, `letter redraw SLUG NUMBER` | `{"pal", "letter", "status"}`. For a letter held because it did not look right: the next run sends it as it is, or draws and looks at it again. Until then the last one wins |
 | `unsorted assign ID SLUG` | `{"unsorted": id, "pal": slug}`. The letter is answered on the next run |
-| `post seen SOURCE` | `{"seen": source}`. That item (its id in `post.fetch`) is never fetched: for a letter already answered. Do it before a run sees the item |
+| `post seen SOURCE` | `{"seen": source}`. That item (its id in `post.fetch`) is never fetched: for a letter already answered, or a mailing at Dropscan that is no letter. Do it before a run sees the item |
 | `post begin` | `{"begun": time, "seen": 3}`. Marks every mailing in the scanbox as already seen, so a new home answers only what comes later. No paper is fetched before it. Once per scanbox: again, it changes nothing and prints the first time with `"seen": 0` |
 | `paper test` | `{"ok": true, "pingen": {"ok": true, "message": ...}, "dropscan": {"ok": true, "message": ..., "begun": time or null}}`. Exit 0 also when `ok` is false; each `message` is for the owner. It reads both accounts with the saved settings, and sends, opens and changes nothing |
 | `settings get` | All settings, `pingen.client_secret` masked as `********` |
@@ -123,7 +123,7 @@ With the fallback post, drop a text file, a photo, a scan PDF, or a folder of ph
 
 `post.fetch` returns new post for everyone, from the owner only. The run decides who each item is for: the pen pal who sent one of `answers` (the ids `post.send` returned), else whoever the judge is sure of, else the unsorted pile.
 
-`post.send` gets a payload that was saved first, with an idempotency key. It must raise `SendFailed` only when nothing was sent; after any other error the next run calls `post.find` before anything is sent again. `post.delivery` says `"delivered"` once a letter is with the post, None before, or what is wrong, which shows as the letter's `problems` in `status`.
+`post.send` gets a payload that was saved first, with an idempotency key. It must raise `SendFailed` only when nothing was sent; after any other error the next run calls `post.find` before anything is sent again. `post.delivery` says `"delivered"` once a letter is with the post, None before, or a fixed sentence saying what is wrong, which shows as the letter's `problems` in `status`.
 
 ## Tests
 

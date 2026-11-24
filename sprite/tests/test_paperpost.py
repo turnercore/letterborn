@@ -141,6 +141,18 @@ def test_a_paper_letter_from_the_scanbox_is_answered_on_paper(begun, margriet, m
     assert "no credit" in checked("awaiting_credits")["error"]
     assert "error" not in checked("processing")
     assert "did not post" in checked("unprintable")["error"]
+    with monkeypatch.context() as patch:
+        entry = margriet.ledger()["letters"]["0001"]
+        margriet.save_letter("0002", entry | {"reply": entry["reply"] | {"provider_id": "pingen:other"}})
+        real = post.delivery
+        patch.setattr(post, "delivery", lambda channel, id: real(channel, id) if id == "pingen:other" else 1 / 0)
+        with pytest.raises(ZeroDivisionError):
+            letters.check_deliveries(margriet)
+        assert "does not say" in margriet.ledger()["letters"]["0002"]["error"]
+        margriet.save_letter("0002", entry | {"state": "answered"})
+    margriet.save_letter("0001", entry | {"error": "the diary failed"})
+    assert checked("processing")["error"] == "the diary failed"
+    margriet.save_letter("0001", entry | {"error": entry["reply"]["delivery"]})
     handed = checked("sent")
     assert "error" not in handed and handed["reply"]["handed_at"]
     asked = len(begun.requests)
