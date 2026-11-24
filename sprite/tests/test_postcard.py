@@ -1,5 +1,6 @@
 """The open postbox."""
 
+import argparse
 import base64
 import io
 import json
@@ -8,7 +9,7 @@ import time
 import pytest
 from PIL import Image
 
-from penpal import __main__ as cli, models, pages, postcard, store
+from penpal import __main__ as cli, models, postcard, store
 
 
 @pytest.fixture
@@ -85,6 +86,30 @@ def test_it_is_over_in_time_and_not_asked_twice(open_box, monkeypatch, answers):
     assert len(asked) == 1
 
 
+def test_one_card_at_a_time(open_box, answers, monkeypatch):
+    monkeypatch.setattr(postcard, "WAIT", 0)
+    with store.locked(store.data() / "locks" / "postbox"):
+        assert postcard.answer("margriet", "Sam", "Hello") == {"refused": "busy"}
+    assert not (store.data() / "postbox.json").exists()
+    assert "text" in postcard.answer("margriet", "Sam", "Hello")
+
+
+def test_a_stranger_is_not_told_what_went_wrong(open_box, answers, monkeypatch, capsys):
+    def card(**card):
+        monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps(card)))
+        return cli.pal_postcard(argparse.Namespace(slug="margriet"))
+
+    def fail(prompt):
+        raise models.ModelError("claude: SECRET")
+
+    answers["postcard"] = fail
+    with pytest.raises(RuntimeError) as error:
+        card(**{"from": "Sam", "text": "Hello"})
+    assert "SECRET" not in str(error.value) and "SECRET" in capsys.readouterr().err
+    with pytest.raises(ValueError, match="500"):
+        card(**{"from": "Sam", "text": "a" * 501})
+
+
 def test_an_address_in_the_answer_is_not_passed_on(open_box, answers):
     answers["postcard"] = "Dear Sam,\n\nWrite to me@example.org\n\nMargriet"
     with pytest.raises(Exception, match="nobody's to see"):
@@ -103,8 +128,7 @@ def test_the_box_is_on_the_page_when_it_is_open(open_box, data, monkeypatch, cap
     assert not change(open_letters=False)
     assert not change(open_letters=True, open_letters_url="")
     assert change(open_letters_url="https://panel.test")
-    open_box.set_paused(True)
-    pages.build()
+    assert cli.pal_pause(argparse.Namespace(slug="margriet", off=False))["paused"]
     assert "open-mail" not in page.read_text()
     for bad in ("http://panel.test", "https://panel.test/", 'https://x"><script>', "https://a b"):
         with pytest.raises(ValueError):

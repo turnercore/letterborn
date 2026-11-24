@@ -120,7 +120,7 @@ form button:hover { background: var(--ink); }
 .trouble:not(:empty) { margin-top: 1rem; padding: .7rem 1rem; border-left: 5px solid var(--red); background: var(--sheet); font-weight: 560; }
 .desk { margin: 2rem calc(50% - 50vw) 0; padding: clamp(1.75rem, 4vw, 3rem) var(--edge) clamp(2.5rem, 5vw, 4rem); color: #fff; scroll-margin-top: 0;
   background: #6d452c url(/wood.svg) center top / 900px 600px; box-shadow: inset 0 14px 30px -14px rgb(40 20 8 / .6); }
-.doing { font-size: clamp(1.5rem, 3vw, 2.1rem); font-weight: 560; line-height: 1.2; text-align: center; text-wrap: balance; text-shadow: 0 1px 2px #3a200f; }
+.doing { outline: none; font-size: clamp(1.5rem, 3vw, 2.1rem); font-weight: 560; line-height: 1.2; text-align: center; text-wrap: balance; text-shadow: 0 1px 2px #3a200f; }
 .blotter { position: relative; width: min(40rem, 100%, max(18rem, (100vh - 13rem) * .707)); margin: 1.75rem auto 0; }
 .blotter .sheet { width: 100%; aspect-ratio: 210 / 297; background: white url(/paper.png) 0 0 / 20.65%; box-shadow: 0 2px 3px rgb(40 20 8 / .5), 0 22px 40px -12px rgb(40 20 8 / .75); rotate: -.4deg; }
 .blotter .lick { position: absolute; right: clamp(-5rem, calc((40rem - 92vw) / 2), .75rem); bottom: -1.75rem; rotate: 5deg; }

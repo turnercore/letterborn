@@ -9,7 +9,11 @@ postbox.hidden = false;
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
   const card = Object.fromEntries([...new FormData(form)].map(([key, value]) => [key, value.trim()]));
-  if (!card.from || !card.text || form.inert) return;
+  if (form.inert) return;
+  if (!card.from || !card.text) {
+    at(".trouble").textContent = "A postcard needs your name and a few words.";
+    return;
+  }
   form.inert = true;
   at(".trouble").textContent = "";
   const answered = send(card);
@@ -18,25 +22,25 @@ form.addEventListener("submit", async (event) => {
   form.hidden = true;
   desk.hidden = false;
   at(".doing").textContent = `${name} is reading your postcard…`;
+  at(".doing").focus({preventScroll: true});
   desk.scrollIntoView({block: "start", behavior: still.matches ? "auto" : "smooth"});
   const looking = setTimeout(() => at(".doing").textContent = `${name} has found a pen…`, 5000);
   try {
-    const answer = await answered;
-    await Promise.all([lay(answer), pause(1500)]);
+    await lay(await answered.finally(() => clearTimeout(looking)));
   } catch (trouble) {
-    at(".trouble").textContent = trouble.plain || "Your postcard did not get through. It is still here: try again.";
     desk.hidden = true;
-    form.hidden = false;
+    form.hidden = form.inert = false;
+    at(".trouble").textContent = trouble.plain || "Your postcard did not get through. It is still here: try again.";
+    at("form button").focus({preventScroll: true});
     form.scrollIntoView({block: "center"});
   }
-  clearTimeout(looking);
   form.inert = false;
   form.classList.remove("stamped");
 });
 
 async function send(card) {
   const answer = await fetch(form.action, {
-    method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(card),
+    method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(card), signal: AbortSignal.timeout(60000),
   });
   const said = await answer.json().catch(() => ({}));
   if (answer.ok && said.image) return said;
@@ -75,7 +79,6 @@ async function lay({text, image, strokes}) {
   picture.className = "sheet";
   await picture.decode();
   at(".blotter > .sheet").replaceWith(picture);
-  at(".doing").textContent = `${name} is writing to you.`;
   at(".save").href = picture.src;
   at(".desk .typed").replaceChildren(...text.split(/\n\n+/).map((words) => {
     const p = document.createElement("p");
@@ -85,6 +88,7 @@ async function lay({text, image, strokes}) {
   let stop;
   const again = () => {
     stop?.();
+    at(".doing").textContent = `${name} is writing to you.`;
     written = undefined;  // not behind a letter further up that is still being written
     if (!still.matches) stop = write(picture, strokes, ready);
   };

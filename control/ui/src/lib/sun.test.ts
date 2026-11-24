@@ -33,5 +33,6 @@ test("a stroke file with nothing to write is left alone", () => {
 
 test("only what was written here has strokes", () => {
   assert.equal(strokesOf("/api/penpals/x/letters/0001-out/page-2.png?v=a.png"), "/api/penpals/x/letters/0001-out/page-2.json?v=a.png")
+  assert.equal(strokesOf("/api/penpals/x/between/20261124T101119123456-0a9f/page-1.png"), "/api/penpals/x/between/20261124T101119123456-0a9f/page-1.json")
   assert.equal(strokesOf("/api/penpals/x/letters/0001-in-1.png"), null)
 })

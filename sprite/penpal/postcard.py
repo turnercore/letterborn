@@ -13,6 +13,7 @@ from pathlib import Path
 from . import day, letters, models, pal as pals, privacy, store
 
 LIMIT = 42  # seconds. Whoever asked is gone after 45
+WAIT = 12  # of them, for the card before this one
 NAME, TEXT = 40, 500
 WORDS = 100
 
@@ -22,7 +23,7 @@ class Late(Exception):  # no OSError, which a provider's call would take for its
 
 
 def answer(slug, name, text):
-    """{"text", "image", "strokes"}, or {"refused": "closed" or "full"}."""
+    """{"text", "image", "strokes"}, or {"refused": "closed", "full" or "busy"}."""
     if not all(isinstance(value, str) and value.strip() for value in (name, text)):
         raise ValueError("a postcard needs who it is from, and some words")
     name, text = " ".join(name.split()), text.strip()
@@ -31,8 +32,6 @@ def answer(slug, name, text):
     pal = next((one for one in pals.pals() if one.slug == slug and not one.setup["paused"]), None)
     if not pal or not store.setting("house.open_letters"):
         return {"refused": "closed"}
-    if not _room():
-        return {"refused": "full"}
 
     def late(*_):
         raise Late(f"it took more than {LIMIT} s")
@@ -40,22 +39,26 @@ def answer(slug, name, text):
     before = signal.signal(signal.SIGALRM, late)
     signal.alarm(LIMIT)
     try:
-        return _answer(pal, name, text)
+        try:
+            busy = store.lock(store.data() / "locks" / "postbox", wait=WAIT)  # one at a time, however many come
+        except store.Locked:
+            return {"refused": "busy"}
+        with busy:
+            return _answer(pal, name, text) if _room() else {"refused": "full"}
     finally:
         signal.alarm(0)
         signal.signal(signal.SIGALRM, before)
 
 
 def _room():
-    """Counted before anything is spent, so a card that fails is counted too."""
+    """Counted before anything is spent, so a card that fails is counted too. Under the lock."""
     path, today = store.data() / "postbox.json", f"{store.now():%Y-%m-%d}"
-    with store.locked(store.data() / "locks" / "postbox", wait=5):
-        counted = store.read_json(path) or {}
-        count = counted["count"] if counted.get("day") == today else 0
-        if count >= store.setting("house.open_letters_daily_cap"):
-            return False
-        store.write_json(path, {"day": today, "count": count + 1})
-        return True
+    counted = store.read_json(path) or {}
+    count = counted["count"] if counted.get("day") == today else 0
+    if count >= store.setting("house.open_letters_daily_cap"):
+        return False
+    store.write_json(path, {"day": today, "count": count + 1})
+    return True
 
 
 def _answer(pal, name, text):

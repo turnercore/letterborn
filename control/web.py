@@ -23,6 +23,7 @@ from .sprites import SpriteDown, SpritesError
 
 PAGES = ("/", "/login", "/welcome", "/home", "/mind", "/connectors", "/address", "/birth", "/letter", "/settings", "/unsorted", "/penpals/<name>")
 FILES = {"png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg", "webp": "image/webp", "pdf": "application/pdf"}
+WRITTEN = r"(?:letters/[0-9]{4}-out|between/[0-9]{8}T[0-9]{12}-[0-9a-f]{4})/page-[0-9]+"  # by a pen pal, in their folder
 
 
 def create_app(home=None):
@@ -65,7 +66,7 @@ def create_app(home=None):
         )
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["Referrer-Policy"] = "same-origin"
-        if request.endpoint == "penpal_file" and "-out/" in request.path and response.status_code == 200:
+        if request.endpoint == "penpal_file" and "/page-" in request.path and response.status_code == 200:
             response.headers["Cache-Control"] = "private, max-age=600"
         elif request.endpoint != "static":
             response.headers["Cache-Control"] = "no-store"
@@ -170,7 +171,10 @@ def create_app(home=None):
     @app.post("/api/run")
     @private
     def run_now():
-        return jsonify(home.penpal("run", "--force"))
+        only = body().get("only")
+        if only not in (None, "post", "diary"):
+            abort(400)
+        return jsonify(home.penpal("run", "--force", *(["--only", only] if only else [])))
 
     # The wizard, from step 3 on.
 
@@ -317,9 +321,9 @@ def create_app(home=None):
     @private
     def penpal_file(pal, name):
         path = f"penpals/{name_in_path(pal)}/{name}"
-        if re.fullmatch(r"letters/\d{4}-out/page-\d+\.json", name):  # how the page was written
+        if re.fullmatch(rf"{WRITTEN}\.json", name):  # how the page was written
             return file(path, "json", {"json": "application/json"})
-        found = re.fullmatch(r"letters/\d{4}-(?:out/page-\d+|in-\d+)\.(\w+)", name)
+        found = re.fullmatch(rf"(?:{WRITTEN}|letters/\d{{4}}-in-\d+)\.(\w+)", name)
         return file(path, found and found[1])
 
     @app.get("/api/unsorted/<item>/<name>")

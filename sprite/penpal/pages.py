@@ -259,7 +259,7 @@ def _postbox(pal, portrait):
 <div class="to"><div class="place"><div class="lick"><div class="stamp"></div></div></div><p>{name}</p><p>{escape(place["name"])}</p><p>{escape(place["country"])}</p></div></div>
 {BOX}</div><p class="told">{name} answers by hand, here, in less than a minute. Nothing you write is kept.</p>
 <button>Put on a stamp and drop it in the postbox</button><p class="trouble" role="alert"></p></form>
-<div class="desk" hidden><p class="doing" role="status"></p><div class="blotter"><div class="sheet"></div>
+<div class="desk" hidden><p class="doing" role="status" tabindex="-1"></p><div class="blotter"><div class="sheet"></div>
 <div class="lick"><div class="stamp">{portrait or f'<b aria-hidden="true">{escape(pal.setup["name"][0])}</b>'}</div></div></div>
 <p class="after" hidden><button type="button">Replay writing</button><a class="save" download="{escape(pal.slug)}.png">Save letter image</a></p>
 <details hidden><summary>Read it as plain text</summary><div class="typed"></div></details></div></section>

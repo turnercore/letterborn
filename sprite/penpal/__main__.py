@@ -132,6 +132,8 @@ def _candidate(args):
 def pal_pause(args):
     with store.locked(store.data() / "locks" / "pals", wait=5):  # not while they are being archived
         pals.named(args.slug).set_paused(not args.off)
+    if store.setting("house.open_letters"):  # their postbox comes and goes
+        _build_pages()
     return {"pal": args.slug, "paused": not args.off}
 
 
@@ -141,7 +143,13 @@ def pal_show(args):
 
 def pal_postcard(args):
     card = json.load(sys.stdin)
-    return postcard.answer(args.slug, card.get("from"), card.get("text"))
+    try:
+        return postcard.answer(args.slug, card.get("from"), card.get("text"))
+    except ValueError:  # what is wrong with the card
+        raise
+    except Exception as error:
+        print(store.scrub(f"postcard: {error!r}"), file=sys.stderr)
+        raise RuntimeError("the postcard was not answered") from None  # a stranger may be told this
 
 
 def pal_soul(args):
@@ -282,11 +290,15 @@ def settings_set(args):
     changes = json.load(sys.stdin)
     store.change_settings(changes)
     if any(key.startswith("open_letters") for key in changes.get("house", ())):
-        try:
-            pages.build()
-        except Exception as error:
-            raise RuntimeError(f"saved, but the public pages could not be built again: {error}") from error
+        _build_pages()
     return store.masked_settings()
+
+
+def _build_pages():
+    try:
+        pages.build()
+    except Exception as error:
+        raise RuntimeError(f"saved, but the public pages could not be built again: {error}") from error
 
 
 def owner_confirm(args):
