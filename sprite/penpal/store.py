@@ -148,6 +148,8 @@ SETTINGS = {
     "box.connector": _gateway,
     "provider.name": lambda value: value in PROVIDERS,
     "provider.model": _or_empty(_text),
+    "provider.research_model": _or_empty(_text),
+    "provider.decision_model": _or_empty(_text),
     "provider.base_url": _gateway,
     "provider.image_model": _text,
     "openai.connector": _or_empty(_gateway),
@@ -174,7 +176,7 @@ SETTINGS = {
 }
 SECRET = ("pingen.client_secret",)
 DEFAULTS = {
-    "provider": {"name": "claude", "model": ""}, "portrait": {"provider": "", "model": ""},
+    "provider": {"name": "claude", "model": "", "research_model": "", "decision_model": ""}, "portrait": {"provider": "", "model": ""},
     "openai": {"connector": ""}, "gemini": {"connector": ""}, "deepseek": {"connector": ""}, "letters": {"max_pages": 2},
     "paper": {"enabled": False, "colour": False, "monthly_cap": 8, "auto_send": False},
     "proactive": {"enabled": True, "min_days": 7, "allow_paper": False},

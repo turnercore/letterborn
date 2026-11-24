@@ -55,6 +55,38 @@ def test_minds_like_openai(asked, name, model, quick):
     assert body["model"] == "another" and body.items() >= quick.items() and set(body) == {"model", "messages", *quick}
 
 
+def test_a_role_may_have_a_model_of_its_own(asked):
+    store.change_settings({"provider": {"name": "openai", "model": "main", "research_model": "finds", "decision_model": ""}})
+    tasks = ("town", "soul", "plan", "judge", "reply", "diary")
+
+    def used():
+        asked[0].clear()
+        for task in tasks:
+            models.think(task, "hi")
+        return [body["model"] for _, body in asked[0]]
+
+    assert used() == ["finds", "finds", "finds", "main", "main", "main"]
+    store.change_settings({"provider": {"model": None, "research_model": None, "decision_model": "decides"}})
+    assert used() == ["gpt-6.2-sol"] * 3 + ["decides"] + ["gpt-6.2-sol"] * 2
+    assert store.settings()["provider"]["research_model"] == ""
+
+
+def test_the_models_of_the_roles_are_tried_too(data, monkeypatch):
+    def ask(task, prompt, system, images, model):
+        if model == "typo":
+            raise models.ModelError("openai answered 404")
+        return "hedgehog"
+
+    monkeypatch.setitem(models.BACKENDS, "openai", ask)
+    store.change_settings({"provider": {"name": "openai", "research_model": "fine"}})
+    models.test()
+    store.change_settings({"provider": {"name": "fake", "decision_model": "typo"}})
+    models.test()
+    store.change_settings({"provider": {"name": "openai"}})
+    with pytest.raises(models.ModelError, match="^provider.decision_model: judge: openai answered 404$"):
+        models.test()
+
+
 def test_gemini(asked):
     store.change_settings({"provider": {"name": "gemini"}})
     assert models.think("plan", "hi", system="You.", images=[b"jpeg"]) == "hello"

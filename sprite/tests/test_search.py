@@ -69,9 +69,17 @@ def test_a_town_is_looked_up_once_and_only_what_the_pages_say_is_kept(exa, answe
         good | {"kind": ["food"]}, good | {"url": [PAGE["url"]]}, "bread",
     ]
     answers["town"] = lambda prompt: asked.append(prompt) or json.dumps({"notes": [good, *bad]})
-    notes = "food:\n- Sugar bread (/town) at the Monday market <https://news.test/bridge>\n"
+    said = good | {"kind": "sayings", "text": "Doch dyn plicht: do your duty and let people talk"}
+    bad.append(said)  # good too, and after the bad ones
+    notes = (
+        "food:\n- Sugar bread (/town) at the Monday market <https://news.test/bridge>\n\n"
+        "sayings:\n- Doch dyn plicht: do your duty and let people talk <https://news.test/bridge>\n"
+    )
     assert town.dossier(PLACE) == town.dossier(PLACE) == notes
-    assert len(asked) == 1 and len(exa) == len(town.ABOUT) and all("Leeuwarden, The Netherlands" in one["query"] for one in exa)
+    assert len(asked) == 1 and len(exa) == len(town.KINDS) and all("Leeuwarden, The Netherlands" in one["query"] for one in exa)
+    assert {about.format(where="Leeuwarden, The Netherlands") for about in town.VOICE.values()} == {
+        one["query"] for one in exa if "excludeDomains" not in one
+    }
     assert town.dossier(PLACE | {"name": "Huizum"}) and len(asked) == 2, "another spot by the same town"
 
 
@@ -96,7 +104,7 @@ def test_a_town_half_looked_up_is_used_and_looked_up_again(exa, answers, data, m
     asked, real = [], search._search
     monkeypatch.setattr(search, "_search", lambda query, *a, **k: asked.append(query) or ([] if "do for a living" in query else real(query, *a, **k)))
     assert town.dossier(PLACE) == town.dossier(PLACE) != ""
-    assert len(asked) == 2 * (len(town.ABOUT) + 1), "the empty one is asked again without the exclusions"
+    assert len(asked) == 2 * (len(town.KINDS) + 1), "the empty one is asked again without the exclusions"
 
 
 def test_a_town_nobody_wrote_about_is_not_looked_up_every_day(exa, margriet, monkeypatch):
