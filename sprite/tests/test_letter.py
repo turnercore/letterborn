@@ -1,6 +1,7 @@
 import pickle
 import re
 import subprocess
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -167,11 +168,23 @@ def test_the_paper_is_textured_on_screen_only(fake_hand, tmp_path):
         bare = render_letter(text, tmp_path / "b", style=0, bias=0.8, seed=1, variant=variant, texture=False, **how)
         assert letter.pdf.read_bytes() == bare.pdf.read_bytes()
         with pypdfium2.PdfDocument(letter.pdf) as document:
-            assert (document[len(document) - 1].render().to_numpy()[-50:] == 255).all(), "the PDF is not white"
+            assert all((page.render().to_numpy() == 255).mean() > 0.95 for page in document), "the PDF is not white"
         foot = [np.array(Image.open(of.pages[0]).convert("RGB"))[-300:].astype(int) for of in (letter, bare)]
         assert (foot[1] == 255).all() and len(np.unique(foot[0].reshape(-1, 3), axis=0)) > 1
         assert (foot[0].min(axis=(0, 1)) > 220).all() and (foot[0][..., 0] > foot[0][..., 2]).all(), "not light and warm"
         assert (ink(letter.pages[0]) == ink(bare.pages[0])).mean() > 0.999
+
+
+def test_the_texture_has_no_seams():
+    tile = np.array(layout.TEXTURE.convert("L")).astype(int)
+    for turned in (tile, tile.T):
+        steps = np.abs(np.diff(turned, axis=0)).mean(axis=1)
+        assert np.abs(turned[0] - turned[-1]).mean() <= steps.max()
+
+
+def test_the_texture_is_read_before_threads_share_it():
+    read = "from penpal.hand import layout; assert layout.TEXTURE.fp is None"
+    subprocess.run([sys.executable, "-c", read], check=True)
 
 
 def check_email(letter):

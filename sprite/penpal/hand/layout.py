@@ -46,6 +46,7 @@ PLACE = (128, 74)
 
 # The cover sheet, for every pen pal: the address, then below the window who the letter is from.
 TEXTURE = Image.open(Path(__file__).parent / "texture.png")  # repeats without seams, in a few colours
+TEXTURE.load()  # here, because threads that draw share it
 PLAIN = Image.new("P", (1, 1))
 PLAIN.putpalette((255, 255, 255))
 WORDMARK = json.loads((Path(__file__).parent / "letterborn.json").read_text("utf-8"))  # the service's name, drawn
