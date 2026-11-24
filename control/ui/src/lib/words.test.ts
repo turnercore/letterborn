@@ -84,4 +84,5 @@ test("activity is said in plain words", () => {
   assert.equal(said({ kind: "arrived" }), "A letter came for Guanglu, on paper")
   assert.equal(said({ kind: "arrived", pal: null, name: null, letter: null }), "A letter came that names nobody here")
   assert.equal(said({ kind: "diary", date: "2026-11-23", letter: null, channel: null }), "Guanglu wrote the diary for 23 November")
+  assert.equal(said({ kind: "note", to_name: "Hildegard", letter: null, channel: null }), "Guanglu wrote Hildegard a note")
 })

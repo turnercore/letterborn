@@ -54,7 +54,7 @@ export function nextRun(lastPing: string, now = Date.now()) {
   return last + Math.max(1, Math.ceil((now - last) / DAY)) * DAY
 }
 
-export function say({ kind, name, letter: number, channel, date }: Activity) {
+export function say({ kind, name, letter: number, channel, date, to_name }: Activity) {
   const who = name ?? "A pen pal"
   const which = number ? letter(number) : "a letter"
   const reply = mail(who, number ?? "0")
@@ -71,6 +71,8 @@ export function say({ kind, name, letter: number, channel, date }: Activity) {
       return `${reply} was handed to the post`
     case "diary":
       return `${who} wrote the diary${date ? ` for ${plainDate(date)}` : ""}`
+    case "note":
+      return `${who} wrote ${to_name ?? "another pen pal"} a note`
     case "born":
       return `${who} came to life`
     default:

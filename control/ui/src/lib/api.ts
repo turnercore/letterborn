@@ -76,6 +76,7 @@ export type Activity = {
   letter: string | null
   channel: string | null
   date?: string
+  to_name?: string
 }
 export type Birth = {
   birth: string
