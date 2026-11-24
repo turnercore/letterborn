@@ -111,7 +111,8 @@ def locked(path, wait=1.0):
 
 # Settings: one mode-600 file outside every pen pal's folder.
 
-PROVIDERS = ("claude", "codex", "openrouter", "fake")
+PROVIDERS = ("claude", "codex", "openrouter", "openai", "gemini", "deepseek", "fake")
+PAINTERS = ("codex", "openrouter", "openai", "gemini")
 GATEWAY = "https://api.sprites.dev/v1/gateway/"
 
 
@@ -131,6 +132,10 @@ def _gateway(value):
     return _text(value) and value.startswith(GATEWAY)
 
 
+def _or_empty(valid):
+    return lambda value: value == "" or valid(value)
+
+
 SETTINGS = {
     "owner.name": _text,
     "owner.email": _email,
@@ -142,9 +147,14 @@ SETTINGS = {
     "pinecone.connector": _gateway,
     "box.connector": _gateway,
     "provider.name": lambda value: value in PROVIDERS,
-    "provider.model": _text,
+    "provider.model": _or_empty(_text),
     "provider.base_url": _gateway,
     "provider.image_model": _text,
+    "openai.connector": _or_empty(_gateway),
+    "gemini.connector": _or_empty(_gateway),
+    "deepseek.connector": _or_empty(_gateway),
+    "portrait.provider": _or_empty(lambda value: value in PAINTERS),
+    "portrait.model": _or_empty(_text),
     "paper.enabled": lambda value: isinstance(value, bool),
     "paper.colour": lambda value: isinstance(value, bool),
     "paper.monthly_cap": lambda value: type(value) is int and 0 <= value <= 100,
@@ -160,7 +170,9 @@ SETTINGS = {
 }
 SECRET = ("pingen.client_secret",)
 DEFAULTS = {
-    "provider": {"name": "claude"}, "letters": {"max_pages": 2}, "paper": {"enabled": False, "colour": False, "monthly_cap": 8},
+    "provider": {"name": "claude", "model": ""}, "portrait": {"provider": "", "model": ""},
+    "openai": {"connector": ""}, "gemini": {"connector": ""}, "deepseek": {"connector": ""}, "letters": {"max_pages": 2},
+    "paper": {"enabled": False, "colour": False, "monthly_cap": 8},
     "house": {
         "penpals_write_each_other": False, "open_letters": False, "open_letters_daily_cap": 20, "open_letters_url": "",
     },
