@@ -22,6 +22,10 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: "3.x"
+      - uses: actions/setup-node@v6
+        with:
+          node-version: lts/*
+      - run: cd control/ui && npm ci && npm test && npm run build
       - run: pip install -r control/requirements.txt pytest
       - run: python -m pytest -q control
       - run: sh -n install.sh && shellcheck install.sh control/install-home.sh
