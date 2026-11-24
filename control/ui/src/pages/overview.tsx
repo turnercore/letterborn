@@ -278,7 +278,7 @@ function Tokens({ usage }: { usage: NonNullable<Status["usage"]> }) {
   const last = usage.last_run
   return (
     <Slip title="Token usage" id="tokens" className="md:col-span-3">
-      <p>{last ? `The last run took in ${number(last.input)} tokens and wrote ${number(last.output)}.` : "Nothing has been counted yet."}</p>
+      <p>{last ? `The last run made ${count(last.calls ?? 0, "call")} and wrote ${number(last.output)} tokens.` : "Nothing has been counted yet."}</p>
       {(last || usage.month || usage.total) && (
         <More name="By kind">
           <table className="mt-2 w-full max-w-2xl text-sm tabular-nums sm:text-base">
