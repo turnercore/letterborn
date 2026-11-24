@@ -50,18 +50,15 @@ def _papers(pal):
 def _file(folder, name, path):
     content = path.read_bytes() if path.suffix == ".pdf" else _pdf(path)
     sha = hashlib.sha1(content).hexdigest()  # Box's own mark of a file
-    try:
-        return box.upload(folder, f"{name}.pdf", content)
-    except urllib.error.HTTPError as error:
-        if error.code != 409:
-            raise
-        if json.loads(error.read())["context_info"]["conflicts"]["sha1"] == sha:  # a run died before it noted this
-            return
-    try:
-        box.upload(folder, f"{name} {sha[:8]}.pdf", content)  # an earlier install's letter has the name
-    except urllib.error.HTTPError as error:
-        if error.code != 409:
-            raise
+    for title in (name, f"{name} {sha[:8]}"):  # an earlier install's letter may have the first
+        try:
+            return box.upload(folder, f"{title}.pdf", content)
+        except urllib.error.HTTPError as error:
+            if error.code != 409:
+                raise
+            if json.loads(error.read())["context_info"]["conflicts"]["sha1"] == sha:  # a run died before it noted this
+                return
+    raise FileExistsError(f"Box has other files called {name}.pdf and {title}.pdf")
 
 
 def _pdf(path):

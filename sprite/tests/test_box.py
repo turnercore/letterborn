@@ -66,6 +66,8 @@ class Box:
 
     def upload(self, request):
         message = email.message_from_bytes(b"Content-Type: " + request.get_header("Content-type").encode() + b"\r\n\r\n" + request.data)
+        assert request.get_method() == "POST"
+        assert [p.get_param("name", header="content-disposition") for p in message.get_payload()] == ["attributes", "file"]
         about, file = [part.get_payload(decode=True) for part in message.get_payload()]
         about, parent = json.loads(about), json.loads(about)["parent"]["id"]
         self.asked.append(("POST", "upload"))
@@ -309,6 +311,15 @@ def test_another_installs_letter_of_that_name_is_left_alone(account, written):
         (written.dir / "shoebox.json").unlink()
     filed = account.files("Letterborn", "Margriet")
     assert len(filed) == 4 and filed["0001-out.pdf"] == b"%PDF old"
+
+
+def test_with_both_names_taken_it_is_not_called_filed(account, written):
+    folder = account.put(account.put("0", "Letterborn"), "Margriet")
+    for name in ("0001-out.pdf", f"0001-out {hashlib.sha1(b'%PDF one').hexdigest()[:8]}.pdf"):
+        account.put(folder, name, b"%PDF old")
+    with pytest.raises(FileExistsError):
+        shoebox.keep(written)
+    assert "0001-out" not in store.read_json(written.dir / "shoebox.json")
 
 
 def test_one_that_is_not_taken_is_filed_the_next_day(account, written):
