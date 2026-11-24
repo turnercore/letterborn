@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   {% block head %}{% endblock %}
-  <title>{% block title %}Pen Pal{% endblock %}</title>
+  <title>{% block title %}Letterborn{% endblock %}</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body>
@@ -12,7 +12,7 @@
   {% for message in get_flashed_messages() %}<p class="note" role="status">{{ message }}</p>{% endfor %}
   {% block main %}{% endblock %}
   <footer>
-    <span>Pen Pal, version {{ version }}</span>
+    <span>Letterborn, version {{ version }}</span>
     {% if session.owner %}<form method="post" action="{{ url_for('logout') }}"><button class="quiet">Sign out</button></form>{% endif %}
   </footer>
 </main>
