@@ -36,7 +36,7 @@ Everything the control app does goes through `python -m penpal <command>`. Each 
 | `settings set` | Reads `{"section": {"key": value}}` on standard input and merges it. `null` removes a key; the mask leaves a secret alone. One bad value and nothing is changed |
 | `owner confirm CODE` | `{"confirmed": address}`. The code is in the first email; a new address needs a new one. Replies wait, as `failed`, until the address is confirmed |
 | `owner code` | `{"sent": address}`. Sends the code by itself, for an address that changed |
-| `provider test` | `{"ok": true, "provider": name}` after a real call that reads a picture |
+| `provider test [--portrait]` | `{"ok": true, "provider": name}` after a real call that reads a picture, or with `--portrait` one that paints a small one and throws it away (`provider` is then who paints) |
 
 Write to the panel what `error` and `reason` say: they are plain English.
 
@@ -106,10 +106,11 @@ Settings (all optional):
 | `typesafe.connector` | The connector's gateway address, for Jev. Without it the main model judges |
 | `pinecone.connector` | The connector's gateway address. Its index `letterborn` must exist: the connector cannot make one |
 | `box.connector` | The connector's gateway address. Photos and PDFs in the Box folders `Letterborn/Inbox` and `Letterborn/To <name>` are post, and letters are filed in `Letterborn/<name>`; the folders are made if missing |
-| `provider.name` | `claude` (default), `codex`, `openrouter`, or `fake` (canned answers, for development) |
-| `provider.model` | Left out, the provider's own default |
-| `provider.base_url` | OpenRouter only: the connector's gateway address, to which `/chat/completions` is added |
-| `provider.image_model` | OpenRouter only: the model for portraits |
+| `provider.name` | `claude` (default) and `codex` with a subscription, signed in on the Sprite; `openai`, `gemini`, `deepseek` and `openrouter` with a key, kept in their connector; or `fake` (canned answers, for development) |
+| `provider.model` | Left out or `""`, the provider's default: what Claude Code or Codex chooses, `gpt-6.2-sol`, `gemini-flash-latest`, `deepseek-flash`, `~anthropic/claude-sonnet-latest`. It must see pictures, which `deepseek-v4-pro` does not |
+| `openai.connector`, `gemini.connector`, `deepseek.connector`, `provider.base_url` (OpenRouter) | The connector's gateway address, for a provider that has a key. What is asked is added: `/chat/completions`, with `/images/generations` for OpenAI's portraits, and `/models/<model>:generateContent` for Gemini, whose connector is for `https://generativelanguage.googleapis.com/v1beta` with the key in `x-goog-api-key` |
+| `portrait.provider` | Who paints: `codex`, `openai`, `gemini`, `openrouter`, or `""` (default) for the same as `provider.name`. Claude and DeepSeek do not paint, so their pen pals then have no portrait |
+| `portrait.model` | Left out or `""`, the painter's default: `gpt-image-2.6-sunburst`, `gemini-3.1-flash-image`, `google/gemini-3.1-flash-image` (OpenRouter; or `provider.image_model`, its old name) |
 | `paper.enabled`, `paper.monthly_cap` | Paper replies on or off (default off), and how many a month (default 8) |
 | `paper.colour` | Paper letters in blue ink with the portrait in colour, or black and grey (default off) |
 | `house.penpals_write_each_other` | Pen pals who live here may write each other notes by hand (default off). See above |

@@ -286,6 +286,9 @@ def owner_code(args):
 
 
 def provider_test(args):
+    if args.portrait:
+        models.test_portrait()
+        return {"ok": True, "provider": models.painter()[0]}
     models.test()
     return {"ok": True, "provider": store.setting("provider.name")}
 
@@ -352,7 +355,7 @@ def parse():
     made.add_argument("slug")
     command("settings get", settings_get)
     command("settings set", settings_set, 'merge {"section": {"key": value}} from standard input')
-    command("provider test", provider_test)
+    command("provider test", provider_test).add_argument("--portrait", action="store_true", help="paint one small picture")
     command("owner code", owner_code, "send the code to their address again")
     command("owner confirm", owner_confirm, "the code in their first email, so that mail from them is answered").add_argument("code")
     made = command("_run", _run)
