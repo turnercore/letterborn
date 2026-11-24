@@ -71,7 +71,7 @@ owner       {email_confirmed}; mail from them is let in once it is true
 usage       {last_run, month, total}, each {calls, input, output, cache_read, reasoning, images}, all numbers; last_run is null before the
             first run and grows while one is going, month is the calendar month (UTC). Tokens as the providers report them, 0 where
             they report none. No token is in two kinds: input is without cache_read, output without reasoning. images are pictures
-            painted; calls are those the provider answered, also if the answer could not be used. Not what Jev, Exa or Pinecone do
+            painted. A birth is in month and total only. calls are those the provider answered, also if the answer could not be used. Not what Jev, Exa or Pinecone do
 unsorted    [{id, received, state, text, files}]; state is received (to be routed by the next run) or unsorted; text is null if it could not be read
 ```
 

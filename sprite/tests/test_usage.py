@@ -83,6 +83,9 @@ def test_claude_and_codex(data, monkeypatch):
     monkeypatch.setattr(models, "_run", lambda *_: subprocess.CompletedProcess(["claude"], 0, json.dumps(said), ""))
     store.change_settings({"provider": {"name": "claude"}})
     assert models.think("plan", "hi") == "hello"
+    said |= {"is_error": True, "usage": {"input_tokens": 0, "output_tokens": 0}}  # signed out, say
+    with pytest.raises(models.ModelError):
+        models.think("plan", "hi")
 
     def codex(command, text):
         with open(command[command.index("--output-last-message") + 1], "w") as file:

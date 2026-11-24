@@ -67,7 +67,8 @@ def _run(command, text):
 
 def _ended(done, system):
     """What a program said may quote a soul, so it is passed on only when there is none in the call (`provider test`)."""
-    return f"{done.args[0]} ended with code {done.returncode}" + ("" if system else f": {(done.stderr + done.stdout)[-300:]}")
+    errors = [line for line in done.stdout.splitlines() if line.startswith('{"type":"error"')]  # Codex; the rest is what the model said
+    return f"{done.args[0]} ended with code {done.returncode}" + ("" if system else f": {(done.stderr + ''.join(errors))[-300:]}")
 
 
 def _claude(task, prompt, system, images, model):
@@ -91,7 +92,8 @@ def _claude(task, prompt, system, images, model):
         except ValueError:
             continue
         if event.get("type") == "result":
-            usage.note("claude", model or ", ".join(event.get("modelUsage") or ()), event.get("usage"))
+            if not event.get("is_error") or (event.get("usage") or {}).get("output_tokens"):
+                usage.note("claude", model or ", ".join(event.get("modelUsage") or ()), event.get("usage"))
             if event.get("is_error") or event.get("subtype") != "success":
                 raise ModelError(f"claude: {str(event.get('result') or event.get('subtype'))[:300]}")
             return event["result"]
@@ -135,13 +137,16 @@ def _codex(task, prompt, system, images, model):
 
 
 def _codex_used(done, model, images=0):
+    said = None
     for line in done.stdout.splitlines():
         try:
             event = json.loads(line)
         except ValueError:
             continue
         if isinstance(event, dict) and event.get("type") == "turn.completed":
-            usage.note("codex", model, event.get("usage"), images)
+            said = event.get("usage") or {}
+    if images or said is not None:
+        usage.note("codex", model, said, images)
 
 
 def _chat(name):
