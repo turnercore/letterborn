@@ -9,16 +9,25 @@ import shutil
 import subprocess
 import tempfile
 import urllib.error
-import urllib.request
+import urllib.parse
 from pathlib import Path
 
 from PIL import Image, ImageOps
 
-from . import fake, store
+from . import fake, paper, store
 
 TIMEOUT = 600
-OPENROUTER_MODEL = "~anthropic/claude-sonnet-latest"
-OPENROUTER_IMAGE_MODEL = "google/gemini-3.1-flash-image"
+QUICK = ("postcard",)  # tasks somebody is waiting for
+# Those with a key, which the Sprites gateway adds: the setting with the gateway address, the model, and how to have it think less.
+KEYED = {
+    "openrouter": ("provider.base_url", "~anthropic/claude-sonnet-latest", {}),
+    "openai": ("openai.connector", "gpt-6.2-sol", {"reasoning_effort": "low"}),
+    "deepseek": ("deepseek.connector", "deepseek-flash", {"thinking": {"type": "disabled"}}),
+    "gemini": ("gemini.connector", "gemini-flash-latest", {"generationConfig": {"thinkingConfig": {"thinkingLevel": "low"}}}),
+}
+IMAGE_MODELS = {
+    "openrouter": "google/gemini-3.1-flash-image", "openai": "gpt-image-2.6-sunburst", "gemini": "gemini-3.1-flash-image",
+}
 
 
 class ModelError(Exception):
@@ -123,38 +132,64 @@ def _codex(task, prompt, system, images, model):
         return answer.read_text("utf-8")
 
 
-def _openrouter(task, prompt, system, images, model):
-    content = [{"type": "text", "text": prompt}]
-    content += [{"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + _b64(i)}} for i in images]
-    messages = [{"role": "system", "content": system}] if system else []
-    reply = _openrouter_call({
-        "model": model or OPENROUTER_MODEL, "messages": [*messages, {"role": "user", "content": content}],
-    })
-    return reply.get("content") or ""
+def _chat(name):
+    """One whose API is like OpenAI's."""
+    _, default, less = KEYED[name]
+
+    def ask(task, prompt, system, images, model):
+        content = [{"type": "text", "text": prompt}]
+        content += [{"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + _b64(i)}} for i in images]
+        messages = [{"role": "system", "content": system}] if system else []
+        body = {"model": model or default, "messages": [*messages, {"role": "user", "content": content}]}
+        return _post(name, "/chat/completions", body | (less if task in QUICK else {}), _message).get("content") or ""
+
+    return ask
 
 
-def _openrouter_call(body):
-    """Through the Sprites gateway, which adds the key."""
-    base = store.setting("provider.base_url")
+def _message(reply):
+    return reply["choices"][0]["message"]
+
+
+def _gemini(task, prompt, system, images, model):
+    _, default, less = KEYED["gemini"]
+    parts = [{"inlineData": {"mimeType": "image/jpeg", "data": _b64(image)}} for image in images] + [{"text": prompt}]
+    body = {"contents": [{"role": "user", "parts": parts}]} | (less if task in QUICK else {})
+    if system:
+        body["systemInstruction"] = {"parts": [{"text": system}]}
+    said = _gemini_parts(model or default, body)
+    return "".join(part["text"] for part in said if "text" in part and not part.get("thought"))
+
+
+def _gemini_parts(model, body):
+    # Its own API: the one like OpenAI's paints with none of the current models.
+    path = f"/models/{urllib.parse.quote(model, safe='')}:generateContent"
+    return _post("gemini", path, body, lambda reply: reply["candidates"][0]["content"]["parts"])
+
+
+def _post(name, path, body, pick):
+    setting = KEYED[name][0]
+    base = store.setting(setting)
     if not base:
-        raise ModelError("provider.base_url, the OpenRouter connector's gateway address, is not set")
-    request = urllib.request.Request(
-        base.rstrip("/") + "/chat/completions", json.dumps(body).encode(), {"Content-Type": "application/json"}
-    )
+        raise ModelError(f"{setting}, the connector's gateway address, is not set")
     try:
-        with urllib.request.urlopen(request, timeout=TIMEOUT) as response:
-            return json.load(response)["choices"][0]["message"]
+        reply = paper.call(
+            base.rstrip("/") + path, "POST", json.dumps(body).encode(), {"Content-Type": "application/json"}, timeout=TIMEOUT,
+        )
+        return pick(json.loads(reply))
     except urllib.error.HTTPError as error:
-        raise ModelError(f"openrouter answered {error.code}: {error.read(300).decode(errors='replace')}") from None
+        raise ModelError(f"{name} answered {error.code}: {error.read(300).decode(errors='replace')}") from None
     except (OSError, ValueError, LookupError, TypeError) as error:
-        raise ModelError(f"openrouter: {error!r}") from None
+        raise ModelError(f"{name}: {error!r}") from None
 
 
 def _fake(task, prompt, system, images, model):
     return fake.answer(task, prompt)
 
 
-BACKENDS = {"claude": _claude, "codex": _codex, "openrouter": _openrouter, "fake": _fake}
+BACKENDS = {
+    "claude": _claude, "codex": _codex, "openrouter": _chat("openrouter"), "openai": _chat("openai"), "gemini": _gemini,
+    "deepseek": _chat("deepseek"), "fake": _fake,
+}
 
 
 def _b64(data):
@@ -196,21 +231,42 @@ def think_json(task, prompt, keys, **more):
 
 
 def portrait(description):
-    """PNG bytes, or None if the provider cannot make images."""
-    chosen = store.settings()["provider"]
-    if chosen["name"] == "codex":
-        return _codex_portrait(description, chosen.get("model"))
-    if chosen["name"] != "openrouter":
+    """PNG bytes, or None if nobody who can paint is chosen."""
+    name, model = painter()
+    if name == "codex":
+        return _codex_portrait(description, model)
+    if name not in IMAGE_MODELS:
         return None
-    reply = _openrouter_call({
-        "model": chosen.get("image_model") or OPENROUTER_IMAGE_MODEL, "modalities": ["image", "text"],
-        "messages": [{"role": "user", "content": description}],
-    })
+    model = model or IMAGE_MODELS[name]
     try:
-        image = base64.b64decode(reply["images"][0]["image_url"]["url"].split(",", 1)[1])
-    except (LookupError, TypeError, ValueError) as error:
+        if name == "gemini":
+            said = _gemini_parts(model, {
+                "contents": [{"role": "user", "parts": [{"text": description}]}],
+                "generationConfig": {"responseModalities": ["IMAGE"]},
+            })
+            image = [part["inlineData"]["data"] for part in said if "inlineData" in part and not part.get("thought")][0]
+        elif name == "openai":
+            image = _post(name, "/images/generations", {"model": model, "prompt": description}, lambda reply: reply["data"][0]["b64_json"])
+        else:
+            reply = _post(name, "/chat/completions", {
+                "model": model, "modalities": ["image", "text"], "messages": [{"role": "user", "content": description}],
+            }, _message)
+            image = reply["images"][0]["image_url"]["url"].split(",", 1)[1]
+        image = base64.b64decode(image)
+    except (LookupError, TypeError, ValueError, AttributeError) as error:
         raise ModelError(f"portrait: {error!r}") from None
     return _picture(image)
+
+
+def painter():
+    """Who paints, and the model if one was chosen."""
+    mind, chosen = store.settings()["provider"], store.settings()["portrait"]
+    name, model = chosen["provider"] or mind["name"], chosen["model"]
+    if not model and name == "openrouter":
+        model = mind.get("image_model")  # its name before others could paint
+    if not model and name == mind["name"] == "codex":
+        model = mind["model"]
+    return name, model
 
 
 def _picture(image):
@@ -245,6 +301,15 @@ def test():
 
     image = Image.new("RGB", (400, 160), "white")
     ImageDraw.Draw(image).text((40, 40), "HEDGEHOG", fill="black", font_size=60)
-    answer = think("test", "What word is in this picture? Answer with the word only.", images=[jpeg(image)])
+    try:
+        answer = think("test", "What word is in this picture? Answer with the word only.", images=[jpeg(image)])
+    except ModelError:
+        think("test", "Answer with the word yes.")  # tells why, if it does not answer at all
+        raise ModelError("it answers, but not about a picture, and letters are pictures: choose another model") from None
     if "hedgehog" not in answer.lower():
         raise ModelError(f"it answered, but could not read a picture: {answer[:100]!r}")
+
+
+def test_portrait():
+    if not portrait("A small quiet painting of one red apple on a wooden table. Generate the picture, nothing else."):
+        raise ModelError(f"{painter()[0]} cannot paint: choose who paints in portrait.provider")
