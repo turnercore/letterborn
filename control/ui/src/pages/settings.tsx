@@ -54,6 +54,7 @@ function Form({ settings, saved }: { settings: Settings; saved: (now: Settings) 
   const [paper, setPaper] = useState(settings.paper.enabled)
   const [cap, setCap] = useState(String(settings.paper.monthly_cap))
   const [colour, setColour] = useState(!!settings.paper.colour)
+  const [each, setEach] = useState(!!settings.house?.penpals_write_each_other)
   const ready = !!settings.pingen?.client_id && !!settings.owner?.postal_address
   const choices = PROVIDERS.some(([name]) => name === provider) ? PROVIDERS : [...PROVIDERS, [provider, provider, "Set from outside the panel"]]
 
@@ -76,6 +77,7 @@ function Form({ settings, saved }: { settings: Settings; saved: (now: Settings) 
         provider: { name: provider, model: model.trim() || null, image_model: image.trim() || null },
         letters: { max_pages: Number(pages) },
         paper: { enabled: paper, monthly_cap: Number(cap), colour },
+        ...(settings.house && { house: { penpals_write_each_other: each } }),
       }))
       saved(now)
       setDone(true)
@@ -129,6 +131,15 @@ function Form({ settings, saved }: { settings: Settings; saved: (now: Settings) 
           </RadioGroup>
           <FieldDescription id="pages-help">By email and on paper. Paper is printed on both sides, and more pages can cost more postage.</FieldDescription>
         </Field>
+        {settings.house && (
+          <Field orientation="horizontal" className="mt-3">
+            <FieldContent>
+              <FieldLabel htmlFor="each">Let pen pals write to each other</FieldLabel>
+              <FieldDescription id="each-help">Now and then one who lives here writes a note by hand to another. It stays in the house, so it costs no postage, and you can read it on their pages.</FieldDescription>
+            </FieldContent>
+            <Switch id="each" checked={each} onCheckedChange={(on) => { setEach(on); setDone(false) }} aria-describedby="each-help" />
+          </Field>
+        )}
       </FieldSet>
 
       <FieldSet>

@@ -50,6 +50,8 @@ export type Letter = {
     choices?: string[]
   } | null
 }
+/** A letter from one pen pal to another. Either may have moved out since. */
+export type Between = { id: string; from: string; to: string; from_name: string; to_name: string; written: string; text: string; pages: string[] }
 export type Penpal = {
   pal: string
   name: string
@@ -62,6 +64,7 @@ export type Penpal = {
   weather: { now: string; temperature: number } | null
   totals: NonNullable<Pal["totals"]>
   letters: Letter[]
+  between?: Between[]
   diary: { date: string; text: string; published: boolean }[]
   activity: Activity[]
 }
@@ -91,6 +94,7 @@ export type Status = {
     started: string
     finished: string | null
     errors: number
+    only?: "post" | "diary" | null
     lines?: { pal: string | null; text: string; error: string | null }[]
   } | null
   births: Birth[]
@@ -116,6 +120,7 @@ export type Settings = {
   letters: { max_pages: number }
   paper: { enabled: boolean; monthly_cap: number; colour?: boolean }
   pingen?: { client_id?: string }
+  house?: { penpals_write_each_other: boolean }
 }
 
 export type PaperTest = { ok: boolean; pingen: { ok: boolean; message: string }; dropscan: { ok: boolean; message: string; begun: string | null } }

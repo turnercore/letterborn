@@ -14,7 +14,7 @@ import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
 import { Spinner } from "@/components/ui/spinner"
 import { Textarea } from "@/components/ui/textarea"
 import { Waking } from "@/components/waking"
-import { api, picture, type HomeReply, type Letter, type Penpal } from "@/lib/api"
+import { api, picture, type Between, type HomeReply, type Letter, type Penpal } from "@/lib/api"
 import { go, usePath } from "@/lib/router"
 import { useAction, useLoad } from "@/lib/use-load"
 import { count, plainDate, when } from "@/lib/words"
@@ -74,6 +74,30 @@ export function PenpalPage() {
           ))}
         </ol>
       </section>
+      {!!pal.between?.length && (
+        <section aria-labelledby="between" className="mt-6 flex flex-col gap-10">
+          <div>
+            <h2 id="between" className="text-2xl font-semibold">
+              Between pen pals
+            </h2>
+            <p className="text-muted-foreground">Letters that never left the house.</p>
+          </div>
+          <ol className="grid gap-x-12 gap-y-10 md:grid-cols-2">
+            {pal.between.slice(0, 4).map((one) => (
+              <Note key={one.id} pal={pal} one={one} />
+            ))}
+          </ol>
+          {pal.between.length > 4 && (
+            <More name={count(pal.between.length - 4, "earlier letter")}>
+              <ol className="grid gap-x-12 gap-y-10 pt-4 md:grid-cols-2">
+                {pal.between.slice(4).map((one) => (
+                  <Note key={one.id} pal={pal} one={one} />
+                ))}
+              </ol>
+            </More>
+          )}
+        </section>
+      )}
       <section aria-labelledby="diary" className="mt-6 flex flex-col gap-6">
         <h2 id="diary" className="text-2xl font-semibold">
           Diary
@@ -248,6 +272,21 @@ function Head({ title, channel, text }: { title: string; channel: string; text: 
       </h3>
       <p className="text-muted-foreground">{text}</p>
     </div>
+  )
+}
+
+function Note({ pal, one }: { pal: Penpal; one: Between }) {
+  return (
+    <li className="flex min-w-0 flex-col gap-4 border-t border-input pt-6">
+      <div>
+        <h3 className="text-lg font-semibold">
+          {one.from_name} to {one.to_name}
+        </h3>
+        <p className="text-muted-foreground first-letter:uppercase">{when(one.written)}</p>
+      </div>
+      {one.pages.length > 0 && <Sheets pages={one.pages.map((page) => picture(pal.pal, page))} of={`${one.from_name}’s letter to ${one.to_name}`} />}
+      <Words text={one.text} open={!one.pages.length} />
+    </li>
   )
 }
 

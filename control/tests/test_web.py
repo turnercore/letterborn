@@ -119,7 +119,7 @@ def test_wizard_then_overview(client, home):
     reply = client.get("/api/overview", **HTTPS)
     assert reply.json["status"] == {"pals": []} and reply.headers["Cache-Control"] == "no-store"
     assert home.calls == [("status",)]  # reading starts nothing
-    client.post("/api/run", **HTTPS)
+    client.post("/api/run", json={}, **HTTPS)
     assert home.calls[-1] == ("run", "--force")
 
 
@@ -136,6 +136,9 @@ def test_settings_travel_on_standard_input(client, home):
 @pytest.mark.parametrize(
     "path, body, command",
     [
+        ("run", {}, ("run", "--force")),
+        ("run", {"only": "post"}, ("run", "--force", "--only", "post")),
+        ("run", {"only": "diary"}, ("run", "--force", "--only", "diary")),
         ("candidates", {"place": {"id": 5}}, ("pal", "candidate", "--place=5")),
         ("candidates", {"place": None, "portrait": False}, ("pal", "candidate", "--random", "--no-portrait")),
         ("candidates", {}, ("pal", "candidate", "--random")),
@@ -151,6 +154,13 @@ def test_the_wizard_runs_commands(client, home, path, body, command):
     sign_in(client)
     assert client.post(f"/api/{path}", json=body, **HTTPS).status_code == 200
     assert home.calls == [command]
+
+
+@pytest.mark.parametrize("only", ["all", "--wait", ["post"], 1])
+def test_only_known_parts_of_a_run_are_started(client, home, only):
+    sign_in(client)
+    assert client.post("/api/run", json={"only": only}, **HTTPS).status_code == 400
+    assert not home.calls
 
 
 @pytest.mark.parametrize("bad", [[], "x", 5, {"id": "--random"}, {"lat": 1}])
@@ -205,7 +215,8 @@ def test_a_missing_key_is_said(client, home, body):
 
 
 @pytest.mark.parametrize("path", [
-    "penpals/x/SOUL.md", "penpals/x/letters/0001-out/letter.json", "penpals/x/letters/0001-out/page-1.svg", "penpals/x/letters/0001-in-1.json",
+    "penpals/x/SOUL.md", "penpals/x/letters/0001-out/letter.json", "penpals/x/letters/0001-out/page-1.svg", "penpals/x/letters/0001-in-1.json", "penpals/x/between/a/page-1.png",
+    "penpals/x/between/20261124T101119123456-0a9f/letter.md", "penpals/x/between/../letters/page-1.png",
     "penpals/x/letters/..%2f0001-out/page-1.png", "penpals/..%2fx/letters/0001-in-1.png", "penpals/..",
     "penpals/x/letters/0001-out/../page-1.png", "penpals/-x", "unsorted/a/x.pdf", "unsorted/a/1.json", "pages/x/1.png", "pages/..%2fx/1.jpg", "pages/-x/1.jpg", "penpals/x/letters/1/pages", "unsorted/..%2fa/1.png",
 ])
@@ -217,7 +228,8 @@ def test_only_letters_are_shown(client, home, path):
 
 @pytest.mark.parametrize("path, kind", [
     ("penpals/x/letters/0000-out/page-1.png", "image/png"), ("penpals/x/letters/0002-in-1.jpg", "image/jpeg"),
-    ("penpals/x/letters/0000-out/page-1.json", "application/json"), ("unsorted/ab-1/1.pdf", "application/pdf"),
+    ("penpals/x/letters/0000-out/page-1.json", "application/json"), ("penpals/x/between/20261124T101119123456-0a9f/page-2.png", "image/png"),
+    ("unsorted/ab-1/1.pdf", "application/pdf"),
 ])
 def test_a_page_is_shown(client, home, path, kind):
     sign_in(client)
@@ -225,7 +237,7 @@ def test_a_page_is_shown(client, home, path, kind):
     home.file = lambda path: asked.append(path) or (4, iter([b"pa", b"ge"]))
     reply = client.get(f"/api/{path}", **HTTPS)
     assert reply.data == b"page" and reply.mimetype == kind and reply.headers["Content-Length"] == "4"
-    ours = "-out/page-1." in path  # and may be kept a while; what came in may not
+    ours = "/page-" in path  # and may be kept a while; what came in may not
     assert reply.headers["Cache-Control"] == ("private, max-age=600" if ours else "no-store")
     assert reply.headers.get("Content-Disposition") == ("attachment" if kind.endswith("pdf") else None)
     assert asked == [f"/data/{path}"]
