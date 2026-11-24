@@ -29,16 +29,20 @@ class LetterError(Exception):
 
 def _ledgers():
     """Everyone's, archived pen pals' too."""
-    return [path for where in ("penpals", "archive") for path in (store.data() / where).glob("*/ledger.json")]
+    return [path for where in ("penpals", "archive") for path in (store.data() / where).glob("[!.]*/ledger.json")]
 
 
 def _given(source):
     """Does a pen pal have this already?"""
     for path in _ledgers():
         try:
-            seen = any(entry.get("source") == source for entry in store.read_json(path)["letters"].values())
-        except ValueError:  # one unreadable ledger must not stop everyone's post, nor bring old letters back
-            seen = json.dumps(source) in path.read_text("utf-8", "replace")
+            text = path.read_text("utf-8", "replace")
+        except FileNotFoundError:  # archived just now
+            return _given(source)
+        try:
+            seen = any(entry.get("source") == source for entry in json.loads(text)["letters"].values())
+        except Exception:  # one unreadable ledger must not stop everyone's post, nor bring old letters back
+            seen = json.dumps(source, ensure_ascii=False) in text
         if seen:
             return True
     return False
@@ -160,9 +164,10 @@ def route(folder, living):
     item = store.read_json(folder / "item.json")
     if item["state"] != "received":
         return
-    whose = next((one for one in living if one.slug == item.get("to")), None) or _thread(item["answers"], living)
+    to = item.get("to")
+    whose = next((one for one in living if one.slug == to), None) if to else _thread(item["answers"], living)
     try:
-        if not whose:
+        if not whose and not to:  # one for somebody who is gone is the owner's to assign
             if item["text"] is None:
                 item["text"] = transcribe_files(_scans(folder))
                 store.write_json(folder / "item.json", item)
@@ -507,7 +512,7 @@ def send(pal, number, entry, ask_only=False):
         try:
             provider_id = post.find(payload)
         except Exception as error:
-            return save("sending", f"not known yet whether it was sent: {error!r}")
+            return save("sending", f"not known yet whether it was sent ({type(error).__name__})")
         if provider_id:
             return sent(provider_id)
     if ask_only:
@@ -555,7 +560,7 @@ def send(pal, number, entry, ask_only=False):
         del reply["sending_at"]
         return save("failed", str(error))
     except Exception as error:
-        return save("sending", f"not known yet whether it was sent: {error!r}")
+        return save("sending", f"not known yet whether it was sent ({type(error).__name__})")
     sent(provider_id)
 
 

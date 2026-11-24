@@ -334,6 +334,21 @@ def test_a_letter_of_an_archived_pen_pal_does_not_come_again(data, margriet):
     letters.receive(margriet, item.source, item.kind, item.files, "Hello")
     pals.archive("margriet")
     assert letters._seen("agentmail:1") and not letters._seen("agentmail:2")
+    archived = next((data / "archive").glob("*/ledger.json"))
+    archived.write_text('{"letters": {"0001": {"source": "box:é"')
+    assert letters._seen("box:é") and not letters._seen("box:2")
+    archived.write_text('{"letters": [1]}')
+    assert not letters._seen("box:2")
+
+
+def test_a_letter_for_somebody_who_is_gone_is_the_owners_to_assign(data, margriet, monkeypatch):
+    monkeypatch.setattr(letters, "_whose", lambda *_: margriet)
+    monkeypatch.setattr(letters, "_thread", lambda *_: margriet)
+    monkeypatch.setattr(post, "fetch", lambda: [post.Item("box:1", "box", [drop(data, "x.txt")], lambda: None, to="gone")])
+    letters.fetch()
+    letters.route(letters.unsorted()[0], pals.pals())
+    assert len(letters.unsorted()) == 1 and "0001" not in margriet.ledger()["letters"]
+    assert store.read_json(letters.unsorted()[0] / "item.json")["state"] == "unsorted"
 
 
 @pytest.mark.parametrize("paper", [False, True])
