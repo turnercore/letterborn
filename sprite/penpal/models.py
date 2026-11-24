@@ -23,6 +23,7 @@ KEYED = {
     "openrouter": ("provider.base_url", "~anthropic/claude-sonnet-latest", {}),
     "openai": ("openai.connector", "gpt-6.2-sol", {"reasoning_effort": "low"}),
     "deepseek": ("deepseek.connector", "deepseek-flash", {"thinking": {"type": "disabled"}}),
+    "ollama": ("ollama.connector", "deepseek-v4.1-flash", {"reasoning_effort": "none"}),
     "gemini": ("gemini.connector", "gemini-flash-latest", {"generationConfig": {"thinkingConfig": {"thinkingLevel": "low"}}}),
 }
 IMAGE_MODELS = {
@@ -232,7 +233,7 @@ def _fake(task, prompt, system, images, model):
 
 BACKENDS = {
     "claude": _claude, "codex": _codex, "openrouter": _chat("openrouter"), "openai": _chat("openai"), "gemini": _gemini,
-    "deepseek": _chat("deepseek"), "fake": _fake,
+    "deepseek": _chat("deepseek"), "ollama": _chat("ollama"), "fake": _fake,
 }
 
 
@@ -318,7 +319,7 @@ def painter():
     """Who paints, and the model if one was chosen. Unless somebody was, whoever writes; if they cannot, the one that has a connector."""
     mind, chosen = store.settings()["provider"], store.settings()["portrait"]
     name, model = chosen["provider"] or mind["name"], chosen["model"]
-    if not chosen["provider"] and name in ("claude", "deepseek"):
+    if not chosen["provider"] and name in ("claude", "deepseek", "ollama"):
         able = [one for one in IMAGE_MODELS if store.setting(KEYED[one][0])]
         name = able[0] if len(able) == 1 else name  # of several, the owner chooses
     if not model and name == "openrouter":

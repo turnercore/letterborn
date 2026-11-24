@@ -3,8 +3,17 @@
 import time
 import traceback
 from contextlib import contextmanager
+from contextvars import ContextVar
 
 from . import store
+
+_judged = ContextVar("judged", default=None)
+
+
+def judged(said):
+    """Keep what Jev said with the step that is being timed."""
+    if _judged.get() is not None:
+        _judged.get().append(said)
 
 
 class Log:
@@ -27,11 +36,13 @@ class Log:
 
     @contextmanager
     def timed(self, name):
-        begun = time.monotonic()
+        begun, said = time.monotonic(), []
+        before = _judged.set(said)
         try:
             yield
         finally:
-            self.record["steps"].append({"step": name, "seconds": round(time.monotonic() - begun, 1)})
+            _judged.reset(before)
+            self.record["steps"].append({"step": name, "seconds": round(time.monotonic() - begun, 1)} | ({"judged": said} if said else {}))
             self.save()
 
     def error(self, name, error):

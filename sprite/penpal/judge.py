@@ -4,17 +4,24 @@ import json
 import re
 
 from . import models, paper, store
+from .log import judged
 
 SURE = 0.8
 
 
 def decide(question, about, choices=("yes", "no")):
     """One of `choices`. Raises if there is no clear answer, so a caller never mistakes silence for a "no"."""
-    return _jev(question, about, choices) or _model(question, about, choices)
+    said = _jev(question, about, choices)
+    if not said:
+        return _model(question, about, choices)
+    judged(said)
+    if not said["sure"]:
+        said["then"] = _model(question, about, choices)
+    return said.get("then", said["answer"])
 
 
 def _jev(question, about, choices):
-    """Jev's answer, through its connector, or None: https://docs.typesafe.ai/api/system-one"""
+    """Jev's answer, how likely it is, and whether that is enough, through its connector, or None: https://docs.typesafe.ai/api/system-one"""
     base = store.setting("typesafe.connector")
     if not base:
         return None
@@ -36,7 +43,8 @@ def _jev(question, about, choices):
         return None
     best = max(chances, key=chances.get)
     # Any mood will do, so the likeliest is taken. A yes, a no or a letter's owner has to be sure.
-    return best if chances[best] >= SURE or not (yes_or_no or "none" in choices) else None
+    sure = chances[best] >= SURE or not (yes_or_no or "none" in choices)
+    return {"answer": best, "confidence": round(chances[best], 3), "sure": sure}
 
 
 def _model(question, about, choices):
