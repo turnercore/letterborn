@@ -67,6 +67,18 @@ def _webp(path, width):
         return out.getvalue(), image.size
 
 
+def _strokes(path):
+    """The pen's movements in a stroke file and nothing else it may hold, or None: the page then shows the picture."""
+    try:
+        drawn = json.loads(path.read_text())
+        kept = {key: drawn[key] for key in ("size", "pen_width", "ink", "strokes")}
+        width, height = kept["size"]
+        if width > 0 and height > 0 and kept["strokes"] and all(kept["strokes"]):
+            return json.dumps(kept, separators=(",", ":")).encode()
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+
+
 def _index(living):
     cards = "\n".join(
         f'<li><a href="/{p.slug}/"><img src="/{p.slug}/signature.webp" alt="{escape(p.setup["name"])}">'
@@ -101,10 +113,10 @@ def _pen_pal(pal):
         if not path.exists():
             return ""
         files[f"{slug}/{target}"], (w, h) = _webp(path, width)
-        drawn, written = path.with_suffix(".json"), ""
-        if kind.startswith(("signature", "sheet")) and drawn.exists():
+        written = ""
+        if kind.startswith(("signature", "sheet")) and (drawn := _strokes(path.with_suffix(".json"))):
             strokes = f"{slug}/{target}".replace(".webp", ".json")
-            files[strokes] = drawn.read_bytes()
+            files[strokes] = drawn
             written = f' data-strokes="/{strokes}"'
         return f'<img class="{kind}" src="/{slug}/{target}" width="{w}" height="{h}" alt="{escape(alt)}"{written}>'
 
@@ -179,8 +191,11 @@ for (const t of document.querySelectorAll("time[data-zone]"))
 # The drawing is as letterborn.elephanthand.com does it (public/site.js in letterborn-site).
 WRITING = """<script>
 const still = matchMedia("(prefers-reduced-motion: reduce)");
+let enough = false;
 let asked, written;  // one hand writes: each waits for the one before, in the order of the page
 for (const img of document.querySelectorAll("img[data-strokes]")) still.matches ? show(img) : wait(img);
+
+addEventListener("enough", () => enough = true);
 
 function show(img) { img.removeAttribute("data-strokes"); }  // the style sheet hides it while it has this
 
@@ -194,7 +209,7 @@ function wait(img) {
     const begun = performance.now();
     try {
       const page = await here;
-      if (!still.matches && performance.now() - begun < 3000) write(img, page);
+      if (!enough && !still.matches && performance.now() - begun < 3000) write(img, page);
     } catch {}
     show(img);
   });
@@ -218,12 +233,18 @@ function write(img, {size, pen_width, ink: colour, strokes}) {
   written = new Promise((resolve) => finish = resolve);
   const button = Object.assign(document.createElement("button"), {type: "button", textContent: "Show it all"});
   let done = false, stroke = 0, point = 0, budget = 0, time = 0, before;
-  const stop = () => {
+  const end = () => {
     done = true;
-    finish();
+    away.disconnect();
+    if (document.activeElement === button) canvas.closest("a").focus({preventScroll: true});
     button.remove();
+    finish();
+  };
+  const stop = () => {
+    end();
     canvas.replaceWith(img);
   };
+  const away = new IntersectionObserver((changes) => changes[changes.length - 1].isIntersecting || stop());  // do not keep the next waiting
   const tick = () => {
     if (done) return;
     try {
@@ -245,16 +266,17 @@ function write(img, {size, pen_width, ink: colour, strokes}) {
         }
       }
       ink.stroke();
+      if (stroke < strokes.length) return requestAnimationFrame(tick);
     } catch {
       return stop();
     }
-    if (stroke < strokes.length) return requestAnimationFrame(tick);
-    finish();
-    button.remove();  // the drawing stays: it is sharper than the picture
+    end();  // the drawing stays: it is sharper than the picture
   };
   img.replaceWith(canvas);
   canvas.closest("a")?.after(button);
-  button.addEventListener("click", stop);
+  away.observe(canvas);
+  button.addEventListener("click", () => dispatchEvent(new Event("enough")));
+  addEventListener("enough", () => done || stop());
   still.addEventListener("change", stop, {once: true});
   addEventListener("resize", () => canvas.clientWidth === width || stop());  // the drawing has one size
   for (const event of ["beforeprint", "pagehide"]) addEventListener(event, stop, {once: true});
@@ -302,8 +324,8 @@ article p + p { text-indent: 1.5rem; }
 aside { display: grid; gap: 2.25rem; font-size: 1rem; line-height: 1.5; }
 aside ul { padding: 0; list-style: none; display: grid; gap: .75rem; }
 aside li a { color: var(--faint); }
-.first a { display: block; margin-bottom: 1rem; }
-.first button { border: 0; padding: 0; margin-bottom: 1rem; background: none; color: inherit; font: inherit; text-decoration: underline; cursor: pointer; }
+.first a { display: block; margin-bottom: 2rem; }
+.first button { display: block; height: 2rem; margin-top: -2rem; /* between two pages, so nothing moves when it goes */ border: 0; padding: 0; background: none; color: inherit; font: inherit; text-decoration: underline; cursor: pointer; }
 .sheet { background: white url(/paper.png) 0 0 / 20.65%; box-shadow: 0 1px 0 var(--rule), 3px 4px 0 #d5e0f0; }
 .index { display: block; }
 .index h1 { font-size: 2rem; margin-bottom: 2rem; }

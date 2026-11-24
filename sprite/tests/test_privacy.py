@@ -80,14 +80,21 @@ def test_an_unchecked_intro_letter_is_not_shown(data, margriet):
     assert not list((data / "public/margriet").glob("first-letter*"))
 
 
-def test_a_page_without_strokes_stays_a_picture(data, margriet):
-    public = data / "public/margriet"
-    assert (public / "first-letter-1.json").read_bytes() == (margriet.dir / "letters/0000-out/page-1.json").read_bytes()
+def test_only_whole_strokes_are_public_and_nothing_else_in_the_file(data, margriet):
+    public, page = data / "public/margriet", margriet.dir / "letters/0000-out/page-1.json"
+    drawn = json.loads(page.read_text())
+    assert json.loads((public / "first-letter-1.json").read_text()) == drawn
+    page.write_text(json.dumps(drawn | {"note": "MARK"}))
+    pages.build()
+    assert json.loads((public / "first-letter-1.json").read_text()) == drawn
     assert (public / "index.html").read_text().count("data-strokes=") == 2
     (margriet.dir / "signature.json").unlink()
-    (margriet.dir / "letters/0000-out/page-1.json").unlink()
-    pages.build()
-    assert "data-strokes=" not in (public / "index.html").read_text() and not list(public.glob("[!c]*.json"))
+    broken = [{"strokes": []}, {"strokes": [[]]}, {"size": [0, 0]}, {"size": None}]
+    for text in ['{"size": [1', "[]", "{}", *(json.dumps(drawn | change) for change in broken)]:
+        page.write_text(text)
+        pages.build()
+        assert "data-strokes=" not in (public / "index.html").read_text(), text
+        assert not list(public.glob("first-letter-*.json")) and not (public / "signature.json").exists()
 
 
 def test_a_hand_made_entry_is_private(data, margriet):
