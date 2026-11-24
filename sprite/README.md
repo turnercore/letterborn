@@ -27,6 +27,7 @@ Everything the control app does goes through `python -m penpal <command>`. Each 
 | `pal soul SLUG` | `{"pal": slug, "soul": text}`. Only for the panel, behind its sign-in: it is never published or logged |
 | `pal soul SLUG --set` | `{"pal": slug, "ok": true}` after replacing `SOUL.md` with standard input, from the next step of a run on. Empty input, more than 20000 characters or a NUL is an error |
 | `letter release SLUG NUMBER`, `letter redraw SLUG NUMBER` | `{"pal", "letter", "status"}`. For a letter held because it did not look right: the next run sends it as it is, or draws and looks at it again. Until then the last one wins |
+| `letter pages SLUG NUMBER`, `unsorted pages ID` | `{"pages": [absolute paths]}`. The scans and photos of a letter from the owner as JPEGs in `/data/cache`, made again if they are gone. `[]` for a letter that is only text |
 | `unsorted assign ID SLUG` | `{"unsorted": id, "pal": slug}`. The letter is answered on the next run |
 | `post seen SOURCE` | `{"seen": source}`. That item (its id in `post.fetch`) is never fetched: for a letter already answered. Do it before a run sees the item |
 | `settings get` | All settings, `pingen.client_secret` masked as `********` |
