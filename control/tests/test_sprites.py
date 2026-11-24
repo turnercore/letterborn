@@ -1,10 +1,11 @@
 import io
+import subprocess
 import tarfile
 
 import pytest
 
 from control import __main__ as cli
-from control.home import BASE, VERSION, CommandFailed, Home, NotInstalled, from_environment
+from control.home import BASE, OURS, VERSION, CommandFailed, Home, NotInstalled, from_environment
 from control.sprites import Sprites, SpritesError, parse_exec
 
 from .fake_sprites import TOKEN, FakeSprites
@@ -20,7 +21,7 @@ def fake():
 
 @pytest.fixture
 def home(fake):
-    return Home("my-app-home", Sprites(TOKEN, fake.url))
+    return Home("my-app", Sprites(TOKEN, fake.url))
 
 
 def says(stdout, code=0):
@@ -50,24 +51,15 @@ def test_errors_carry_the_status_and_never_the_token(fake):
 
 def test_build_makes_a_public_home_and_can_be_repeated(fake, home):
     home.build()
-    sprite = fake.sprites["my-app-home"]
+    sprite = fake.sprites["letterborn"]
     sprite["services"]["diary"]["status"] = "stopped"
     home.build()
-    assert list(fake.sprites) == ["my-app-home"] and sprite["public"]
+    assert list(fake.sprites) == ["letterborn"] and sprite["public"]
     assert sprite["services"]["diary"]["status"] == "running"
     assert sprite["services"]["diary"]["definition"]["args"][-1] == "/data/public"
     assert f"{BASE}/install.sh" in sprite["files"]
     upload = tarfile.open(fileobj=io.BytesIO(sprite["files"][f"{BASE}/upload.tar.gz"]))
     assert upload.extractfile("VERSION").read().decode() == f"{VERSION}\n"
-
-
-def test_build_leaves_someone_elses_sprite_alone(fake, home):
-    home.sprites.create(home.name)
-    fake.reply = says("", 1)  # it has no pen pal folder
-    with pytest.raises(CommandFailed, match="already a Sprite"):
-        home.build()
-    sprite = fake.sprites[home.name]
-    assert not sprite["public"] and not sprite["files"] and not sprite["services"]
 
 
 def test_state(fake, home):
@@ -92,7 +84,7 @@ def test_penpal_runs_the_cli_and_reads_its_json(fake, home):
     home.sprites.create(home.name)
     fake.reply = says('{"run": "r1"}')
     assert home.penpal("run", "--force") == {"run": "r1"}
-    assert fake.sprites["my-app-home"]["commands"][-1][-2:] == ["run", "--force"]
+    assert fake.sprites["letterborn"]["commands"][-1][-2:] == ["run", "--force"]
     fake.reply = says("boom", 1)
     with pytest.raises(CommandFailed, match="boom"):
         home.penpal("run")
@@ -126,18 +118,52 @@ def test_update_only_touches_an_out_of_date_home(fake, home):
     home.sprites.create(home.name)
     fake.reply = says(f"{VERSION}\nidle\n0\nDone\n")
     assert cli.update(home)["home"] == "ready"
-    assert not fake.sprites["my-app-home"]["files"]
-    fake.reply = lambda argv: says("old\nidle\n0\nDone\n")(argv)
+    assert not fake.sprites["letterborn"]["files"]
+    fake.reply = says("old\nidle\n0\nDone\n")
     assert cli.update(home)["home"] == "installing"
-    assert fake.sprites["my-app-home"]["files"]
+    assert fake.sprites["letterborn"]["files"]
     # Nothing is being installed and the old version is still there.
     assert cli.report(home.state())["home"] == "failed"
 
 
-def test_the_home_is_named_after_the_app_unless_told_otherwise(monkeypatch):
+def test_the_home_is_named_letterborn_unless_told_otherwise(monkeypatch):
     monkeypatch.setenv("FLY_APP_NAME", "my-app")
     monkeypatch.setenv("SPRITES_TOKEN", TOKEN)
     monkeypatch.delenv("SPRITE_NAME", raising=False)
-    assert from_environment().name == "my-app-home"
-    monkeypatch.setenv("SPRITE_NAME", "my-app-home-2")
-    assert from_environment().name == "my-app-home-2"
+    assert from_environment().name == "letterborn"
+    monkeypatch.setenv("SPRITE_NAME", "penpal-dev-home-2")
+    assert from_environment().name == "penpal-dev-home-2"
+
+
+@pytest.mark.parametrize("marker", [None, "", "other-app", "my-app-2", "my-app"])
+def test_only_this_apps_own_home_is_touched(fake, tmp_path, marker):
+    ran = []
+
+    def really_run(argv):
+        ran.append(argv)
+        # Only the guard: what follows it would need a real Sprite.
+        guard = [OURS.replace(BASE, str(tmp_path)) if part.startswith(OURS) else part for part in argv]
+        done = subprocess.run(guard, capture_output=True)
+        return b"\x01" + done.stdout + bytes([3, done.returncode])
+
+    if marker is not None:
+        (tmp_path / "app").write_text(marker)
+    home = Home("my-app", Sprites(TOKEN, fake.url), "mine")
+    home.sprites.create("mine")
+    fake.reply = lambda argv: really_run(argv) if OURS in argv[2] else b"\x03\x00"
+    uses = (home.state, lambda: home.penpal("status"), home.build)
+    if marker == "my-app":
+        home.state()
+        home.build()
+        assert fake.sprites["mine"]["public"]
+        return
+    for use in uses:
+        with pytest.raises(CommandFailed, match=f"called mine.*{marker or 'delete it'}.*SPRITE_NAME"):
+            use()
+    assert not fake.sprites["mine"]["files"] and not fake.sprites["mine"]["public"]
+    assert len(ran) == len(uses)
+
+
+def test_a_new_home_says_whose_it_is(fake, home):
+    home.build()
+    assert fake.sprites["letterborn"]["files"][f"{BASE}/app"] == b"my-app"
