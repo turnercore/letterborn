@@ -28,4 +28,4 @@ def answer(task, prompt):
         return "no" if "no" in choices else "none" if "none" in choices else choices[0]
     if task == "soul":  # no two share a name
         return ANSWERS[task].replace("Margriet", next(n for n in ("Margriet", "Fenna", "Sjoerd", "Wiebe") if n not in prompt))
-    return ANSWERS[task.removesuffix("-again").removesuffix("-shorter")]
+    return ANSWERS[task.removesuffix("-again").removesuffix("-length")]
