@@ -56,6 +56,17 @@ def fetch(base, folder, seen, scanbox=None, token=None):
     return [_fetch(base, Path(folder), m, token) for m in new]
 
 
+def check(base, scanbox):
+    """The mailings, if they and their scans can be read. Raises if not."""
+    found = list_mailings(base, scanbox)
+    try:
+        _get(base, f"/mailings/{uuid.UUID(int=0)}/pdf", None)  # no such letter, so none is opened
+    except urllib.error.HTTPError as e:
+        if e.code != 404:  # a connector that allows the list alone answers 403
+            raise
+    return found
+
+
 def _fetch(base, folder, mailing, token):
     id, status, scanned = mailing["uuid"], mailing["status"], mailing.get("scanned_at")
     # Not `status` alone: a scanned letter goes on to be destroyed or forwarded, and its scan stays.
@@ -70,10 +81,10 @@ def _fetch(base, folder, mailing, token):
     except urllib.error.HTTPError as e:
         if e.code != 404:
             return Mailing(id, "failed", None, f"Dropscan answered {e.code} for its scan.")
-        # A 404 means the scan is not there yet, or that it has no PDF and never will. A day tells them apart.
+        # A 404 means the scan is not there yet, or that it has no PDF and never will. After a day the owner is told.
         if datetime.now(timezone.utc) - datetime.fromisoformat(scanned) < timedelta(days=1):
             return Mailing(id, "not-scanned", None, "It was scanned, and the PDF is not ready yet.")
-        return Mailing(id, "no-scan", None, "Dropscan has no PDF of it. It may not be a letter; look in Dropscan.")
+        return Mailing(id, "failed", None, "Dropscan has no PDF of it. It may not be a letter; look in Dropscan.")
     except OSError as e:
         return Mailing(id, "failed", None, f"Its scan could not be downloaded: {e}")
     if not pdf.startswith(b"%PDF-") or b"%%EOF" not in pdf[-1024:]:
