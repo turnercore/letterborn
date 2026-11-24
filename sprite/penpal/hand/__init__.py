@@ -34,7 +34,7 @@ class LetterTooLong(ValueError):
 
 def render_letter(
     text, out_dir, *, style, bias, variant="plain", recipient=None, name=None, place=None, portrait=None, colour=False,
-    max_pages=2, seed=None, line_seeds={},
+    max_pages=2, seed=None, line_seeds={}, texture=True,
 ):
     """Write `text` by hand into page-1.png, ... and letter.pdf in `out_dir`.
 
@@ -52,6 +52,8 @@ def render_letter(
     seed: the same seed, text and hand give the same pages; None is different every time.
     line_seeds: {index in Letter.lines: seed} draws those lines anew. With the same seed, text and
     hand, every other line keeps its shape; the size of the whole letter may change a little.
+
+    texture: paper behind the ink on the page images, which are only for screens. The PDF never has it.
 
     Raises LetterTooLong, before drawing anything, if the text needs more than max_pages
     pages; it never shortens a letter. Raises LineUnfinished, before writing anything,
@@ -104,7 +106,7 @@ def render_letter(
         (out_dir / f"page-{number}.png").unlink(missing_ok=True)
     paths = [out_dir / f"page-{i + 1}.png" for i in range(n_pages)]
     for path, strokes in zip(paths, pages):
-        layout.draw_png(path, strokes, ink)
+        layout.draw_png(path, strokes, ink, layout.TEXTURE if texture else layout.PLAIN)
     pdf = out_dir / "letter.pdf"
     layout.draw_pdf(pdf, pages, ink, cover)
     return Letter(paths, pdf, lines)

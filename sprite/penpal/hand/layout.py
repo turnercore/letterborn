@@ -45,6 +45,9 @@ GREETING = (LEFT, 90, 24)  # the first line, when the place is at the top right
 PLACE = (128, 74)
 
 # The cover sheet, for every pen pal: the address, then below the window who the letter is from.
+TEXTURE = Image.open(Path(__file__).parent / "texture.png")  # repeats without seams, in a few colours
+PLAIN = Image.new("P", (1, 1))
+PLAIN.putpalette((255, 255, 255))
 WORDMARK = json.loads((Path(__file__).parent / "letterborn.json").read_text("utf-8"))  # the service's name, drawn
 WORDMARK_AT = 85, 279
 PORTRAIT_TOP, PORTRAIT_MOST = 122, (110, 101)
@@ -208,7 +211,7 @@ def lay_out_address(recipient):
     raise ValueError(f"the address does not fit its window ({width} x {height} mm) at 10 pt: {len(lines)} lines")
 
 
-def draw_png(path, strokes, ink):
+def draw_png(path, strokes, ink, paper):
     zoom = 2
     px = DPI / 25.4 * zoom
     mask = Image.new("L", (2480 * zoom, 3508 * zoom), 255)
@@ -220,7 +223,15 @@ def draw_png(path, strokes, ink):
             draw.line(points, fill=0, width=round(pen), joint="curve")
         for x, y in (points[0], points[-1]):
             draw.ellipse((x - pen / 2, y - pen / 2, x + pen / 2, y + pen / 2), fill=0)
-    page = ImageOps.colorize(mask.reduce(zoom), ink, "white").quantize(16)
+    # Every shade of the paper under every step of ink. A palette and repeating rows keep a page small.
+    steps = zoom * zoom + 1
+    shades = np.array(paper.getpalette()).reshape(-1, 3)
+    inked = np.round((1 - np.asarray(mask.reduce(zoom)) / 255) * (steps - 1)).astype(int)
+    height, width = inked.shape
+    under = np.asarray(paper)[np.arange(height)[:, None] % paper.height, np.arange(width) % paper.width]
+    page = Image.fromarray((inked * len(shades) + under).astype(np.uint8), "P")
+    part = np.arange(steps)[:, None, None] / (steps - 1)
+    page.putpalette(np.round(shades * (1 - part) + np.array(ink) * part).astype(np.uint8).tobytes())
     page.save(path, dpi=(DPI, DPI), optimize=True)
 
 
