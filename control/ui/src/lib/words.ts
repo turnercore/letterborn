@@ -1,4 +1,4 @@
-import type { Activity, Letter, Overview, Settings, Waiting } from "@/lib/api"
+import type { Activity, Judged, Letter, Overview, Settings, Waiting } from "@/lib/api"
 
 const DAY = 24 * 60 * 60 * 1000
 
@@ -66,6 +66,9 @@ export function nextRun(lastPing: string, now = Date.now()) {
   const last = new Date(lastPing).getTime()
   return last + Math.max(1, Math.ceil((now - last) / DAY)) * DAY
 }
+
+export const judged = ({ answer, confidence, sure, then }: Judged) =>
+  `Jev: ${answer}, ${Math.round(confidence * 100)}% sure${sure ? "" : `, not enough${then ? `; the writer decided ${then}` : ""}`}`
 
 export function say({ kind, name, letter: number, channel, date, to_name, proactive }: Activity) {
   const who = name ?? "A pen pal"

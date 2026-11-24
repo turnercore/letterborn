@@ -16,7 +16,7 @@ import { Spinner } from "@/components/ui/spinner"
 import { api, type Activity, type Overview, type Status, type Usage } from "@/lib/api"
 import { go } from "@/lib/router"
 import { useAction, useLoad, useRepeat } from "@/lib/use-load"
-import { count, mail, needs, nextRun, say, when, type Need } from "@/lib/words"
+import { count, judged, mail, needs, nextRun, say, when, type Need } from "@/lib/words"
 
 export function OverviewPage() {
   const { data, error, load } = useLoad<Overview>("overview")
@@ -173,9 +173,6 @@ function Slip({ title, id, className, children }: { title: string; id: string; c
   )
 }
 
-/** How sure the judge was, from 0 to 1. */
-const sure = (confidence: number) => `(${Math.round(confidence * 100)}% sure)`
-
 function LastRun({ status, children }: { status: Status; children: ReactNode }) {
   const last = status.last_run
   const lines = last?.lines ?? []
@@ -205,7 +202,9 @@ function LastRun({ status, children }: { status: Status; children: ReactNode }) 
                 <li key={i} className="break-words">
                   {name(line.pal) && <span className="font-semibold">{name(line.pal)}: </span>}
                   {line.text}
-                  {typeof line.confidence === "number" && <span className="text-muted-foreground"> {sure(line.confidence)}</span>}
+                  {line.judged?.map((one, i) => (
+                    <span key={i} className="block text-sm text-muted-foreground">{judged(one)}</span>
+                  ))}
                   {line.error && <span className="block text-destructive">{line.error}</span>}
                 </li>
               ))}
