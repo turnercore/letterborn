@@ -147,3 +147,25 @@ def test_words_cannot_publish_themselves(data, margriet, trick):
     margriet.add_to_diary(margriet.today(), trick, False, "r")
     pages.build()
     assert len(margriet.diary(margriet.today())) == 2 and b"MARK" not in published(data)
+
+
+def test_the_first_letters_words_are_there_only_with_its_pages(data, margriet):
+    page = data / "public/margriet/index.html"
+    margriet.setup["work"] = "<b>mends</b> sails"
+    store.write_json(margriet.dir / "setup.json", margriet.setup)
+    store.write(margriet.dir / "letters/0000-out.md", "MARK <script>\n\nWarmly")
+    pages.build()
+    assert "<p>MARK &lt;script&gt;</p><p>Warmly</p>" in page.read_text() and "<b>mends" not in page.read_text()
+    ledger = margriet.ledger()
+    for intro in ({"public": False}, {"reply": ledger["letters"]["0000"]["reply"] | {"unfit": True}}):
+        store.write_json(margriet.dir / "ledger.json", {"letters": {"0000": ledger["letters"]["0000"] | intro}})
+        pages.build()
+        assert "MARK" not in page.read_text()
+
+
+def test_a_long_entry_has_one_sentence_set_large():
+    long = "The boat was late again this morning, as it has been all week. " * 10
+    best = "Nobody on the quay said a word about the missing rope."
+    assert pages._pulled(f"{long}{best} Yes.") == long.split(".")[0] + "."
+    assert pages._pulled(f"Short. {best}") == ""
+    assert pages._pulled("One “quoted thing” that somebody said over the counter. " * 20) == ""
