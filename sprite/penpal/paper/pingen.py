@@ -78,7 +78,7 @@ def _id(letter):
     return letter["id"]
 
 
-def send(client_id, client_secret, pdf, key, auto_send=True):
+def send(client_id, client_secret, pdf, key, auto_send=True, colour=False):
     """Print and post a PDF, and return the letter's id. This costs money, unless `auto_send` is off.
 
     `key` belongs to this letter forever. The same key never makes a second letter: Pingen replays the first answer for
@@ -107,7 +107,7 @@ def send(client_id, client_secret, pdf, key, auto_send=True):
             "auto_send": auto_send,
             "delivery_product": "cheap",
             "print_mode": "duplex",
-            "print_spectrum": "grayscale",
+            "print_spectrum": "color" if colour else "grayscale",
         }
     except (OSError, ValueError, LookupError, pypdfium2.PdfiumError) as e:
         raise NotSent(_why(e)) from e
