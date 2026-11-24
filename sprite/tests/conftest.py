@@ -27,7 +27,7 @@ WEATHER = {
 }
 
 
-def scribble(lines, style, bias, seed):
+def scribble(lines, style, bias, seed, line_seeds={}):
     """Stands in for the handwriting model, which tests run without."""
     moves = np.tile([[2.0, 8, 0], [2.0, -8, 0], [2.0, 8, 0], [2.0, -8, 1]], (3, 1))
     return [moves for _ in lines]

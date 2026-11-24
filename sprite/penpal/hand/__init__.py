@@ -25,6 +25,7 @@ RELIABLE_STYLES = tuple(i for i in range(N_STYLES) if i != 2)
 class Letter(NamedTuple):
     pages: list[Path]
     pdf: Path
+    lines: list[str]  # as written, in the order they are drawn: the place first, if there is one
 
 
 class LetterTooLong(ValueError):
@@ -33,7 +34,7 @@ class LetterTooLong(ValueError):
 
 def render_letter(
     text, out_dir, *, style, bias, variant="plain", recipient=None, name=None, place=None, portrait=None, colour=False,
-    max_pages=2, seed=None,
+    max_pages=2, seed=None, line_seeds={},
 ):
     """Write `text` by hand into page-1.png, ... and letter.pdf in `out_dir`.
 
@@ -49,6 +50,8 @@ def render_letter(
     colour: a paper letter in blue ink with the portrait in colour, not black and grey.
     max_pages: 1 to 4, not counting the cover. Lines are spaced to fill the pages used, as far as looks natural.
     seed: the same seed, text and hand give the same pages; None is different every time.
+    line_seeds: {index in Letter.lines: seed} draws those lines anew. With the same seed, text and
+    hand, every other line keeps its shape; the size of the whole letter may change a little.
 
     Raises LetterTooLong, before drawing anything, if the text needs more than max_pages
     pages; it never shortens a letter. Raises LineUnfinished, before writing anything,
@@ -83,7 +86,10 @@ def render_letter(
     if n_pages > max_pages:
         raise LetterTooLong(f"the letter would run to {n_pages} pages; the limit is {max_pages}")
 
-    drawn = draw_lines([spot.text for spot in spots], style, bias, seed)
+    lines = [spot.text for spot in spots]
+    if not set(line_seeds) <= set(range(len(lines))):
+        raise ValueError(f"line_seeds must be for lines 0 to {len(lines) - 1}, not {list(line_seeds)}")
+    drawn = draw_lines(lines, style, bias, seed, line_seeds)
     pages = layout.arrange(drawn, spots, np.random.default_rng(seed))
 
     ink = layout.BLUE if variant == "plain" or colour else layout.BLACK
@@ -101,4 +107,4 @@ def render_letter(
         layout.draw_png(path, strokes, ink)
     pdf = out_dir / "letter.pdf"
     layout.draw_pdf(pdf, pages, ink, cover)
-    return Letter(paths, pdf)
+    return Letter(paths, pdf, lines)
