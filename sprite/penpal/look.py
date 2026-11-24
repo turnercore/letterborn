@@ -7,6 +7,7 @@ from . import models, store
 
 MM = 300 / 25.4  # pixels in a page image
 EDGE = 5
+PAPER = 215  # the paper of a page image is lighter than this
 CORNER = (0, 277, 20, 297)
 TOP, HOLE, BOTTOM = 40, 25, 45  # the most paper left white at the top, inside and at the bottom of a page
 LAST = 0.4  # the last page is written on at least this far down
@@ -57,7 +58,7 @@ like an o, a t without its bar. Use the number of the line.
 def _halves(path):
     """Cut where nothing is written. A whole page would be made too small to see the letters."""
     with Image.open(path) as image:
-        page = image.convert("L")
+        page = image.convert("L").point(lambda shade: shade if shade < PAPER else 255)  # plain, as it is printed
     blank = np.flatnonzero(~(np.asarray(page) < 128).any(axis=1))
     middle = page.height // 2
     cut = int(blank[np.abs(blank - middle).argmin()]) if len(blank) else middle

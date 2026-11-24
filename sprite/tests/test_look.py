@@ -1,5 +1,6 @@
 """The look a letter gets before it is sent, and what happens when it does not pass."""
 
+import io
 from types import SimpleNamespace
 
 import numpy as np
@@ -18,10 +19,16 @@ def test_what_the_model_sees(tmp_path, monkeypatch):
     store.change_settings({"provider": {"name": "claude"}})
     said, asked = {"wrong": [{"line": 1, "word": "rained", "looks like": "vained"}]}, []
     monkeypatch.setattr(models, "think_json", lambda task, ask, keys, images: asked.append((ask, images)) or said)
-    drawn = SimpleNamespace(pages=[page(tmp_path / "p.png", 20, 200)], lines=["Dear Sam,", "It rained."])
+    sheet = page(tmp_path / "p.png", 20, 200)
+    with Image.open(sheet) as image:
+        ink = np.asarray(image.convert("L")) < 128
+    Image.fromarray(np.where(ink[..., None], (24, 34, 92), (247, 242, 229)).astype(np.uint8)).save(sheet)  # on paper
+    drawn = SimpleNamespace(pages=[sheet], lines=["Dear Sam,", "It rained."])
     assert look.misread(drawn) == {1: ["rained"]}
     ((ask, halves),) = asked
     assert "1: It rained." in ask and len(halves) == 2
+    shades = np.concatenate([np.asarray(Image.open(io.BytesIO(half)).convert("L")).ravel() for half in halves])
+    assert np.median(shades) == 255 and shades.min() < 60, "plain paper, and the ink"
     for line in (2, -1, "1", None):
         said["wrong"][0]["line"] = line
         with pytest.raises(models.ModelError):
