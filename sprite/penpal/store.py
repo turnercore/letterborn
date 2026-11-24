@@ -139,6 +139,7 @@ SETTINGS = {
     "agentmail.inbox": _email,
     "exa.connector": _gateway,
     "typesafe.connector": _gateway,
+    "pinecone.connector": _gateway,
     "provider.name": lambda value: value in PROVIDERS,
     "provider.model": _text,
     "provider.base_url": _gateway,
