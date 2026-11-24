@@ -7,7 +7,7 @@ import { Waking } from "@/components/waking"
 import { Button } from "@/components/ui/button"
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import { api, type Overview } from "@/lib/api"
+import { api, picture, type Overview, type Penpal } from "@/lib/api"
 import { go } from "@/lib/router"
 import { useAction, useLoad } from "@/lib/use-load"
 import { Done } from "@/pages/mind"
@@ -67,7 +67,8 @@ export function LetterPage() {
 }
 
 function Pages({ pal, name }: { pal: string; name: string }) {
-  const { data, error, load } = useLoad<{ pages: string[] }>(`letters/${pal}/0000`)
+  const { data, error, load } = useLoad<Penpal>(`penpals/${pal}`)
+  const out = data?.letters.find((one) => one.letter === "0000")?.out
   if (!data)
     return error ? (
       <div className="flex flex-col items-start gap-5">
@@ -81,8 +82,19 @@ function Pages({ pal, name }: { pal: string; name: string }) {
     )
   return (
     <div className="flex flex-col gap-6">
-      {data.pages.map((page, i) => (
-        <img key={page} src={page} alt={`Page ${i + 1} of ${name}’s handwritten letter`} className="w-full animate-in bg-card shadow-[0_1px_0_var(--border),3px_4px_0_#d5e0f0] duration-1000 fade-in" />
+      {!out?.pages.length &&
+        (out?.text ? (
+          <p className="paper p-6 font-heading leading-relaxed break-words whitespace-pre-line shadow-[0_1px_4px_rgb(24_34_92/0.3)]">{out.text}</p>
+        ) : (
+          <div className="flex flex-col items-start gap-5">
+            <p>The letter is not written yet.</p>
+            <Button variant="outline" onClick={load}>
+              Look again
+            </Button>
+          </div>
+        ))}
+      {out?.pages.map((page, i) => (
+        <img key={page} src={picture(pal, page, out)} alt={`Page ${i + 1} of ${name}’s handwritten letter`} className="w-full animate-in bg-card shadow-[0_1px_0_var(--border),3px_4px_0_#d5e0f0] duration-1000 fade-in" />
       ))}
     </div>
   )

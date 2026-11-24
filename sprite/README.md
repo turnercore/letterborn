@@ -82,7 +82,7 @@ activity    theirs, as in status
 
 `/data/public/<slug>/card.json` is `{name, town, date, line}`, the line from the latest published diary entry; `/data/public/card.json` is the newest of them. Neither exists before there is an entry.
 
-Letters as images: `/data/penpals/<slug>/letters/NNNN-in-*` are the scans and photos, `NNNN-out/page-*.png` the replies. `0000` is the intro letter. `NNNN-out.md` is the text as drawn, and `NNNN-out.txt` the email's plain part, which starts with the date; no date is drawn. The ledger's `reply.drawn` has the hand, neatness, mood and seeds, which draw the same pages again.
+Letters as images: `/data/penpals/<slug>/letters/NNNN-in-*` are the scans and photos, `NNNN-out/page-*.png` the replies. `NNNN-out/page-*.json` has the strokes of each, see "Strokes" in the main README, and `signature.json` those of `signature.png`. `0000` is the intro letter. `NNNN-out.md` is the text as drawn, and `NNNN-out.txt` the email's plain part, which starts with the date; no date is drawn. The ledger's `reply.drawn` has the hand, neatness, mood and seeds, which draw the same pages again.
 
 Nothing is sent before it was looked at (`look.py`). The pages are measured: edges, the corner kept for the post office, white at the top and bottom, holes, a mostly blank last page. Then the model reads them, and lines with words that do not read right are drawn again, up to 5 times. If more than 1 word in 50 still does not, or the greeting or the signature, or if it still claims things that have no source, the letter is held with the reason, by email too, and stays out of the diary until it is sent. Drawing it again does not put a claim right, so such a letter can only be released. `redraw` without the owner's doing means the look itself failed and the next run tries again.
 
@@ -96,7 +96,7 @@ Settings (all optional):
 | `exa.connector` | The connector's gateway address, for town news and for looking things up |
 | `typesafe.connector` | The connector's gateway address, for Jev. Without it the main model judges |
 | `pinecone.connector` | The connector's gateway address. Its index `letterborn` must exist: the connector cannot make one |
-| `box.connector` | The connector's gateway address. Photos and PDFs in the Box folder `Letterborn/Inbox` are post; both folders are made if missing |
+| `box.connector` | The connector's gateway address. Photos and PDFs in the Box folders `Letterborn/Inbox` and `Letterborn/To <name>` are post, and letters are filed in `Letterborn/<name>`; the folders are made if missing |
 | `provider.name` | `claude` (default), `codex`, `openrouter`, or `fake` (canned answers, for development) |
 | `provider.model` | Left out, the provider's own default |
 | `provider.base_url` | OpenRouter only: the connector's gateway address, to which `/chat/completions` is added |

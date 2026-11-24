@@ -35,11 +35,11 @@ tail -n 15 {BASE}/install.log 2>/dev/null
 """
 
 
-PAGES = f"""{OURS}cd "/data/penpals/$1/letters/$2-out" && ls page-*
-"""
 # Text, because exec marks the streams in its reply with control bytes.
-FILE = f"""{OURS}base64 -w0 -- "$1"
+# A piece of a file, after the size of the whole.
+FILE = f"""{OURS}stat -c %s -- "$1" && tail -c +"$2" -- "$1" | head -c "$3" | base64 -w0
 """
+PIECE = 2_000_000  # a scan may have 50 MB, and the control app's machine has 256 MB in all
 
 
 class NotInstalled(Exception):
@@ -131,14 +131,27 @@ class Home:
         except ValueError:
             raise CommandFailed(f"penpal {args[0]} did not print JSON: {output[-500:]}") from None
 
-    def pages(self, pal, letter):
-        """The page images of a letter a pen pal wrote: names, in order."""
-        names = self.check(PAGES, pal, letter).split()
-        return sorted(names, key=lambda name: int("0" + "".join(filter(str.isdigit, name))))
+    def file(self, path):
+        """Its size, and its bytes in pieces."""
 
-    def page(self, pal, letter, name):
-        path = f"/data/penpals/{pal}/letters/{letter}-out/{name}"
-        return base64.b64decode(self.check(FILE, path))
+        def piece(start):
+            size, _, data = self.check(FILE, path, str(start + 1), str(PIECE)).partition("\n")
+            return int(size), base64.b64decode(data)
+
+        size, first = piece(0)
+
+        def pieces():
+            at, data = 0, first
+            while data:
+                yield data
+                at += len(data)
+                if at >= size:
+                    return
+                now, data = piece(at)
+                if now != size:
+                    raise CommandFailed("The file changed while it was read.")
+
+        return size, pieces()
 
     def check(self, script, *args, stdin=b"", timeout=60):
         result = self.exec(script, *args, stdin=stdin, timeout=timeout)
@@ -146,7 +159,7 @@ class Home:
             raise NotInstalled
         if result.code:
             try:
-                message = json.loads(result.stdout)["error"]
+                message = json.loads(result.stdout)["error"].removeprefix("ValueError: ")  # written for people
             except (ValueError, TypeError, KeyError):
                 message = result.stderr.strip() or result.stdout.strip()
             raise CommandFailed(message[-1000:])

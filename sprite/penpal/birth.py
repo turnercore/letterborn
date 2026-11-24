@@ -1,6 +1,7 @@
 """A pen pal is born: a soul, a hand, a first day, an avatar, a map and an intro letter."""
 
 import base64
+import json
 import random
 import re
 import shutil
@@ -175,7 +176,7 @@ def make_candidate(candidate_id):
     folder, record = candidate(candidate_id)
     try:
         made = imagine(record["place"])
-        store.write(folder / "signature.png", signature(made["name"], made))
+        sign(folder, made["name"], made)
     except Exception as error:
         record |= {"state": "failed", "error": store.scrub(str(error))[:300]}
         store.write_json(folder / "candidate.json", record)
@@ -227,15 +228,21 @@ def paint(person, place):
     ))
 
 
-def signature(name, setup):
-    """Their name in their own hand, as a small transparent PNG."""
-    with tempfile.TemporaryDirectory() as folder:
-        letter, _ = letters.draw(name, folder, style=setup["hand"]["style"], bias=setup["hand"]["bias"], texture=False)
+def sign(folder, name, setup):
+    """Their name in their own hand: signature.png, small and transparent, and its strokes in signature.json."""
+    with tempfile.TemporaryDirectory() as drawn:
+        letter, _ = letters.draw(name, drawn, style=setup["hand"]["style"], bias=setup["hand"]["bias"], texture=False)
         page = ImageOps.invert(Image.open(letter.pages[0]).convert("L"))
-    page = page.crop(page.getbbox())
+        written = json.loads(letter.pages[0].with_suffix(".json").read_text("utf-8"))
+    box = page.getbbox()
+    page = page.crop(box)
     ink = Image.new("RGBA", page.size, (24, 34, 92, 0))
     ink.putalpha(page)
-    return models.png(ink)
+    store.write(folder / "signature.png", models.png(ink))
+    left, top = (edge * 25.4 / 300 for edge in box[:2])
+    written["size"] = [round(edge * 25.4 / 300, 2) for edge in page.size]
+    written["strokes"] = [[[round(x - left, 2), round(y - top, 2)] for x, y in stroke] for stroke in written["strokes"]]
+    store.write(folder / "signature.json", json.dumps(written, separators=(",", ":")))
 
 
 INTRO = """\
@@ -299,10 +306,11 @@ def birth(birth_id, place, candidate_id=None, picked=None):
             with log.step("map"):
                 store.write(folder / "map.png", world.town_map(place))
         with step("avatar"):
-            store.write(
-                folder / "signature.png",
-                (where / "signature.png").read_bytes() if picked else signature(soul["name"], setup),
-            )
+            if picked:
+                for path in where.glob("signature.*"):
+                    store.write(folder / path.name, path.read_bytes())
+            else:
+                sign(folder, soul["name"], setup)
             with log.step("portrait"):
                 if not picked:
                     portrait = paint(soul, place)

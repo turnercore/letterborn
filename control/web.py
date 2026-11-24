@@ -21,7 +21,8 @@ from .connect import SERVICES, Refused, check_pingen, connect
 from .home import VERSION, CommandFailed, NotInstalled, from_environment
 from .sprites import SpriteDown, SpritesError
 
-PAGES = ("/", "/login", "/welcome", "/home", "/mind", "/connectors", "/address", "/birth", "/letter", "/settings")
+PAGES = ("/", "/login", "/welcome", "/home", "/mind", "/connectors", "/address", "/birth", "/letter", "/settings", "/unsorted", "/penpals/<name>")
+FILES = {"png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg", "webp": "image/webp", "pdf": "application/pdf"}
 
 
 def create_app(home=None):
@@ -64,7 +65,9 @@ def create_app(home=None):
         )
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["Referrer-Policy"] = "same-origin"
-        if request.endpoint != "static":
+        if request.endpoint == "penpal_file" and "-out/" in request.path and response.status_code == 200:
+            response.headers["Cache-Control"] = "private, max-age=600"
+        elif request.endpoint != "static":
             response.headers["Cache-Control"] = "no-store"
         elif request.path.startswith("/static/assets/"):  # named after their content
             response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
@@ -113,7 +116,7 @@ def create_app(home=None):
         return [value.strip() for value in values]
 
     # The pages hold no data and no secrets: what they show comes from the API below.
-    def page():
+    def page(name=None):
         return send_from_directory(app.static_folder, "index.html")
 
     for path in PAGES:
@@ -275,21 +278,74 @@ def create_app(home=None):
     def send_code():
         return jsonify(home.penpal("owner", "code"))
 
-    @app.get("/api/letters/<pal>/<letter>")
-    @private
-    def letter(pal, letter):
-        if not (re.fullmatch(r"[a-z0-9-]+", pal) and re.fullmatch(r"\d{4}", letter)):
-            abort(404)
-        return jsonify(pages=[f"/api/letters/{pal}/{letter}/{name}" for name in home.pages(pal, letter)])
+    # The panel: one pen pal, and the pile of post for nobody.
 
-    @app.get("/api/letters/<pal>/<letter>/<name>")
-    @private
-    def letter_page(pal, letter, name):
-        kinds = {"png": "image/png", "jpg": "image/jpeg", "webp": "image/webp"}
-        found = re.fullmatch(r"page-\d+\.(\w+)", name)
-        if not (re.fullmatch(r"[a-z0-9-]+", pal) and re.fullmatch(r"\d{4}", letter) and found and found[1] in kinds):
+    def name_in_path(value):
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9-]*", value):
             abort(404)
-        return Response(home.page(pal, letter, name), mimetype=kinds[found[1]])
+        return value
+
+    @app.get("/api/penpals/<pal>")
+    @private
+    def show(pal):
+        return jsonify(home.penpal("pal", "show", name_in_path(pal)))
+
+    @app.get("/api/penpals/<pal>/<path:name>")
+    @private
+    def penpal_file(pal, name):
+        found = re.fullmatch(r"letters/\d{4}-(?:out/page-\d+|in-\d+)\.(\w+)", name)
+        return file(f"penpals/{name_in_path(pal)}/{name}", found and found[1])
+
+    @app.get("/api/unsorted/<item>/<name>")
+    @private
+    def unsorted_file(item, name):
+        found = re.fullmatch(r"\d+\.(\w+)", name)
+        return file(f"unsorted/{name_in_path(item)}/{name}", found and found[1])
+
+    def file(path, ending):
+        if ending not in FILES:
+            abort(404)
+        size, pieces = home.file(f"/data/{path}")
+        headers = {"Content-Length": size}
+        if ending == "pdf":  # what came in is not ours, and a PDF in a browser is a program of its own
+            headers["Content-Disposition"] = "attachment"
+        return Response(pieces, mimetype=FILES[ending], headers=headers)
+
+    @app.post("/api/penpals/<pal>/pause")
+    @private
+    def pause(pal):
+        on = body().get("paused") is True
+        return jsonify(home.penpal("pal", "pause", name_in_path(pal), *([] if on else ["--off"])))
+
+    @app.post("/api/penpals/<pal>/archive")
+    @private
+    def archive(pal):
+        return jsonify(home.penpal("pal", "archive", name_in_path(pal)))
+
+    # A post, so that nothing on the way keeps or prefetches it.
+    @app.post("/api/penpals/<pal>/soul")
+    @private
+    def soul(pal):
+        return jsonify(home.penpal("pal", "soul", name_in_path(pal)))
+
+    @app.post("/api/penpals/<pal>/soul/change")
+    @private
+    def change_soul(pal):
+        [text] = given("soul")
+        return jsonify(home.penpal("pal", "soul", name_in_path(pal), "--set", stdin=text.encode()))
+
+    @app.post("/api/penpals/<pal>/letters/<letter>/<any(release, redraw):choice>")
+    @private
+    def choose(pal, letter, choice):
+        if not re.fullmatch(r"\d{4}", letter):
+            abort(404)
+        return jsonify(home.penpal("letter", choice, name_in_path(pal), letter))
+
+    @app.post("/api/unsorted/<item>/assign")
+    @private
+    def assign(item):
+        [pal] = given("pal")
+        return jsonify(home.penpal("unsorted", "assign", name_in_path(item), name_in_path(pal)))
 
     @app.get("/api/settings")
     @private

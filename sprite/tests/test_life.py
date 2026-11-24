@@ -7,6 +7,7 @@ import threading
 import time
 from datetime import timedelta
 
+import numpy as np
 import pypdfium2
 import pytest
 from PIL import Image
@@ -40,10 +41,16 @@ def letter(pal, number="0001"):
 
 def test_a_letter_is_answered_once(data, margriet):
     assert margriet.setup["name"] == "Margriet" and margriet.slug == "margriet"
-    for name in ("SOUL.md", "setup.json", "gossip.md", "notes.md", "correspondent.md", "signature.png", "weather.json"):
+    for name in ("SOUL.md", "setup.json", "gossip.md", "notes.md", "correspondent.md", "signature.png", "signature.json", "weather.json"):
         assert (margriet.dir / name).exists(), name
     with Image.open(margriet.dir / "signature.png") as signature:
         assert signature.getchannel("A").getextrema()[0] == 0, "no paper behind the signature"
+        written = json.loads(margriet.read("signature.json"))
+        points = np.array(sum(written["strokes"], []))
+        edge = np.full(2, letters.hand.layout.PEN_WIDTH / 2)
+        assert np.allclose(points.min(axis=0), edge, atol=0.2), "all of it, and where it is in the picture"
+        assert np.allclose(points.max(axis=0), written["size"] - edge, atol=0.2)
+        assert np.allclose(written["size"], np.array(signature.size) * 25.4 / 300, atol=0.01)
     assert margriet.setup["hand"]["style"] in letters.hand.RELIABLE_STYLES
     assert len(outbox(data)) == 1 and letter(margriet, "0000")["state"] == "sent"
 
