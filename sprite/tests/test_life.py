@@ -93,10 +93,10 @@ def test_half_a_run(data, margriet, answers):
     assert len(margriet.diary(margriet.today())) == before + 1 and len(asked) == 1
     assert "laughed out loud" in (data / "public/margriet/index.html").read_text()
 
-    weather = margriet.read("weather.json")
     record = run.run(store.new_id(), "post", force=True)
     assert letter(margriet)["state"] == "sent" and not letter(margriet).get("noted") and len(outbox(data)) == 2
-    assert len(asked) == 1 and margriet.read("weather.json") == weather
+    log = store.read_json(max((margriet.dir / "log").glob("*.json")))
+    assert len(asked) == 1 and not {"news", "diary"} & {step["step"] for step in log["steps"]}
     run.run(store.new_id(), "post")
     log = store.read_json(max((margriet.dir / "log").glob("*.json")))
     assert {step["step"] for step in log["steps"]} == {"shoebox", "deliveries"}, "nothing to answer costs nothing"

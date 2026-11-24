@@ -94,19 +94,18 @@ def _day(pal, run_id, log, only):
 
 
 def _live(pal, run_id, log, waiting, only):
-    """Their day, the letters they answer in it, and their diary. With "post" the town is as they last knew it, and the next
+    """Their day, the letters they answer in it, and their diary. With "post" nothing new is heard in town, and the next
     diary entry has the letters."""
-    if not pal.read("town.md"):
+    if only != "post" and not pal.read("town.md"):
         with log.step("town"):
-            store.write(pal.dir / "town.md", town.dossier(pal.place))
-    weather, new_gossip = store.read_json(pal.dir / "weather.json"), []
-    if only != "post":
-        with log.step("weather"):
-            last, weather = weather, world.weather(pal.place)
-            with log.step("how unusual the weather is"):
-                weather["notable"] = day.notable(pal, weather, last)
-            store.write_json(pal.dir / "weather.json", weather)
-        new_gossip = day.hear(pal, log) or []
+            town.keep(pal)
+    weather = None  # yesterday's is not today's
+    with log.step("weather"):
+        last, weather = store.read_json(pal.dir / "weather.json"), world.weather(pal.place)
+        with log.step("how unusual the weather is"):
+            weather["notable"] = day.notable(pal, weather, last)
+        store.write_json(pal.dir / "weather.json", weather)
+    new_gossip = day.hear(pal, log) or [] if only != "post" else []
     sources = day.sources(pal, weather, day.worth_telling(pal, log))
     feeling, bias = "calm", pal.setup["hand"]["bias"]
     with log.step("mood"):
