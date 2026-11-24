@@ -1,4 +1,4 @@
-"""Photos of handwritten letters, through the Box connector: the owner drops them in Letterborn/Inbox.
+"""Box, through its connector. Photos of handwritten letters come in: the owner drops them in Letterborn/Inbox.
 
 Box covers the owner's whole account, so nothing outside the Letterborn folder is opened, and nothing of the rest is kept.
 https://developer.box.com/reference
@@ -7,6 +7,7 @@ https://developer.box.com/reference
 import hashlib
 import json
 import shutil
+import uuid
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -29,9 +30,13 @@ def ready():
     return bool(store.setting("box.connector"))
 
 
+def _send(path, method, data, kind):
+    return paper.call(f"{store.setting('box.connector').rstrip('/')}/{path}", method, data, {"Content-Type": kind})
+
+
 def _call(path, method="GET", body=None):
     data = None if body is None else json.dumps(body).encode()
-    return paper.call(f"{store.setting('box.connector').rstrip('/')}/2.0/{path}", method, data, {"Content-Type": "application/json"})
+    return _send(f"2.0/{path}", method, data, "application/json")
 
 
 def _items(folder):
@@ -42,12 +47,21 @@ def _items(folder):
         start, total = start + 1000, page["total_count"]  # a page may be short and not the last
 
 
-def _folder(name, parent):
+def folder(name, parent):
     """Its id. Made if it is not there: Box takes no two names that differ only in capitals."""
     for item in _items(parent):
         if item["type"] == "folder" and item["name"].casefold() == name.casefold():
             return item["id"]
     return json.loads(_call("folders", "POST", {"name": name, "parent": {"id": parent}}))["id"]
+
+
+def upload(parent, name, content):
+    """A new file. Never in the place of another: Box answers 409 if the name is taken."""
+    about = json.dumps({"name": name, "parent": {"id": parent}})
+    line = uuid.uuid4().hex
+    body = f'--{line}\r\nContent-Disposition: form-data; name="attributes"\r\n\r\n{about}\r\n'.encode()
+    body += f'--{line}\r\nContent-Disposition: form-data; name="file"; filename="file"\r\n\r\n'.encode()
+    _send("upload/files/content", "POST", body + content + f"\r\n--{line}--\r\n".encode(), f"multipart/form-data; boundary={line}")
 
 
 def _put(file):
@@ -70,7 +84,7 @@ def fetch():
         if whole and not letter["done"]:  # a run died: the same letter, whatever Box has now
             yield _item(source, pages, known)
 
-    inside = list(_items(_folder("Inbox", _folder("Letterborn", "0"))))
+    inside = list(_items(folder("Inbox", folder("Letterborn", "0"))))
     loose = [item for item in inside if item["type"] == "file"]
     letters = [("the loose files", lambda: [f for f in loose if not f["name"].lower().endswith(".pdf")])]
     letters += [(repr(f["name"]), lambda f=f: [f]) for f in loose if f["name"].lower().endswith(".pdf")]

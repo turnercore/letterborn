@@ -2,7 +2,7 @@
 
 from datetime import datetime, timedelta
 
-from . import day, letters, memory, pages, pal as pals, store, world
+from . import day, letters, memory, pages, pal as pals, shoebox, store, world
 from .log import Log
 
 REST = timedelta(hours=12)
@@ -137,7 +137,7 @@ def _day(pal, run_id, log):
         for text, _, url in new_gossip:
             memory.store(pal, "gossip", url, text)
     with log.step("shoebox"):
-        letters.file_away(pal, fresh)
+        shoebox.keep(pal)
     with log.step("deliveries"):
         letters.check_deliveries(pal)
 
