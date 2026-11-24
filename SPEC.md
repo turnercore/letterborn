@@ -60,7 +60,7 @@ Connectors are the secret store. A connector keeps a credential in the Fly org a
 | Open-Meteo | Direct HTTPS, no key | Yes | Weather |
 | TypeSafeAI (Jev) | Connector (`/v1/systemone` only) | Optional | Yes/no, choice and score decisions: see "Jev" |
 | Pinecone | Connector | Optional | Long-term memory: see "Memory" |
-| Box | Connector | Optional | The shoebox: an archive of scans and sent letters |
+| Box | Connector | Optional | The shoebox: an archive of scans and sent letters, and photos of handwritten letters in |
 | Dropscan | Custom API connector (fixed token), if Dropscan grants API access | For paper | Scans of paper letters |
 | Pingen | Direct HTTPS, client credentials | For paper | Prints and posts paper replies. Tokens are short-lived, so a connector's single fixed token doesn't fit |
 
@@ -179,7 +179,9 @@ With the Pinecone connector, every letter both ways, every diary entry and every
 
 ### The shoebox
 
-With the Box connector, each scan of the owner's letter and every letter a pen pal sends, on paper or by email, is filed as a PDF in a Box folder per pen pal. The folder is private; the owner may share it. It is an archive only: nothing is read back from it.
+With the Box connector, each scan of the owner's letter and every letter a pen pal sends, on paper or by email, is filed as a PDF in a Box folder per pen pal. The folder is private; the owner may share it. Nothing is read back from the archive.
+
+Box is also how photos of handwritten letters come in (decision 46), because the AgentMail connector refuses attachment downloads (checked 24 Nov). Each pen pal has a folder "To <name>", made by us. The owner puts photos or a PDF in it, with Box's phone app for example. The daily run reads what is there as one letter, pages in upload order, and transcribes it like a scan; it waits a day if the newest file is under 30 minutes old. Each file is read once. The folder says who it is for, and only people the owner lets into it can write to that pen pal.
 
 ## 9. Model providers
 
@@ -241,7 +243,7 @@ Germany
 - All pen pals share one inbox, on a key limited to that inbox. Each signs their own letters, and the subject line carries their name, for example "Guanglu: a letter from Jiangyou".
 - Incoming mail goes to the pen pal whose email thread it answers. Anything else is sorted by Jev, the same way as paper.
 - They answer only mail from the owner's confirmed address that also passed the sender checks (SPF, DKIM, DMARC), since a `From` line alone can be forged. Everything else is left unread.
-- Photos of handwritten letters are transcribed; typed emails are saved as they are.
+- Typed emails are saved as they are. A mail with an attached photo stays unread, and the panel says to put the photo in Box.
 - Replies: each page inline as an image, the whole letter attached as a PDF, and a plain-text part with the same words for screen readers. A request may carry at most 6 MB of inline content, so page images are compressed to fit and a full 3-page letter is part of the tests.
 
 ### Out on paper: Pingen
@@ -308,7 +310,7 @@ Each of these changes the build if it fails.
 6. Exa's connector is available to the org ("availability varies during rollout"). Fallback: another search connector.
 7. Dropscan's API works as a Custom API connector (the token itself works, checked 23 Nov). Whether a `c/o` line is delivered.
 8. Pingen's staging accepts our PDF, laid out from the official template.
-9. Jev's request shape and limits; which Pinecone and Box endpoints their connectors forward, and whether Pinecone can embed text itself.
+9. Jev's request shape and limits; which Pinecone and Box endpoints their connectors forward (Box must forward file downloads, or photos have no way in), and whether Pinecone can embed text itself.
 10. The handwriting port's speed on a Sprite.
 
 ## 17. What Turner does
@@ -389,3 +391,4 @@ All decided by Turner on 23 Nov 2026 unless marked.
 | 43 | The control panel opens on an overview of what is happening inside, such as how many letters each pen pal has received and replied to (Turner) |
 | 44 | Letters shown on a screen (email, diary page, panel, site) have one subtle warm paper texture behind the ink. Printed letters and their PDFs stay plain white (Turner) |
 | 45 | The Sprite an owner's install makes is named `letterborn`, not `<app>-home` (Turner) |
+| 46 | Photos of handwritten letters come in through Box, not email; emails come in as typed text (Turner) |
