@@ -18,11 +18,12 @@ class SendFailed(Exception):
 
 class Item(NamedTuple):
     source: str  # the provider's id for it; never handled twice
-    kind: str  # "email" or "paper"
+    kind: str  # "email", "paper" or "box" (a photo of a letter, answered as a paper one is)
     files: list[Path]  # text, photos or PDFs
     done: Callable[[], None]  # tell the provider we have our own copy
     subject: str | None = None
     answers: tuple[str, ...] = ()  # ids that send() returned for earlier letters in the same email thread
+    to: str | None = None  # the slug of the pen pal it is for, if the way it came says so
 
 
 def fetch():

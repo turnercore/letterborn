@@ -48,7 +48,7 @@ last_ping   when a ping last called `run` (with PENPAL_PING=1 in its environment
 paper       {enabled, sent_this_month, cap}, as the cap counts. sent_this_month is null if a ledger cannot be read
 activity    the latest 30, newest first: {at, kind, pal, name, letter, channel}. kind is arrived, read, answered, sent (the
             provider took it), handed (paper, with the post), diary (with the pen pal's own date) or born. letter and channel are
-            null where they do not apply. Never a letter's text
+            null where they do not apply; channel is email, paper or (arrived) box. Never a letter's text
 births      the last 10: {birth, started, finished, place, country, step, name, pal, error}.
             step is soul, weather, gossip, map, avatar, first day, intro letter, first diary entry, send, public pages, done.
             Born once finished is set and error is null; pal is then the slug. Absent for a moment after pal create.

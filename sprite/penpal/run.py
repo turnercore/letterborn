@@ -40,6 +40,10 @@ def run(run_id):
     log.record["pals"] = {}
     living = pals.pals()
 
+    for one in living:
+        with log.step("lost post"):
+            with store.locked(one.lock_path):
+                letters.recover(one)
     with log.step("fetch post"):
         letters.fetch()
     for folder in letters.unsorted():
