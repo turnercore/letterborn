@@ -133,13 +133,13 @@ function Form({ settings, saved }: { settings: Settings; saved: (now: Settings) 
                   <p className="font-semibold">Writing</p>
                   <p className="text-muted-foreground">
                     {model.trim() ? `The model above, ${model.trim()}.` : "The model above, which is the provider’s own default."} Recommended
-                    after a blind test of letters: DeepSeek Flash, Gemini 4 Neon or GPT-6.2 Sol.
+                    after a blind test of letters: DeepSeek Flash (deepseek-flash), Gemini 4 Neon (gemini-4-neon) or GPT-6.2 Sol (gpt-6.2-sol).
                   </p>
                 </div>
                 <Field>
                   <FieldLabel htmlFor="research">Research &amp; spawning</FieldLabel>
                   <Input id="research" value={research} maxLength={500} autoComplete="off" spellCheck={false} onChange={(event) => setResearch(event.target.value)} aria-describedby="research-help" />
-                  <FieldDescription id="research-help">Looks things up, and brings new pen pals to life. Leave it empty to use the writing model.</FieldDescription>
+                  <FieldDescription id="research-help">Gets to know their towns, imagines new pen pals, and finds what to look up for a letter. Leave it empty to use the writing model.</FieldDescription>
                 </Field>
                 <Field>
                   <FieldLabel htmlFor="decision">Decisions</FieldLabel>
