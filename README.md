@@ -1,6 +1,6 @@
 <img src="assets/icon.svg" width="64" height="64" alt="">
 
-# Pen Pal
+# Letterborn
 
 AI pen pals who live on a Fly Sprite and answer letters in their own handwriting. See [SPEC.md](SPEC.md).
 
@@ -13,7 +13,7 @@ Created in [T3 Code](https://t3.codes).
 You need a [Fly.io](https://fly.io) account with a card on it and a Sprites token from [sprites.dev/account](https://sprites.dev/account). On macOS or Linux, paste:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/turnercore/hacksgiving-penpal/main/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/turnercore/letterborn/main/install.sh | sh
 ```
 
 It installs the Fly command line tool if you don't have it, signs you in, and asks for an app name, an admin password and the Sprites token. Then it deploys the control app and prints the address where the setup wizard starts.
