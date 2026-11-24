@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 
-import { strokesOf } from "./pen.ts"
+import { strokesOf, whole } from "./pen.ts"
 import { dusk, sun } from "./sun.ts"
 
 test("the sun stands over Greenwich at noon, and over the tropics at the solstices", () => {
@@ -23,6 +23,12 @@ test("it is night where it is night", () => {
   assert.equal(dark("2026-06-24T00:00:00Z", 78, 15), false) // and its midnight sun
   assert.equal(dark("2026-11-24T16:00:00Z", -32, -65), false) // Argentina, midday
   assert.equal(dark("2026-11-24T16:00:00Z", 31, 104), true) // Sichuan, midnight
+})
+
+test("a stroke file with nothing to write is left alone", () => {
+  const page = { size: [210, 297] as [number, number], pen_width: 0.5, ink: [0, 0, 0], strokes: [[[1, 2]]] as [number, number][][] }
+  assert.ok(whole(page))
+  for (const bad of [null, {}, { error: "x" }, { ...page, strokes: [] }, { ...page, strokes: [[]] }, { ...page, size: [0, 1] }]) assert.equal(whole(bad as never), false)
 })
 
 test("only what was written here has strokes", () => {

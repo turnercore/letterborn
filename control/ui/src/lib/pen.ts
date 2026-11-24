@@ -4,6 +4,9 @@ export type Drawn = { size: [number, number]; pen_width: number; ink: number[]; 
 /** Where the strokes of one of their pages are, or null for a picture that was not written here. */
 export const strokesOf = (page: string) => (/-out\/page-\d+\.png(\?|$)/.test(page) ? page.replace(/\.png(?=\?|$)/, ".json") : null)
 
+/** Whether there is something to write in it, as the public pages ask too. */
+export const whole = (found: Drawn | null): found is Drawn => !!found?.size && found.size[0] > 0 && found.size[1] > 0 && !!found.strokes?.length && found.strokes.every((one) => one.length)
+
 /** Writes a page on a canvas as it was written. The same drawing as on the public pages (sprite/penpal/pages.py). */
 export function write(canvas: HTMLCanvasElement, { size, pen_width, ink: colour, strokes }: Drawn, done: () => void) {
   const scale = (canvas.clientWidth * Math.min(devicePixelRatio, 2)) / size[0]

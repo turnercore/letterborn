@@ -47,7 +47,7 @@ export function PalsMap({ pals }: { pals: Pal[] }) {
         {placed.map(({ pal, name, place }) => {
           const x = (place.lon + 180) / WIDTH
           // Their name goes to the right, unless there is no room or somebody lives close by on that side.
-          const left = x > 0.75 || placed.some((other) => other.pal !== pal && other.place.lon > place.lon && other.place.lon - place.lon < 60 && Math.abs(other.place.lat - place.lat) < 25)
+          const left = x > 0.75 || (x > 0.25 && placed.some((other) => other.pal !== pal && other.place.lon > place.lon && other.place.lon - place.lon < 60 && Math.abs(other.place.lat - place.lat) < 25))
           return (
             <div key={pal} className="absolute" style={{ left: `${x * 100}%`, top: `${((NORTH - place.lat) / HEIGHT) * 100}%` }}>
               <span className="absolute -top-2.5 -left-2.5 size-5 rounded-full border-2 border-destructive" />

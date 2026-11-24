@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react"
 
 import { Button } from "@/components/ui/button"
-import { strokesOf, write, type Drawn } from "@/lib/pen"
+import { strokesOf, whole, write, type Drawn } from "@/lib/pen"
 
 /** Page images as small sheets, which open at their full size. */
 export function Sheets({ pages, of }: { pages: string[]; of: string }) {
@@ -20,7 +20,7 @@ export function Sheets({ pages, of }: { pages: string[]; of: string }) {
     // A page from before strokes were kept has none, and is simply looked at.
     fetch(from)
       .then((reply) => (reply.ok ? reply.json() : null))
-      .then((found) => found && !stopped && setDrawn({ page, strokes: found }))
+      .then((found) => !stopped && whole(found) && setDrawn((had) => (had?.page === page ? had : { page, strokes: found })))
       .catch(() => {})
     return () => {
       stopped = true
