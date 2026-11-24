@@ -486,17 +486,26 @@ def paper_this_month():
     )
 
 
+def choices(entry):
+    """What the owner may choose now for a letter held for its looks. Drawing it again does not put a claim right."""
+    reply = entry.get("reply", {})
+    if reply.get("status") not in ("held", "release", "redraw") or not reply.get("unfit"):
+        return []
+    return ["release"] * bool(reply["payload"]["pages"]) + ["redraw"] * (not reply.get("unsourced"))
+
+
 def choose(slug, number, choice):
     """The owner's answer to a letter held for its looks, for the next run: "release" it as it is, or "redraw" it."""
     with store.locked(store.data() / "locks" / "pals", wait=5):
         pal = pals.named(slug)
         with store.locked(pal.lock_path, wait=5):
             entry = pal.ledger()["letters"].get(number)
-            reply = (entry or {}).get("reply", {})
-            if reply.get("status") not in ("held", "release", "redraw") or not reply.get("unfit"):
+            allowed = choices(entry or {})
+            if not allowed:
                 raise ValueError("that letter is not waiting for you")
-            if choice == "release" and not reply["payload"]["pages"]:
-                raise ValueError("that letter is being drawn again")
+            if choice not in allowed:
+                raise ValueError("that letter is being drawn again" if choice == "release" else "drawing it again would not help")
+            reply = entry["reply"]
             reply["status"] = choice
             reply["asked"] = True
             pal.save_letter(number, entry)

@@ -26,7 +26,7 @@ Everything the control app does goes through `python -m penpal <command>`. Each 
 | `pal show SLUG` | Everything about one pen pal but their soul, for their page in the panel. See below |
 | `pal soul SLUG` | `{"pal": slug, "soul": text}`. Only for the panel, behind its sign-in: it is never published or logged |
 | `pal soul SLUG --set` | `{"pal": slug, "ok": true}` after replacing `SOUL.md` with standard input, from the next step of a run on. Empty input, more than 20000 characters or a NUL is an error |
-| `letter release SLUG NUMBER`, `letter redraw SLUG NUMBER` | `{"pal", "letter", "status"}`. For a letter held because it did not look right: the next run sends it as it is, or draws and looks at it again. Until then the last one wins |
+| `letter release SLUG NUMBER`, `letter redraw SLUG NUMBER` | `{"pal", "letter", "status"}`. For a letter held because it did not look right: the next run sends it as it is, or draws and looks at it again (not for one held for its claims). Until then the last one wins |
 | `letter pages SLUG NUMBER`, `unsorted pages ID` | `{"pages": [absolute paths]}`. The scans and photos of a letter from the owner as JPEGs in `/data/cache`, made again if they are gone. `[]` for a letter that is only text |
 | `unsorted assign ID SLUG` | `{"unsorted": id, "pal": slug}`. The letter is answered on the next run |
 | `post seen SOURCE` | `{"seen": source}`. That item (its id in `post.fetch`) is never fetched: for a letter already answered. Do it before a run sees the item |
@@ -71,8 +71,9 @@ portrait    "portrait.png" or null
 weather     {now, temperature, wind_kmh, day, low, high, rain_mm, sunrise, sunset, at}, the latest they had, or null
 letters     all of them, by number: [{letter, state, error, in, out}]. state is received, transcribed, answered or sent
               in    {channel (email, paper or box), received, read, text, files}, or null for the intro (0000)
-              out   {channel (email or paper), status, reason, answered, sent, handed, delivery, text, pages}, or null until
-                    there is one. status is ready, sending, sent, failed, held, release or redraw
+              out   {channel (email or paper), status, reason, choices, answered, sent, handed, delivery, text, pages}, or null
+                    until there is one. status is ready, sending, sent, failed, held, release or redraw. choices are those that
+                    `letter` takes now, of "release" and "redraw": [] unless it is held for its looks or its claims
             read, answered, sent and handed are times or null; text is null until it is read or written; files are the scans,
             photos or text that came in and pages the images of the reply, never the cover or the PDF
 diary       newest first: [{date, text, published}]
