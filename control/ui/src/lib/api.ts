@@ -76,6 +76,7 @@ export type Activity = {
   letter: string | null
   channel: string | null
   date?: string
+  to_name?: string
 }
 export type Birth = {
   birth: string
@@ -117,6 +118,10 @@ export type Settings = {
   box?: { connector?: string }
   dropscan?: { connector?: string; scanbox?: string }
   provider: { name: string; model?: string; base_url?: string; image_model?: string }
+  openai?: { connector?: string }
+  gemini?: { connector?: string }
+  deepseek?: { connector?: string }
+  portrait?: { provider?: string; model?: string }
   letters: { max_pages: number }
   paper: { enabled: boolean; monthly_cap: number; colour?: boolean }
   pingen?: { client_id?: string }
