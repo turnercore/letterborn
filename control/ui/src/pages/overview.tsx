@@ -282,7 +282,7 @@ function Tokens({ usage }: { usage: NonNullable<Status["usage"]> }) {
   const last = usage.last_run
   return (
     <Slip title="Token usage" id="tokens" className="md:col-span-3">
-      <p>{last?.output != null ? `The last run wrote ${number(last.output)} tokens.` : "The last run has not been counted."}</p>
+      <p>{!last ? "There has been no run to count yet." : last.output || last.calls === 0 ? `The last run wrote ${number(last.output)} tokens.` : "The providers did not count the last run."}</p>
       {(last || usage.month || usage.total) && (
         <More name="By kind">
           <div className="overflow-x-auto">
@@ -316,7 +316,7 @@ function Tokens({ usage }: { usage: NonNullable<Status["usage"]> }) {
               </tbody>
             </table>
           </div>
-          <p className="mt-3 max-w-prose text-muted-foreground">As the providers counted them. Cached read is input they still had from before. Portraits are pictures, and calls are questions asked; the rest are tokens.</p>
+          <p className="mt-3 max-w-prose text-muted-foreground">As the providers counted them. Cached read is input they still had from before. Portraits are pictures, and calls are questions asked; the rest are tokens. A 0 can also mean that the provider does not say.</p>
         </More>
       )}
     </Slip>
