@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}Sign in to Pen Pal{% endblock %}
+{% block main %}
+<h1>Pen Pal</h1>
+{% if error %}<p class="note error" role="alert">{{ error }}</p>{% endif %}
+<form method="post">
+  <label for="password">The password you chose when you installed this</label>
+  <input id="password" name="password" type="password" autocomplete="current-password" required autofocus>
+  <button>Sign in</button>
+</form>
+{% endblock %}

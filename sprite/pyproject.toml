@@ -16,5 +16,8 @@ test = ["pytest"]
 [tool.setuptools.packages.find]
 include = ["penpal*"]
 
+[tool.setuptools.package-data]
+"penpal.hand" = ["fonts/*"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]

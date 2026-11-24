@@ -265,6 +265,16 @@ def draw(text, folder, *, seed=None, **how):
             seed = None
 
 
+def _cover(pal):
+    """What only a paper letter takes."""
+    portrait = pal.dir / "portrait.png"
+    return {
+        "recipient": store.setting("owner.postal_address"), "name": pal.setup["name"],
+        "place": f"{pal.place['name']}, {pal.place['country']}", "portrait": portrait if portrait.exists() else None,
+        "colour": store.setting("paper.colour"),
+    }
+
+
 def _claims(text, sources, owner_words):
     """What the check found wrong with a letter."""
     found = []
@@ -299,7 +309,7 @@ def write(pal, number, entry, task, prompt, *, date, sources, owner_words, feeli
             f"{task}-again", f"{prompt}\n\nYour draft:\n{text}\n\nIt makes {' and '.join(wrong)}. "
             f"Write it again without them.\n\n{style}", system=system,
         )
-    recipient = store.setting("owner.postal_address") if paper else None
+    cover = _cover(pal) if paper else {}
 
     folder = pal.dir / "letters" / f"{number}-out"
     how = {
@@ -307,7 +317,7 @@ def write(pal, number, entry, task, prompt, *, date, sources, owner_words, feeli
     }
 
     def drawn(text):
-        return draw(text, folder, recipient=recipient, max_pages=most_pages, **how)
+        return draw(text, folder, max_pages=most_pages, **cover, **how)
 
     try:
         letter, seed = drawn(text)
@@ -330,6 +340,7 @@ def write(pal, number, entry, task, prompt, *, date, sources, owner_words, feeli
         "drawn": how | {"seed": seed, "feeling": feeling},  # the same again gives the same pages
         "payload": {
             "key": f"{pal.slug}-{number}-{pal.setup['id'][:8]}", "channel": "paper" if paper else "email",
+            "colour": cover.get("colour", False),
             # Who it goes to is the owner's setting when it is sent, never in a pen pal's text files.
             "subject": f"{pal.setup['name']}: a letter from {pal.place['name']}",
             "in_reply_to": None if paper else entry.get("source"),
@@ -422,11 +433,13 @@ def send(pal, number, entry):
             return save("held", "this month's paper replies are used up")
         if reply["status"] in ("held", "failed"):  # the address may have been put right since
             drawn = reply["drawn"]
+            cover = _cover(pal)
             letter, drawn["seed"] = draw(
-                pal.read(f"letters/{number}-out.md"), (pal.dir / payload["pdf"]).parent, recipient=address,
+                pal.read(f"letters/{number}-out.md"), (pal.dir / payload["pdf"]).parent,
                 max_pages=4,  # it is written, and the setting may have changed since
-                **{name: drawn[name] for name in ("style", "bias", "variant", "seed")},
+                **cover, **{name: drawn[name] for name in ("style", "bias", "variant", "seed")},
             )
+            payload["colour"] = cover["colour"]
             payload["pages"] = [str(Path(page).relative_to(pal.dir)) for page in letter.pages]
     to = store.setting("owner.email") if payload["channel"] == "email" else None
     reply.setdefault("sending_at", store.stamp())  # the first try: a provider may forget the key after a while
