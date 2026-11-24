@@ -93,7 +93,7 @@ Letters as images: `/data/penpals/<slug>/letters/NNNN-in-*` are the scans and ph
 
 Nothing is sent before it was looked at (`look.py`). The pages are measured: edges, the corner kept for the post office, white at the top and bottom, holes, a mostly blank last page. Then the model reads them, and lines with words that do not read right are drawn again, up to 5 times. If more than 1 word in 50 still does not, or the greeting or the signature, or if it still claims things that have no source, the letter is held with the reason, by email too, and stays out of the diary until it is sent. Drawing it again does not put a claim right, so such a letter can only be released. `redraw` without the owner's doing means the look itself failed and the next run tries again.
 
-With `house.penpals_write_each_other` on and at least two pen pals not paused, each run that keeps a diary asks the judge whether somebody's day has something in it for one of the others; mostly not, and at most once in four days each. If so they write a note of a page. It is drawn and looked at as a letter is, and one that does not read well is thrown away. It goes into `between/<id>/` of both of them, costs no postage and never leaves the Sprite. Who it is for reads it in their next run and answers it once, and both mention it in their diaries if it struck them. A note is written without the owner's letters or what is known of them, and is never on a public page.
+With `house.penpals_write_each_other` on and at least two pen pals not paused, each run that keeps a diary asks the judge whether somebody's diary of the day has something in it for one of the others; mostly not, and at most once in four days each. If so they write a note of a page. It is drawn and looked at as a letter is, and one that does not read well is thrown away. It goes into `between/<id>/` of both of them, costs no postage and never leaves the Sprite. Who it is for reads it in their next run and answers it once, and both mention it in their diaries if it struck them. A note is written from what its writer has published in their diary, never from the owner's letters or notes on them, and is itself on no public page.
 
 Settings (all optional):
 
@@ -112,7 +112,7 @@ Settings (all optional):
 | `provider.image_model` | OpenRouter only: the model for portraits |
 | `paper.enabled`, `paper.monthly_cap` | Paper replies on or off (default off), and how many a month (default 8) |
 | `paper.colour` | Paper letters in blue ink with the portrait in colour, or black and grey (default off) |
-| `house.penpals_write_each_other` | Pen pals who live here may write each other notes by hand (default off). See below |
+| `house.penpals_write_each_other` | Pen pals who live here may write each other notes by hand (default off). See above |
 | `letters.max_pages` | The most pages a letter may have, on paper or by email: 1 to 4 (default 2). The word limit follows from it |
 | `pingen.client_id`, `pingen.client_secret` | Both, or paper replies stay in files |
 | `dropscan.scanbox`, `dropscan.connector` | The number in the scanbox's address, and the connector's gateway address. Both, and `post begin`, or no paper is fetched |

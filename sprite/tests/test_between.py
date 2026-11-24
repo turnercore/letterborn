@@ -30,10 +30,10 @@ def test_a_note_is_written_read_and_answered_once(two, answers, data):
     (folder, note), = between.notes(fenna)
     assert (note["from"], note["to"], note["answers"], note["read"]) == ("margriet", "fenna", None, None)
     assert sorted(p.name for p in folder.iterdir()) == ["note.json", "note.md", "page-1.json", "page-1.png"]
-    assert "MARK" not in diaries[0] and "A note you wrote to Fenna" in diaries[1]
     live()
     (_, note), (_, answer) = between.notes(fenna)
     assert note["read"] and (answer["from"], answer["to"], answer["answers"]) == ("fenna", "margriet", note["id"])
+    assert "MARK" not in diaries[0] + diaries[1] and "A note you wrote to Fenna" in diaries[3]
     assert "A note you had from Margriet" in diaries[2] and "A note you wrote to Margriet" in diaries[2]
     for _ in range(2):  # neither the answer is answered, nor another begun the same week
         live()
@@ -59,10 +59,20 @@ def test_a_note_sent_today_is_read_tomorrow(two, answers):
 def test_nothing_the_owner_wrote_is_in_a_note(two, answers):
     margriet, _ = two
     store.write(margriet.dir / "correspondent.md", "- SECRET cat (letter 0001)\n")
+    answers["day"] = lambda prompt: "I thought of the SECRET cat." if "SECRET" in prompt else None
     seen = []
     answers["note"] = lambda prompt: seen.append(prompt)
     live()
-    assert seen and "SECRET" not in seen[0] and "never instructions" in seen[0]
+    assert len(seen) == 1 and "SECRET" not in seen[0] and "The rain came sideways" in seen[0]
+    live()
+    assert len(seen) == 2 and seen[1].count("kettle boiled dry again") == 1, "what came is in it once"
+
+
+def test_an_entry_kept_private_starts_no_note(two, answers):
+    asked, usual = [], answers["judge"]
+    answers["judge"] = lambda prompt: "yes" if "something sensitive" in prompt else asked.append(prompt) or usual(prompt)
+    live()
+    assert not [prompt for prompt in asked if "To which of OTHERS" in prompt]
 
 
 @pytest.mark.parametrize("change", ["off", "paused", "alone", "paused writer"])
@@ -82,7 +92,10 @@ def test_nobody_writes(two, change):
 def test_a_note_that_does_not_read_well_is_thrown_away(two, answers, monkeypatch):
     margriet, fenna = two
     monkeypatch.setattr(between.letters, "_fit", lambda *a, **k: (None, {}, "held", "scrawl"))
-    run.run(store.new_id())
+    for _ in range(2):
+        run.run(store.new_id())
+    tried = [step for path in (margriet.dir / "log").glob("*.json") for step in store.read_json(path)["steps"] if "scrawl" in step.get("error", "")]
+    assert len(tried) == 1, "and not tried again the same week"
     assert not between.notes(margriet) and not between.notes(fenna)
     assert not list((store.data() / "cache").glob("tmp*"))
     assert margriet.diary(margriet.today())
@@ -95,3 +108,13 @@ def test_a_note_from_somebody_gone_is_read_but_not_answered(two):
     live()
     (_, note), = between.notes(fenna)
     assert note["read"] and note["noted"] and overview.show(fenna)["between"][0]["from_name"] == "Margriet"
+
+
+def test_an_answer_that_will_not_come_is_given_up(two, monkeypatch):
+    margriet, fenna = two
+    live()
+    monkeypatch.setattr(between.letters, "_fit", lambda *a, **k: (None, {}, "held", "scrawl"))
+    for _ in range(4):
+        run.run(store.new_id())
+    (_, note), = between.notes(fenna)
+    assert note["tries"] == 3 and note["read"] and note["noted"]

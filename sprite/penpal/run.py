@@ -133,9 +133,7 @@ def _live(pal, run_id, log, waiting, only):
         return
 
     if store.setting("house.penpals_write_each_other"):
-        background = f"## what is real\n{sources}\n\n## what happened today\n{account}"  # not what the owner wrote
-        between.read_and_answer(pal, log, run_id, background, feeling, bias)
-        between.perhaps_write(pal, log, account, background, feeling, bias)
+        between.read_and_answer(pal, log, run_id, sources, feeling, bias)
 
     # Letters read and answered whose news is not in the diary yet, including any a killed run left.
     fresh = [
@@ -162,6 +160,8 @@ def _live(pal, run_id, log, waiting, only):
         entry["noted"] = True
         pal.save_letter(number, entry)
     between.noted(folders)
+    if published and store.setting("house.penpals_write_each_other"):
+        between.perhaps_write(pal, log, entry_text, sources, feeling, bias)
     with log.step("diary summary"):
         day.summarise(pal)
 
