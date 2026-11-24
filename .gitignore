@@ -4,5 +4,7 @@ __pycache__/
 build/
 .pytest_cache/
 /out/
+node_modules/
+/control/static/
 # Handwriting weights come from an unlicensed upstream and must never be committed.
 sprite/penpal/hand/weights/

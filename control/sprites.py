@@ -18,6 +18,21 @@ class SpritesError(Exception):
         self.status = status
 
 
+class SpriteDown(SpritesError):
+    """The Sprite itself did not answer: it did not start, or is far too slow."""
+
+    def __init__(self, status, message, name):
+        super().__init__(status, message)
+        self.name = name
+
+    def __str__(self):
+        return (
+            f"The pen pals' home, the Sprite {self.name}, is not answering. Fly may be unable to start it."
+            " Try again in a few minutes. If it stays like this, report it to Fly support."
+            f" (Sprites said: {super().__str__()})"
+        )
+
+
 class Result(NamedTuple):
     code: int
     stdout: str
@@ -32,6 +47,8 @@ class Sprites:
     def request(self, method, path, query=(), body=None, timeout=60):
         """Send bytes as they are and anything else as JSON. Returns the raw reply."""
         raw = isinstance(body, bytes)
+        _, _, _, *parts = path.split("/")
+        inside = parts[0] if len(parts) > 1 else None  # /v1/sprites/NAME/... has to wake the Sprite
         request = urllib.request.Request(
             f"{self.api}{path}?{urllib.parse.urlencode(query)}",
             method=method,
@@ -45,8 +62,13 @@ class Sprites:
             with urllib.request.urlopen(request, timeout=timeout) as response:
                 return response.read()
         except urllib.error.HTTPError as error:
-            raise SpritesError(error.code, error.read().decode(errors="replace")[:500]) from None
+            message = error.read().decode(errors="replace")[:500]
+            if inside and error.code in (502, 503, 504):
+                raise SpriteDown(error.code, message, inside) from None
+            raise SpritesError(error.code, message) from None
         except (OSError, http.client.HTTPException) as error:
+            if inside and isinstance(error, TimeoutError):
+                raise SpriteDown(0, f"no answer in {timeout} seconds", inside) from None
             raise SpritesError(0, f"Could not reach the Sprites API: {error}") from None
 
     def get(self, name):
@@ -84,10 +106,10 @@ class Sprites:
         if json.loads(self.request("GET", path))["state"]["status"] != "running":
             self.request("POST", f"{path}/start", {"duration": "1s"})
 
-    def exec(self, name, *argv, timeout=60):
+    def exec(self, name, *argv, stdin=b"", timeout=60):
         """Run a command and wait for it. It must be short: detach anything long."""
-        query = [("cmd", arg) for arg in argv]
-        return parse_exec(self.request("POST", f"/v1/sprites/{name}/exec", query, b"", timeout))
+        query = [("cmd", arg) for arg in argv] + [("stdin", "true")] * bool(stdin)
+        return parse_exec(self.request("POST", f"/v1/sprites/{name}/exec", query, stdin, timeout))
 
 
 def parse_exec(body):
