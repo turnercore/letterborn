@@ -252,8 +252,6 @@ a sign-off and your first name alone on the last line, with a blank line between
 Plain English, no headings, lists, emoji or asterisks. Write like a person with a pen: particular, warm, a little uneven, \
 never like a brochure. Do not use the letters Q, X or Z as capitals."""
 
-PAGE = 150  # words that fit a page
-
 
 def draw(text, folder, *, seed=None, **how):
     """render_letter, tried again when the model loses its way in a line. Returns the letter and the seed that drew it."""
@@ -265,6 +263,16 @@ def draw(text, folder, *, seed=None, **how):
             if last:
                 raise
             seed = None
+
+
+def _cover(pal):
+    """What only a paper letter takes."""
+    portrait = pal.dir / "portrait.png"
+    return {
+        "recipient": store.setting("owner.postal_address"), "name": pal.setup["name"],
+        "place": f"{pal.place['name']}, {pal.place['country']}", "portrait": portrait if portrait.exists() else None,
+        "colour": store.setting("paper.colour"),
+    }
 
 
 def _claims(text, sources, owner_words):
@@ -290,7 +298,7 @@ def write(pal, number, entry, task, prompt, *, date, sources, owner_words, feeli
     """Write a letter, check it, draw it and leave it ready to send."""
     paper = entry["kind"] == "paper" and store.setting("paper.enabled") and store.setting("owner.postal_address")
     most_pages = store.setting("letters.max_pages")
-    most = min(PAGE * most_pages, hand.MAX_WORDS)
+    most = most_pages * hand.WORDS_PER_PAGE["paper" if paper else "plain"]
     least = most - 40 if paper else 120  # paper is paid for by the page, so it is filled
     style = LETTER.format(length=f"Between {least} and {most} words.")
     system = pal.system()
@@ -301,7 +309,7 @@ def write(pal, number, entry, task, prompt, *, date, sources, owner_words, feeli
             f"{task}-again", f"{prompt}\n\nYour draft:\n{text}\n\nIt makes {' and '.join(wrong)}. "
             f"Write it again without them.\n\n{style}", system=system,
         )
-    recipient = store.setting("owner.postal_address") if paper else None
+    cover = _cover(pal) if paper else {}
 
     folder = pal.dir / "letters" / f"{number}-out"
     how = {
@@ -309,10 +317,7 @@ def write(pal, number, entry, task, prompt, *, date, sources, owner_words, feeli
     }
 
     def drawn(text):
-        letter, seed = draw(text, folder, recipient=recipient, **how)
-        if len(letter.pages) > most_pages:
-            raise hand.LetterTooLong(f"the letter runs to {len(letter.pages)} pages; the limit is {most_pages}")
-        return letter, seed
+        return draw(text, folder, max_pages=most_pages, **cover, **how)
 
     try:
         letter, seed = drawn(text)
@@ -335,6 +340,7 @@ def write(pal, number, entry, task, prompt, *, date, sources, owner_words, feeli
         "drawn": how | {"seed": seed, "feeling": feeling},  # the same again gives the same pages
         "payload": {
             "key": f"{pal.slug}-{number}-{pal.setup['id'][:8]}", "channel": "paper" if paper else "email",
+            "colour": cover.get("colour", False),
             # Who it goes to is the owner's setting when it is sent, never in a pen pal's text files.
             "subject": f"{pal.setup['name']}: a letter from {pal.place['name']}",
             "in_reply_to": None if paper else entry.get("source"),
@@ -427,10 +433,13 @@ def send(pal, number, entry):
             return save("held", "this month's paper replies are used up")
         if reply["status"] in ("held", "failed"):  # the address may have been put right since
             drawn = reply["drawn"]
+            cover = _cover(pal)
             letter, drawn["seed"] = draw(
-                pal.read(f"letters/{number}-out.md"), (pal.dir / payload["pdf"]).parent, recipient=address,
-                **{name: drawn[name] for name in ("style", "bias", "variant", "seed")},
+                pal.read(f"letters/{number}-out.md"), (pal.dir / payload["pdf"]).parent,
+                max_pages=4,  # it is written, and the setting may have changed since
+                **cover, **{name: drawn[name] for name in ("style", "bias", "variant", "seed")},
             )
+            payload["colour"] = cover["colour"]
             payload["pages"] = [str(Path(page).relative_to(pal.dir)) for page in letter.pages]
     to = store.setting("owner.email") if payload["channel"] == "email" else None
     reply.setdefault("sending_at", store.stamp())  # the first try: a provider may forget the key after a while
