@@ -12,7 +12,7 @@ from pathlib import Path
 
 from PIL import Image, ImageOps
 
-from . import box, store
+from . import box, letters, store
 
 
 def keep(pal):
@@ -41,7 +41,7 @@ def keep(pal):
 def _papers(pal):
     for number, entry in sorted(pal.ledger()["letters"].items()):
         for path in entry.get("files", []):
-            if not path.endswith((".txt", ".md")):
+            if not path.endswith(letters.TEXT):
                 yield Path(path).stem, path
         if entry["state"] == "sent":
             yield f"{number}-out", entry["reply"]["payload"]["pdf"]

@@ -12,7 +12,7 @@ import pypdfium2
 import pytest
 from PIL import Image
 
-from penpal import box, letters, models, paper, post, shoebox, store
+from penpal import box, letters, models, paper, post, run, shoebox, store
 
 GATEWAY = "https://api.sprites.dev/v1/gateway/box/made-up"
 PNG = models.png(Image.new("RGB", (40, 60), "white"))
@@ -313,15 +313,22 @@ def test_another_installs_letter_of_that_name_is_left_alone(account, written):
 
 def test_one_that_is_not_taken_is_filed_the_next_day(account, written):
     account.down.add("0001-in-1.pdf")
+    (written.dir / written.ledger()["letters"]["0000"]["reply"]["payload"]["pdf"]).unlink()
     with pytest.raises(OSError):
         shoebox.keep(written)
-    assert set(account.files("Letterborn", "Margriet")) == {"0000-out.pdf", "0001-out.pdf"}
+    assert set(account.files("Letterborn", "Margriet")) == {"0001-out.pdf"}
     account.down.clear()
-    shoebox.keep(written)
-    assert len(account.files("Letterborn", "Margriet")) == 3
+    with pytest.raises(FileNotFoundError):  # the first letter's PDF is still lost
+        shoebox.keep(written)
+    assert set(account.files("Letterborn", "Margriet")) == {"0001-in-1.pdf", "0001-out.pdf"}
 
 
 def test_without_the_connector_nothing_is_filed(account, written):
     store.change_settings({"box": {"connector": None}})
     shoebox.keep(written)
     assert account.asked == []
+
+
+def test_a_run_files_the_first_letter(account, margriet):
+    run.run(store.new_id())
+    assert set(account.files("Letterborn", "Margriet")) == {"0000-out.pdf"}
