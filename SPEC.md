@@ -387,3 +387,4 @@ All decided by Turner on 23 Nov 2026 unless marked.
 | 41 | Colour printing is a control panel setting, off by default; the first real letter goes in colour (Turner) |
 | 42 | The product is called Letterborn, at letterborn.elephanthand.com, in the repo `turnercore/letterborn`; the people are still pen pals. Its name is handwritten on the cover (Turner) |
 | 43 | The control panel opens on an overview of what is happening inside, such as how many letters each pen pal has received and replied to (Turner) |
+| 44 | Letters shown on a screen (email, diary page, panel, site) have one subtle warm paper texture behind the ink. Printed letters and their PDFs stay plain white (Turner) |
