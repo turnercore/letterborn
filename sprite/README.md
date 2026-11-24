@@ -24,6 +24,7 @@ Everything the control app does goes through `python -m penpal <command>`. Each 
 | `pal pause SLUG [--off]` | `{"pal": slug, "paused": true}`. A paused pen pal collects post and does nothing else |
 | `pal archive SLUG` | `{"pal": slug, "kept": folder}`. Removes their page, keeps their files |
 | `pal show SLUG` | Everything about one pen pal but their soul, for their page in the panel. See below |
+| `pal postcard SLUG` | Answers a stranger's postcard by hand and keeps nothing, see below |
 | `pal soul SLUG` | `{"pal": slug, "soul": text}`. Only for the panel, behind its sign-in: it is never published or logged |
 | `pal soul SLUG --set` | `{"pal": slug, "ok": true}` after replacing `SOUL.md` with standard input, from the next step of a run on. Empty input, more than 20000 characters or a NUL is an error |
 | `letter release SLUG NUMBER`, `letter redraw SLUG NUMBER` | `{"pal", "letter", "status"}`. For a letter held because it did not look right: the next run sends it as it is, or draws and looks at it again (not for one held for its claims). Until then the last one wins |
@@ -95,6 +96,8 @@ Nothing is sent before it was looked at (`look.py`). The pages are measured: edg
 
 With `house.penpals_write_each_other` on and at least two pen pals not paused, each run that keeps a diary asks the judge whether somebody's diary of the day has something in it for one of the others; mostly not, and at most once in four days each. If so they write a note of a page. It is drawn and looked at as a letter is, and one that does not read well is thrown away. It goes into `between/<id>/` of both of them, costs no postage and never leaves the Sprite. Who it is for reads it in their next run and answers it once, and both mention it in their diaries if it struck them. A note is written from what its writer has published in their diary, never from the owner's letters or notes on them, and is itself on no public page.
 
+`pal postcard SLUG` takes `{"from", "text"}` on standard input (up to 40 and 500 characters) and answers `{"text", "image", "strokes"}`: the words as drawn, the page as PNG in base64, and its strokes as in `page-N.json`. Or `{"refused": "closed"}`, when the postbox is off or there is no such pen pal who is not paused, `{"refused": "full"}`, or `{"refused": "busy"}` when the card before it is not done: they are answered one at a time. The day's count (UTC) is kept in `postbox.json` and taken before any call. It gives up after 42 seconds, and any error but one about the card itself is the same sentence, with what happened on standard error. It takes no run lock and may go next to a run. Nothing is in its prompt but what is public already (name, town, work, published diary) and `town.md`: no soul, letter, notes or memory. Nothing of it is kept. The page posts to `<open_letters_url>/open-mail/<slug>` and shows the `error` of an answer that is not one, so that has to be a sentence for a stranger; of a 429 without one it says the postbox is full for today.
+
 Settings (all optional):
 
 | Key | |
@@ -108,11 +111,12 @@ Settings (all optional):
 | `box.connector` | The connector's gateway address. Photos and PDFs in the Box folders `Letterborn/Inbox` and `Letterborn/To <name>` are post, and letters are filed in `Letterborn/<name>`; the folders are made if missing |
 | `provider.name` | `claude` (default) and `codex` with a subscription, signed in on the Sprite; `openai`, `gemini`, `deepseek` and `openrouter` with a key, kept in their connector; or `fake` (canned answers, for development) |
 | `provider.model` | Left out or `""`, the provider's default: what Claude Code or Codex chooses, `gpt-6.2-sol`, `gemini-flash-latest`, `deepseek-flash`, `~anthropic/claude-sonnet-latest`. It must see pictures, which `deepseek-v4-pro` does not |
-| `openai.connector`, `gemini.connector`, `deepseek.connector`, `provider.base_url` (OpenRouter) | The connector's gateway address, for a provider that has a key. What is asked is added: `/chat/completions`, with `/images/generations` for OpenAI's portraits, and `/models/<model>:generateContent` for Gemini, whose connector is for `https://generativelanguage.googleapis.com/v1beta` with the key in `x-goog-api-key` |
-| `portrait.provider` | Who paints: `codex`, `openai`, `gemini`, `openrouter`, or `""` (default) for the same as `provider.name`. Claude and DeepSeek do not paint, so their pen pals then have no portrait |
+| `openai.connector`, `gemini.connector`, `deepseek.connector`, `provider.base_url` (OpenRouter) | The connector's gateway address, for a provider that has a key. What is asked is added: `/chat/completions`, with `/images/generations` for OpenAI's portraits, and `/models/<model>:generateContent` for Gemini, whose setting is `https://api.sprites.dev/v1/gateway/gemini/<id>/v1beta`, Fly's own connector. Fly refuses more than 8 MB there, so the scans of a long letter are made smaller |
+| `portrait.provider` | Who paints: `codex`, `openai`, `gemini`, `openrouter`, `none` for no portraits, or `""` (default) for the same as `provider.name`. Claude and DeepSeek do not paint, so their pen pals then have no portrait |
 | `portrait.model` | Left out or `""`, the painter's default: `gpt-image-2.6-sunburst`, `gemini-3.1-flash-image`, `google/gemini-3.1-flash-image` (OpenRouter; or `provider.image_model`, its old name) |
 | `paper.enabled`, `paper.monthly_cap` | Paper replies on or off (default off), and how many a month (default 8) |
 | `paper.colour` | Paper letters in blue ink with the portrait in colour, or black and grey (default off) |
+| `house.open_letters`, `house.open_letters_daily_cap`, `house.open_letters_url` | Strangers may drop a postcard on a pen pal's page (default off), how many a day for the whole home (1 to 100, default 20), and where the page sends it: `https://host`, without a slash at the end, or `""`. Both the first and the last are needed for it to be on the page. Setting any of the three builds the pages again |
 | `house.penpals_write_each_other` | Pen pals who live here may write each other notes by hand (default off). See above |
 | `letters.max_pages` | The most pages a letter may have, on paper or by email: 1 to 4 (default 2). The word limit follows from it |
 | `pingen.client_id`, `pingen.client_secret` | Both, or paper replies stay in files |

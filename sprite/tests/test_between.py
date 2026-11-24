@@ -85,7 +85,7 @@ def test_nobody_writes(two, change):
     else:
         (margriet if change == "paused writer" else fenna).set_paused(True)
     live()
-    assert store.masked_settings()["house"] == {"penpals_write_each_other": change != "off"}
+    assert store.masked_settings()["house"]["penpals_write_each_other"] == (change != "off")
     assert not between.notes(margriet)
 
 

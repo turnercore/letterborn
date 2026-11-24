@@ -3,6 +3,7 @@
 import base64
 import io
 import json
+import random
 import urllib.error
 
 import pytest
@@ -138,3 +139,16 @@ def test_the_settings_are_always_shown_and_can_be_put_back(data):
     assert penpal("settings", "set", stdin=json.dumps(shown))[0] == 0
     for bad in ({"portrait": {"provider": "deepseek"}}, {"openai": {"connector": "https://api.openai.com/v1"}}):
         assert penpal("settings", "set", stdin=json.dumps(bad))[0] == 1
+
+
+def test_a_long_letter_is_not_too_much_for_flys_gemini(asked):
+    store.change_settings({"provider": {"name": "gemini"}})
+    noise = Image.frombytes("RGB", (1400, 1980), random.Random(1).randbytes(1400 * 1980 * 3))
+    scan = models.jpeg(noise)
+    assert models.think("transcribe", "read", images=[scan] * 9) == "hello" and len(scan) * 9 > 8_000_000
+    body = asked[0][0][1]
+    assert len(json.dumps(body)) < 8_000_000 and len(body["contents"][0]["parts"]) == 10
+    with pytest.raises(models.ModelError):
+        store.change_settings({"portrait": {"provider": "none"}})
+        assert models.portrait("a face") is None
+        models.test_portrait()

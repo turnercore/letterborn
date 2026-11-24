@@ -7,7 +7,8 @@ import subprocess
 import sys
 
 from . import (
-    agentmail, awake, birth, letters, models, overview, owner, pages, pal as pals, paperpost, run, store, world,
+    agentmail, awake, birth, letters, models, overview, owner, pages, pal as pals, paperpost, postcard, run, store,
+    world,
 )
 
 
@@ -131,11 +132,24 @@ def _candidate(args):
 def pal_pause(args):
     with store.locked(store.data() / "locks" / "pals", wait=5):  # not while they are being archived
         pals.named(args.slug).set_paused(not args.off)
+    if store.setting("house.open_letters"):  # their postbox comes and goes
+        _build_pages()
     return {"pal": args.slug, "paused": not args.off}
 
 
 def pal_show(args):
     return overview.show(pals.named(args.slug))
+
+
+def pal_postcard(args):
+    card = json.load(sys.stdin)
+    try:
+        return postcard.answer(args.slug, card.get("from"), card.get("text"))
+    except ValueError:  # what is wrong with the card
+        raise
+    except Exception as error:
+        print(store.scrub(f"postcard: {error!r}"), file=sys.stderr)
+        raise RuntimeError("the postcard was not answered") from None  # a stranger may be told this
 
 
 def pal_soul(args):
@@ -273,8 +287,18 @@ def settings_get(args):
 
 
 def settings_set(args):
-    store.change_settings(json.load(sys.stdin))
+    changes = json.load(sys.stdin)
+    store.change_settings(changes)
+    if any(key.startswith("open_letters") for key in changes.get("house", ())):
+        _build_pages()
     return store.masked_settings()
+
+
+def _build_pages():
+    try:
+        pages.build()
+    except Exception as error:
+        raise RuntimeError(f"saved, but the public pages could not be built again: {error}") from error
 
 
 def owner_confirm(args):
@@ -335,6 +359,7 @@ def parse():
     made.add_argument("--off", action="store_true", help="carry on")
     command("pal archive", pal_archive).add_argument("slug")
     command("pal show", pal_show, "everything about one pen pal but their soul").add_argument("slug")
+    command("pal postcard", pal_postcard, 'answer {"from", "text"} from standard input, and keep nothing').add_argument("slug")
     made = command("pal soul", pal_soul, "for the owner's eyes only")
     made.add_argument("slug")
     made.add_argument("--set", action="store_true", help="replace it with standard input")

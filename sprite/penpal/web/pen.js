@@ -131,6 +131,7 @@ function write(img, {size, pen_width, ink: colour, strokes}, finished) {
   addEventListener("resize", () => canvas.clientWidth === width || stop(), {signal});  // the drawing has one size
   for (const event of ["beforeprint", "pagehide"]) addEventListener(event, stop, {signal});
   Promise.resolve(turn).then(() => requestAnimationFrame(tick));
+  return stop;
 }
 
 for (const t of document.querySelectorAll("time[data-zone]"))

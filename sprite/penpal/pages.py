@@ -2,7 +2,8 @@
 
 A pen pal's page reads: from setup.json the name, work, place and birthday; the weather; gossip.md; the diary blocks marked
 published, one line of them for card.json; the intro letter's pages, their strokes and its words if it passed the privacy
-check; portrait, signature and its strokes, and map; and two counts from the ledger. Nothing else is opened.
+check; portrait, signature and its strokes, and map; two counts from the ledger; and from the settings where the open postbox is. Nothing else
+is opened.
 """
 
 import io
@@ -72,6 +73,10 @@ WORN = """<svg width="0" height="0" class="away" aria-hidden="true"><filter id="
 baseFrequency="0.55" numOctaves="3" seed="4"/><feColorMatrix values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -6 4.5"/>
 <feComposite in="SourceGraphic" operator="in"/></filter></svg>
 """
+BOX = """<svg class="box" viewBox="0 0 160 300" aria-hidden="true"><path fill="#223277" d="M6 60C6 20 40 4 80 4s74 16 74 56v228H6z"/>
+<path fill="#5068b4" d="M18 74h124v6H18zM18 268h124v6H18z"/><path fill="#fff" d="M28 168h104v66H28z"/><path fill="none" stroke="#b8425a"
+stroke-width="3" d="M28 168l52 38 52-38M28 168h104v66H28z"/><rect x="22" y="104" width="116" height="20" rx="3" fill="#0e1636"/>
+<path fill="#5068b4" d="M18 96h124v8H18z"/><path fill="#18225c" d="M0 288h160v12H0z"/></svg>"""
 NAV = f'<nav><a class="name" href="{HOME}"><img src="/letterborn.svg" width="146" height="28" alt="Letterborn"></a></nav>'
 
 
@@ -235,9 +240,30 @@ def _pen_pal(pal):
 <p class="counts">{_count(received, 'letter')} received, {_count(sent, 'letter')} sent, {_count(days, 'day')} lived.</p></div>{postcard}</div>
 </header>
 <main>{letter}
+{_postbox(pal, portrait)}
 <div class="journal{' alone' if not heard else ''}"><section class="diary"><h2>Diary</h2>{diary}</section>{heard}</div></main>""",
     ).encode()
     return files
+
+
+def _postbox(pal, portrait):
+    """A card to write on, a box to put it in, and the desk where the answer is written as it comes."""
+    url = store.setting("house.open_letters_url")
+    if not url or not store.setting("house.open_letters") or pal.setup["paused"]:
+        return ""
+    name, place = escape(pal.setup["name"]), pal.place
+    return f"""<section class="postbox" hidden data-name="{name}"><h2>Drop a postcard in {name}’s postbox</h2>
+<form action="{escape(url)}/open-mail/{pal.slug}"><div class="out"><div class="card"><div class="said"><label for="said">Your postcard</label>
+<textarea id="said" name="text" maxlength="500" rows="7" required placeholder="Ask about the weather, the neighbours, supper…"></textarea>
+<label for="who">Your first name</label><input id="who" name="from" maxlength="40" autocomplete="given-name" required></div>
+<div class="to"><div class="place"><div class="lick"><div class="stamp"></div></div></div><p>{name}</p><p>{escape(place["name"])}</p><p>{escape(place["country"])}</p></div></div>
+{BOX}</div><p class="told">{name} answers by hand, here, in less than a minute. Nothing you write is kept.</p>
+<button>Put on a stamp and drop it in the postbox</button><p class="trouble" role="alert"></p></form>
+<div class="desk" hidden><p class="doing" role="status" tabindex="-1"></p><div class="blotter"><div class="sheet"></div>
+<div class="lick"><div class="stamp">{portrait or f'<b aria-hidden="true">{escape(pal.setup["name"][0])}</b>'}</div></div></div>
+<p class="after" hidden><button type="button">Replay writing</button><a class="save" download="{escape(pal.slug)}.png">Save letter image</a></p>
+<details hidden><summary>Read it as plain text</summary><div class="typed"></div></details></div></section>
+<script src="/postbox.js" defer></script>"""
 
 
 def _words(day):
