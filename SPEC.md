@@ -206,7 +206,7 @@ A neural handwriting model on the Sprite's CPU draws every letter as pen strokes
 
 - **The upstream repo has no licence and its training data is research-only.** The weights are fetched from upstream at install time and never committed to our repo. This is acceptable for the contest and must be resolved before any paid hosted service.
 - Text is normalised to the model's alphabet and wrapped at about 45 characters a line. Lines are drawn in parallel across the 8 vCPUs, once each.
-- Pages are A4 at 300 dpi with a larger signature line. The control panel sets the most pages a reply may have, paper or email: 1 to 4, default 2 (`letters.max_pages`). The word limit follows from it. Paper is printed double-sided. On page 1 the writing fills the space around the address zone; no page is left mostly blank.
+- Pages are A4 at 300 dpi with a larger signature line. The control panel sets the most pages a reply may have, paper or email: 1 to 4, default 2 (`letters.max_pages`). The word limit follows from it. Paper is printed double-sided, behind a standard cover sheet (see section 11) that does not count as a page. The letter's own pages have no address and no reserved area but Pingen's edges and bottom-left corner, and the writing runs full width from the top; no page is left mostly blank.
 
 ## 11. Mail flows
 
@@ -247,7 +247,7 @@ Germany
 
 - Fetch a token per run, upload the PDF, create the letter with the address on the left, auto-send, black and white, standard post.
 - The letter goes to the owner's stored postal address. The return address is the Dropscan block.
-- The page is laid out from Pingen's official layout guide and the template for the destination country, not from numbers copied here: the owner's address is typed in the template's address zone, the other reserved zones stay blank, and the handwriting starts near the top and flows around them.
+- Every paper reply has a standard cover sheet, laid out from Pingen's official layout guide, not from numbers copied here: the owner's address typed where the envelope's window shows it and, below the window area, the pen pal's signed portrait (if there is one) with the town and country they write from. Its back is left blank, so the letter is a sheet of its own. So the PDF is the cover, a blank page, then the letter. The cover is never shown on a public page.
 - The print cutoff and the delivery time depend on the destination country: the wizard links to Pingen's table. No weekend printing.
 - Pingen never learns that a letter arrived. Its last state means the postal company has it, so the panel says "handed to the post".
 - Pingen is prepaid. With no credit a letter waits, and the panel says so. A new account's first letter can also be held for checks.
@@ -381,5 +381,5 @@ All decided by Turner on 23 Nov 2026 unless marked.
 | 36 | Loading lines: 5 to 10 fixed, the rest about the person being made. Portraits can be switched off for speed. The control app's baseline is shadcn/ui with our own styling, plus our own components where we want them (Turner) |
 | 37 | Every finished letter passes an automatic layout check and a model's look at the rendered pages before it is sent (Turner) |
 | 38 | Sent letters are filed in Box, so the shoebox is must-ship (Turner) |
-| 39 | The most pages per reply is set in the control panel, default two; paper is double-sided. Writing starts as high on page 1 as the address zone allows, and no large areas are left blank (Turner) |
+| 39 | The most pages per reply is set in the control panel, default two; paper is double-sided. Every paper letter has a standard cover sheet with the address, portrait and town, its back blank, that does not count as a page; the letter itself is clear of it and leaves no large areas blank (Turner) |
 | 40 | Letters carry no handwritten date (Turner) |
