@@ -315,7 +315,7 @@ Each of these changes the build if it fails.
    - `Idempotency-Key` works for 24 hours; a label with the same key finds a send for good. The reply endpoint takes a subject of our own and stays in the thread.
    - Sender checks come as `authentication_results`. We ask for a DMARC pass for the owner's own domain. The inbox's mail to itself carries none, so this is proven only by the owner's first real email.
    - The free plan adds "Sent via AgentMail" under every email.
-6. Exa's connector is available to the org ("availability varies during rollout"). Fallback: another search connector.
+6. Exa's connector is available to the org ("availability varies during rollout"). **Checked live from the dev Sprite, 24 Nov:** it is. `POST /search` and `POST /contents` are forwarded. One news search in English brings back local-language news too (Dutch for Leeuwarden, Chinese for Jiangyou). A search of 10 with their text costs $0.007, so a pen pal's news is about $0.21 a month; lookups come on top, two per letter at most.
 7. Dropscan's API works as a Custom API connector (checked from a Sprite on 23 Nov, except a real PDF download). Only if that fails: Dropscan's own Box integration, which uploads every scan to Box (Turner). Whether a `c/o` line is delivered.
 8. Pingen's staging accepts our PDF, laid out from the official template.
 9. Jev's request shape and limits; which Pinecone and Box endpoints their connectors forward (Box must forward file downloads, or photos have no way in), and whether Pinecone can embed text itself.
