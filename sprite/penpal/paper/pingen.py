@@ -83,6 +83,7 @@ def send(client_id, client_secret, pdf, key, auto_send=True, colour=False):
 
     `key` belongs to this letter forever. The same key never makes a second letter: Pingen replays the first answer for
     24 hours, and after that the letter is found by name (https://api.pingen.com/documentation, Idempotency).
+    So the first try also settles the colour.
     """
     name = _name(key)
     try:

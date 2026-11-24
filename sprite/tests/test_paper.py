@@ -250,6 +250,7 @@ def test_send(post, pdf):
     assert attributes["print_mode"] == "duplex"
     pingen.send(*ME, pdf, "letter-key-colour", colour=True)
     assert post.body["data"]["attributes"]["print_spectrum"] == "color"
+    assert pingen.send(*ME, pdf, "letter-key-colour") == "letter-1" and len(post.creates()) == 2
     assert post.creates()[0].get_header("Idempotency-key") == "letter-key-1"
     assert pingen.find(*ME, "letter-key-1") == "letter-0"
     pingen.send(*ME, pdf, "letter-key-2", auto_send=False)
