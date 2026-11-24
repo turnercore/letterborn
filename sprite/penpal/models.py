@@ -216,12 +216,17 @@ def fence(text):
     return re.sub(r"<(?=\s*/)", "(", text)
 
 
+# Steps that may have a model of their own, of the same provider.
+ROLES = {"town": "research_model", "soul": "research_model", "plan": "research_model", "judge": "decision_model"}
+
+
 def think(task, prompt, *, system="", images=()):
     """`task` names the step, for errors and for the fake. A failed call is tried once more."""
     chosen = store.settings()["provider"]
+    model = chosen.get(ROLES.get(task)) or chosen.get("model")
     for last in (False, True):
         try:
-            answer = BACKENDS[chosen["name"]](task, prompt, system, images, chosen.get("model")).strip()
+            answer = BACKENDS[chosen["name"]](task, prompt, system, images, model).strip()
             if answer:
                 return answer
             raise ModelError(f"{chosen['name']} gave an empty answer")
@@ -315,7 +320,7 @@ def _codex_portrait(description, model):
 
 
 def test():
-    """One call that proves the provider answers and can read a picture."""
+    """One call that proves the provider answers and can read a picture, and one for each role with a model of its own."""
     from PIL import ImageDraw
 
     image = Image.new("RGB", (400, 160), "white")
@@ -329,6 +334,12 @@ def test():
         raise ModelError("it answers, but not about a picture, and letters are pictures: choose another model") from None
     if "hedgehog" not in answer.lower():
         raise ModelError(f"it answered, but could not read a picture: {answer[:100]!r}")
+    for task, role in (("soul", "research_model"), ("judge", "decision_model")):
+        if store.setting(f"provider.{role}"):
+            try:
+                think(task, "Answer with the word yes.")
+            except ModelError as error:
+                raise ModelError(f"provider.{role}: {error}") from None
 
 
 def test_portrait():
