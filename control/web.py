@@ -400,7 +400,7 @@ def create_app(home=None):
         [text] = given("soul")
         return jsonify(home.penpal("pal", "soul", name_in_path(pal), "--set", stdin=text.encode()))
 
-    @app.post("/api/penpals/<pal>/letters/<letter>/<any(release, redraw):choice>")
+    @app.post("/api/penpals/<pal>/letters/<letter>/<any(release, redraw, discard):choice>")
     @private
     def choose(pal, letter, choice):
         if not re.fullmatch(r"\d{4}", letter):

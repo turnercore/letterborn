@@ -6,7 +6,7 @@ import { Stamp } from "@/components/stamp"
 import { Badge } from "@/components/ui/badge"
 import { picture, type Pal, type Penpal } from "@/lib/api"
 import { useLoad } from "@/lib/use-load"
-import { plainDate, when } from "@/lib/words"
+import { plainDate, sealed, when } from "@/lib/words"
 
 /** Their name in their own hand; in type until it has come, or when it cannot be had. */
 export function Signature({ name, slug, url, className }: { name: string; slug: string; url: string; className?: string }) {
@@ -40,7 +40,7 @@ export function snippet(text: string) {
 export function Envelope({ pal, url }: { pal: Pal; url: string }) {
   const { data, error } = useLoad<Penpal>(`penpals/${pal.pal}`)
   const [open, setOpen] = useState(false)
-  const latest = data?.letters.findLast((one) => one.out?.pages.length)
+  const latest = data?.letters.findLast((one) => one.out?.pages.length && !sealed(one.out))
   const diary = data?.diary[0]
   const { last_in, last_out } = pal.totals ?? {}
   return (

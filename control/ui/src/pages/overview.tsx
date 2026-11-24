@@ -1,7 +1,8 @@
-import { TriangleAlertIcon } from "lucide-react"
+import { MailIcon, TriangleAlertIcon } from "lucide-react"
 import { useEffect, type ReactNode } from "react"
 
 import { Envelope } from "@/components/envelope"
+import { GoAhead } from "@/components/go-ahead"
 import { Happened, More } from "@/components/happened"
 import { Link } from "@/components/link"
 import { Problem } from "@/components/notice"
@@ -48,9 +49,11 @@ export function OverviewPage() {
     : !status?.pals.length
       ? "Nobody lives here yet"
       : status.running
-        ? status.last_run?.only === "post" && !status.last_run.finished
-          ? "The mail is being answered"
-          : "Today is being written"
+        ? status.last_run?.finished && status.held_paper.some((one) => ["release", "sending"].includes(one.status))
+          ? "A letter is being posted"
+          : status.last_run?.only === "post" && !status.last_run.finished
+            ? "The mail is being answered"
+            : "Today is being written"
         : "All is well at home"
   const runNow = (only?: "post" | "diary") =>
     run.act(async () => {
@@ -61,7 +64,7 @@ export function OverviewPage() {
   return (
     <Page title={title}>
       {error && <Problem title="This page could not be brought up to date">{error.message}</Problem>}
-      {found.length > 0 && <Needs found={found} />}
+      {found.length > 0 && <Needs found={found} load={load} />}
       {status && (
         <>
           <PalsMap pals={status.pals} />
@@ -113,10 +116,10 @@ export function OverviewPage() {
   )
 }
 
-function Needs({ found }: { found: Need[] }) {
+function Needs({ found, load }: { found: Need[]; load: () => unknown }) {
   const item = (need: Need) => (
     <li key={need.text + need.detail} className="flex gap-3">
-      <TriangleAlertIcon className="mt-1 size-5 shrink-0 text-destructive" aria-hidden="true" />
+      {need.waiting ? <MailIcon className="mt-1 size-5 shrink-0" aria-hidden="true" /> : <TriangleAlertIcon className="mt-1 size-5 shrink-0 text-destructive" aria-hidden="true" />}
       <div className="min-w-0">
         <p className="font-semibold">
           {need.text}
@@ -130,6 +133,14 @@ function Needs({ found }: { found: Need[] }) {
           )}
         </p>
         {need.detail && <p className="break-words text-muted-foreground first-letter:uppercase">{need.detail}</p>}
+        {need.waiting && (
+          <div className="mt-2 flex flex-wrap items-center gap-x-5 gap-y-2">
+            <GoAhead pal={need.waiting.pal} letter={need.waiting.letter} of={need.text} onDone={load} />
+            <Link href={`/penpals/${need.waiting.pal}`} className="underline">
+              Look at it first
+            </Link>
+          </div>
+        )}
       </div>
     </li>
   )
