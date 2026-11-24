@@ -118,12 +118,12 @@ Settings (all optional):
 | `owner.postal_address` | A list of 2 to 6 lines, for paper replies |
 | `exa.connector` | The connector's gateway address, for town news and for looking things up |
 | `typesafe.connector` | The connector's gateway address, for Jev. Without it the main model judges |
-| `pinecone.connector` | The connector's gateway address. Its index `letterborn` must exist: the connector cannot make one |
+| `pinecone.connector` | The connector's gateway address. Its index `letterborn` must exist: the connector cannot make one. Without it their memory is in SQLite, which finds words and not meanings |
 | `box.connector` | The connector's gateway address. Photos and PDFs in the Box folders `Letterborn/Inbox` and `Letterborn/To <name>` are post, and letters are filed in `Letterborn/<name>`; the folders are made if missing |
 | `provider.name` | `claude` (default) and `codex` with a subscription, signed in on the Sprite; `openai`, `gemini`, `deepseek` and `openrouter` with a key, kept in their connector; or `fake` (canned answers, for development) |
 | `provider.model` | Left out or `""`, the provider's default: what Claude Code or Codex chooses, `gpt-6.2-sol`, `gemini-flash-latest`, `deepseek-flash`, `~anthropic/claude-sonnet-latest`. It must see pictures, which `deepseek-v4-pro` does not |
 | `openai.connector`, `gemini.connector`, `deepseek.connector`, `provider.base_url` (OpenRouter) | The connector's gateway address, for a provider that has a key. What is asked is added: `/chat/completions`, with `/images/generations` for OpenAI's portraits, and `/models/<model>:generateContent` for Gemini, whose setting is `https://api.sprites.dev/v1/gateway/gemini/<id>/v1beta`, Fly's own connector. Fly refuses more than 8 MB there, so the scans of a long letter are made smaller |
-| `portrait.provider` | Who paints: `codex`, `openai`, `gemini`, `openrouter`, `none` for no portraits, or `""` (default) for the same as `provider.name`. Claude and DeepSeek do not paint, so their pen pals then have no portrait |
+| `portrait.provider` | Who paints: `codex`, `openai`, `gemini`, `openrouter`, `none` for no portraits, or `""` (default) for the same as `provider.name`. Claude and DeepSeek do not paint: then it is the one of `openai`, `gemini` and `openrouter` that has a connector; with none, or more than one, there is no portrait until one is chosen |
 | `portrait.model` | Left out or `""`, the painter's default: `gpt-image-2.6-sunburst`, `gemini-3.1-flash-image`, `google/gemini-3.1-flash-image` (OpenRouter; or `provider.image_model`, its old name) |
 | `paper.enabled`, `paper.monthly_cap` | Paper replies on or off (default off), and how many a month (default 8) |
 | `paper.auto_send` | Post letters on paper without asking (default off: they wait for `letter release`) |
@@ -145,7 +145,7 @@ Each outside service goes behind one small module. The fallback is what is there
 | `post.py` | `fetch`, `send`, `find`, `delivery`; email through `agentmail.py`, photos in through `box.py`, paper through `paperpost.py` (Dropscan in, Pingen out) | `/data/inbox` and `/data/outbox` |
 | `search.py` | `news`, `lookup`, through Exa | No search |
 | `judge.py` | `decide`, through Jev | The main model, which also decides when Jev is down or less than 80% sure of a yes, a no or whose letter it is |
-| `memory.py` | `search`, `store`, through Pinecone | Their own files, reread; also when Pinecone is down |
+| `memory.py` | `search`, `store`, through Pinecone | A full-text index in SQLite, `/data/memory.db`, also when Pinecone is down. It is made from their files, and again if it is deleted or broken; only gossip that is over is in no file |
 | `shoebox.py` | `keep`, through Box | None |
 
 With the fallback post, drop a text file, a photo, a scan PDF, or a folder of photos into `/data/inbox/`, or into `/data/inbox/<slug>/` to stand in for a mail in that pen pal's thread. A PDF counts as paper, anything else as email. Copy a file in under a name starting with a dot, then rename it, so a run never takes half a letter. Replies land in `/data/outbox/<key>/`.
