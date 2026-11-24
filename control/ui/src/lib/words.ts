@@ -43,7 +43,7 @@ export function say({ kind, name, letter: number, channel, date }: Activity) {
   const reply = mail(who, number ?? "0")
   switch (kind) {
     case "arrived":
-      return name ? `A letter came for ${name}${channel === "paper" ? ", on paper" : channel ? `, by ${channel}` : ""}` : "A letter came that names nobody here"
+      return name ? `A letter came for ${name}${channel === "paper" ? ", on paper" : channel === "box" ? ", as a photo" : channel ? `, by ${channel}` : ""}` : "A letter came that names nobody here"
     case "read":
       return `${who} read ${which}`
     case "answered":
