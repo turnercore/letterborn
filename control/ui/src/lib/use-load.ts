@@ -1,21 +1,31 @@
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState, type SetStateAction } from "react"
 
 import { api, ApiError } from "@/lib/api"
 import { go } from "@/lib/router"
 
 /** Loads from the API, keeps what it had while loading again, and goes to sign-in when that is needed. */
 export function useLoad<T>(path: string) {
-  const [data, setData] = useState<T | null>(null)
+  const [data, set] = useState<T | null>(null)
   const [error, setError] = useState<ApiError | null>(null)
+  const turn = useRef(0)
   const load = useCallback(async () => {
+    const mine = ++turn.current
     try {
-      setData(await api<T>(path))
+      const found = await api<T>(path)
+      if (mine !== turn.current) return
+      set(found)
       setError(null)
     } catch (problem) {
+      if (mine !== turn.current) return
       if ((problem as ApiError).status === 401) go("/login", "replace")
       setError(problem as ApiError)
     }
   }, [path])
+  // What is known now is newer than anything still being loaded.
+  const setData = useCallback((now: SetStateAction<T | null>) => {
+    turn.current++
+    set(now)
+  }, [])
   useEffect(() => {
     load()
   }, [load])

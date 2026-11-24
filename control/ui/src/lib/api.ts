@@ -13,6 +13,7 @@ export type Pal = {
   name: string
   error?: string
   place?: { name: string; country: string }
+  born?: string
   paused?: boolean
   days_lived?: number
   page?: string
@@ -30,6 +31,40 @@ export type Pal = {
   }
 }
 export type Unsent = { pal: string; letter: string; status: string; reason: string | null }
+export type Unsorted = { id: string; received: string; state: string; text: string | null; files: string[] }
+export type Letter = {
+  letter: string
+  state: string
+  error: string | null
+  in: { channel: string; received: string; text: string | null; files: string[] } | null
+  out: {
+    channel: string
+    status: string
+    reason: string | null
+    answered: string | null
+    sent: string | null
+    handed: string | null
+    delivery: string | null
+    text: string | null
+    pages: string[]
+    choices?: string[]
+  } | null
+}
+export type Penpal = {
+  pal: string
+  name: string
+  place: { name: string; country: string; timezone: string }
+  born: string
+  days_lived: number
+  paused: boolean
+  page: string
+  avatar: string | null
+  weather: { now: string; temperature: number } | null
+  totals: NonNullable<Pal["totals"]>
+  letters: Letter[]
+  diary: { date: string; text: string; published: boolean }[]
+  activity: Activity[]
+}
 export type Activity = {
   at: string
   kind: string
@@ -61,7 +96,7 @@ export type Status = {
   births: Birth[]
   held_paper: Unsent[]
   unsent_email: Unsent[]
-  unsorted: unknown[]
+  unsorted: Unsorted[]
   paper?: { enabled: boolean; sent_this_month: number | null; cap: number }
   owner?: { email_confirmed: boolean }
   last_ping?: string | null
@@ -95,6 +130,10 @@ export type Candidate = {
   error: string | null
 }
 export type Codex = { signed_in: boolean; waiting: boolean; link: string | null; code: string | null; problem: string }
+
+/** An image or scan in a pen pal's folder. The address changes when the letter does, because they are kept for a while. */
+export const picture = (pal: string, path: string, of?: { status?: string; answered?: string | null } | null) =>
+  `/api/penpals/${pal}/${path}${of ? `?v=${encodeURIComponent(`${of.status} ${of.answered}`)}` : ""}`
 
 export class ApiError extends Error {
   status: number
