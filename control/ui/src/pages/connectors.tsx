@@ -43,7 +43,7 @@ const SERVICES: Service[] = [
     id: "pinecone",
     name: "Pinecone",
     needed: false,
-    text: "Their memory is kept in the cloud too, and found by what it means.",
+    text: "Their memory is kept in the cloud too, and found by what it means, in any language.",
     how: "Make a key at",
     link: ["https://app.pinecone.io", "app.pinecone.io"],
   },
@@ -65,7 +65,7 @@ export function ConnectorsPage() {
               {SERVICES.filter((service) => service.needed).map(({ id }) => connect(id))}
             </Group>
             <Group title="Their memory" text="Pinecone can be added later, under Settings.">
-              <OnSprite text="Built in, no account needed. They reread their own papers." lost="this memory" />
+              <OnSprite text="Built in, no account needed. A SQLite index finds what they remember by its words." lost="this memory" />
               {connect("pinecone")}
             </Group>
             <Group title="Letters and photos" text="Box can be added later, under Settings.">
