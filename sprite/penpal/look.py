@@ -1,13 +1,10 @@
-"""Is a drawn letter fit to send? Its pages are measured, then a model reads them."""
+"""Is a drawn letter fit to send? Its pages are measured. A word that came out oddly is part of a handwritten letter."""
 
 import numpy as np
 from PIL import Image
 
-from . import models, store
-
 MM = 300 / 25.4  # pixels in a page image
 EDGE = 5
-PAPER = 215  # the paper of a page image is lighter than this
 CORNER = (0, 277, 20, 297)
 TOP, HOLE, BOTTOM = 40, 25, 45  # the most paper left white at the top, inside and at the bottom of a page
 LAST = 0.4  # the last page is written on at least this far down
@@ -42,44 +39,3 @@ def measure(pages, paper):
         if last and number > 1 and rows[-1] < height * LAST:
             return f"page {number} {MOSTLY_BLANK}"
     return None
-
-
-READ = """\
-These are the pages of a handwritten letter in order, each in two halves, and below are the lines it should say. Read it the \
-way its owner will: at normal speed, knowing handwriting. List only the words where they would stop and be unsure, or laugh at \
-the mistake: a word that has turned into another or into no word, a letter too many, a stroke that is no letter, a garbled \
-name, two words run into one, or a word or line that is not there. Do not list a word that is only untidy: an undotted i, an a \
-like an o, a t without its bar. Use the number of the line.
-{{"wrong": [{{"line": 0, "word": "", "looks like": ""}}]}}
-
-{lines}"""
-
-
-def _halves(path):
-    """Cut where nothing is written. A whole page would be made too small to see the letters."""
-    with Image.open(path) as image:
-        page = image.convert("L").point(lambda shade: shade if shade < PAPER else 255)  # plain, as it is printed
-    blank = np.flatnonzero(~(np.asarray(page) < 128).any(axis=1))
-    middle = page.height // 2
-    cut = int(blank[np.abs(blank - middle).argmin()]) if len(blank) else middle
-    return [models.jpeg(page.crop((0, top, page.width, bottom))) for top, bottom in ((0, cut), (cut, page.height))]
-
-
-def misread(letter):
-    """{index of a line: [its words that do not read right]}, as a model sees the pages."""
-    if store.setting("provider.name") == "fake":  # it cannot see
-        return {}
-    ask = READ.format(lines="\n".join(f"{i}: {line}" for i, line in enumerate(letter.lines)))
-    images = [half for path in letter.pages for half in _halves(path)]
-    wrong = {}
-    said = models.think_json("look", ask, ["wrong"], images=images)["wrong"]
-    if not isinstance(said, list):
-        raise models.ModelError("look: no list")
-    for found in said:
-        line = found.get("line") if isinstance(found, dict) else None
-        if type(line) is not int or not 0 <= line < len(letter.lines):
-            raise models.ModelError("look: no such line")
-        word = found.get("word")  # the owner is shown only words of the letter, never the model's own
-        known = isinstance(word, str) and word and word in letter.lines[line]
-        wrong.setdefault(line, []).append(word if known else letter.lines[line])
-    return wrong

@@ -142,7 +142,7 @@ def _write(pal, other, asked, sources, feeling, bias, answers=None):
             fit = letters._fit(text, Path(work), **how)
         letter, _, status, reason = fit
         if status != "ready":  # there is nobody to ask, so it is thrown away
-            raise letters.LetterError(f"the note does not read well: {reason}")
+            raise letters.LetterError(f"the note is not fit to send: {reason}")
         note = {
             "id": store.new_id(), "from": pal.slug, "to": other.slug, "from_name": pal.setup["name"],
             "to_name": other.setup["name"], "written": store.stamp(), "answers": answers, "read": None, "noted": False,

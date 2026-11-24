@@ -17,7 +17,7 @@ import pypdfium2
 from PIL import Image
 
 from . import day, hand, judge, look, memory, models, owner, pal as pals, post, search, store, world
-from .hand.text import normalise, split
+from .hand.text import normalise
 
 MAX_PAGES_IN = 20
 TEXT = (".txt", ".md")
@@ -279,8 +279,6 @@ def transcribe(pal, number, entry):
 # Out
 
 WAITING = "waiting for your go-ahead to send"
-REDRAWS = 5  # how often lines that do not read right are drawn again
-CLEAN = 50  # one word in so many may still not read right, but never in the greeting or the signature
 
 LETTER = """\
 Write the letter itself and nothing else: a greeting with no date or place above it, the body in short paragraphs, \
@@ -301,45 +299,10 @@ def draw(text, folder, **how):
 
 
 def _fit(text, folder, **how):
-    """Draw a letter, look at it, and draw the lines that do not read right again.
-
-    Returns the letter, its seeds, the status it is left in, and why that is not "ready": "held" is for the owner to
-    decide, and "redraw" is tried again by the next run, because the look itself failed.
-    """
+    """Draw a letter and measure it. Returns the letter, its seed, and "ready", or "held" for the owner to decide and why."""
     letter, seed = draw(text, folder, **how)
-    drawn = {"seed": seed, "line_seeds": {}}
-    tried = []
-    for number in range(REDRAWS + 1):
-        wrong = look.measure(letter.pages, how["variant"] == "paper")
-        if wrong and not tried:
-            return letter, drawn, "held", wrong
-        if not wrong:
-            try:
-                misread = look.misread(letter)
-            except models.ModelError as error:
-                return letter, drawn, "redraw", f"the pages could not be looked at: {store.scrub(str(error))}"
-            tried.append((sum(map(len, misread.values())), number, drawn, misread))
-        _, _, last, misread = tried[-1]  # its layout is right
-        if not misread or number == REDRAWS:
-            break
-        again = {"seed": seed, "line_seeds": last["line_seeds"] | {str(i): random.getrandbits(32) for i in misread}}
-        try:
-            letter = _draw_again(text, folder, again, **how)
-            drawn = again
-        except hand.LineUnfinished:
-            pass  # nothing was written; look at what is there again
-    count, _, best, misread = min(tried, key=lambda one: one[:2])
-    if best is not drawn:
-        letter = _draw_again(text, folder, best, **how)
-    sources, signature = split(normalise(text))
-    names = {1 if how.get("place") else 0}
-    if signature is not None:
-        names |= {i for i, line in enumerate(letter.lines) if line == sources[signature]}
-    if count * CLEAN > len(text.split()) or names & set(misread):
-        return letter, best, "held", f"{count} words do not read right: " + ", ".join(
-            word for i in sorted(misread) for word in misread[i]
-        )
-    return letter, best, "ready", None
+    wrong = look.measure(letter.pages, how["variant"] == "paper")
+    return letter, {"seed": seed, "line_seeds": {}}, "held" if wrong else "ready", wrong
 
 
 def _draw_again(text, folder, drawn, **how):
@@ -589,7 +552,6 @@ def choose(slug, number, choice):
                 raise ValueError(problem)
             reply["status"] = "discarded" if choice == "discard" else choice
             reply["reason"] = reply["reason"] if reply.get("unfit") else None
-            reply["asked"] = True
             reply["go"] = choice == "release"  # to what paper costs, too
             if choice == "discard":
                 entry["state"] = "discarded"
@@ -665,15 +627,13 @@ def send(pal, number, entry, ask_only=False):
     how |= cover | {"max_pages": 4}  # it is written, and the setting may have changed since
     about = pal.read(f"letters/{number}-out.md"), (pal.dir / payload["pdf"]).parent
     if reply["status"] == "redraw":
-        payload["pages"] = []  # if this is cut short, what is there was never looked at and cannot be released
+        payload["pages"] = []  # if this is cut short, what is there was never measured and cannot be released
         save("redraw", reply["reason"])
         letter, seeds, status, reason = _fit(*about, **how)
         drawn |= seeds
         payload["pages"] = [str(Path(page).relative_to(pal.dir)) for page in letter.pages]
         if status == "ready" and reply["unsourced"]:
             status, reason = "held", reply["unsourced"]
-        elif status == "redraw" and reply.get("asked"):
-            status = "held"
         if status != "ready":
             return save(status, reason)
         reply["unfit"] = False
