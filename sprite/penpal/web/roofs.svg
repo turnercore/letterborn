@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="232" height="208" viewBox="0 0 232 208" fill="none" stroke="#3a4c9c" stroke-width="1.5">
+  <g id="row">
+    <path d="M4 100V58h6v-8h6v-8h6v-8h10v8h6v8h6v8h6v42M22 100V84h10v16M20 60h14v12H20z"/>
+    <path d="M58 100V60l20-26 20 26v40M70 66h16v12H70zM74 100V86h8v14M62 55V38h6v9"/>
+    <path d="M106 100V60c0-12 8-8 10-20 2-10 6-14 12-14s10 4 12 14c2 12 10 8 10 20v40M120 64h16v14h-16zM128 64v14M124 46h8v8h-8z"/>
+    <path d="M158 100V66l34-20 34 20v34M212 58V42h8v21M168 74h12v12h-12zM186 100V78h12v22M204 74h12v12h-12z"/>
+    <path d="M0 100h232"/>
+  </g>
+  <g transform="translate(-116 104)"><use href="#row"/><use href="#row" x="232"/></g>
+</svg>
