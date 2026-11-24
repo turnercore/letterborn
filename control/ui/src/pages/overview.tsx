@@ -6,6 +6,7 @@ import { Happened, More } from "@/components/happened"
 import { Link } from "@/components/link"
 import { Problem } from "@/components/notice"
 import { Page } from "@/components/page"
+import { PalsMap } from "@/components/pals-map"
 import { Waking } from "@/components/waking"
 import { Button } from "@/components/ui/button"
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
@@ -61,6 +62,7 @@ export function OverviewPage() {
       {found.length > 0 && <Needs found={found} />}
       {status && (
         <>
+          <PalsMap pals={status.pals} />
           <section aria-label="Pen pals" className="flex flex-col gap-16">
             {status.pals.map((pal) => (
               <Envelope key={pal.pal} pal={pal} url={home!.url} />

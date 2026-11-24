@@ -316,8 +316,11 @@ def create_app(home=None):
     @app.get("/api/penpals/<pal>/<path:name>")
     @private
     def penpal_file(pal, name):
+        path = f"penpals/{name_in_path(pal)}/{name}"
+        if re.fullmatch(r"letters/\d{4}-out/page-\d+\.json", name):  # how the page was written
+            return file(path, "json", {"json": "application/json"})
         found = re.fullmatch(r"letters/\d{4}-(?:out/page-\d+|in-\d+)\.(\w+)", name)
-        return file(f"penpals/{name_in_path(pal)}/{name}", found and found[1])
+        return file(path, found and found[1])
 
     @app.get("/api/unsorted/<item>/<name>")
     @private
@@ -350,14 +353,14 @@ def create_app(home=None):
             abort(404)
         return file(f"cache/pages-{name_in_path(folder)}/{name}", "jpg")
 
-    def file(path, ending):
-        if ending not in FILES:
+    def file(path, ending, kinds=FILES):
+        if ending not in kinds:
             abort(404)
         size, pieces = home.file(f"/data/{path}")
         headers = {"Content-Length": size}
         if ending == "pdf":  # what came in is not ours, and a PDF in a browser is a program of its own
             headers["Content-Disposition"] = "attachment"
-        return Response(pieces, mimetype=FILES[ending], headers=headers)
+        return Response(pieces, mimetype=kinds[ending], headers=headers)
 
     @app.post("/api/penpals/<pal>/pause")
     @private
