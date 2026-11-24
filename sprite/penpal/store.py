@@ -135,6 +135,8 @@ SETTINGS = {
     "owner.name": _text,
     "owner.email": _email,
     "owner.postal_address": _address,
+    "agentmail.connector": _gateway,
+    "agentmail.inbox": _email,
     "provider.name": lambda value: value in PROVIDERS,
     "provider.model": _text,
     "provider.base_url": _gateway,

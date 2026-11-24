@@ -179,7 +179,7 @@ With the Pinecone connector, every letter both ways, every diary entry and every
 
 ### The shoebox
 
-With the Box connector, each scan of the owner's letter and every letter a pen pal sends, on paper or by email, is filed as a PDF in a Box folder per pen pal. The folder is private; the owner may share it. Nothing is read back from the archive.
+With the Box connector, each scan of the owner's letter and every letter a pen pal sends, on paper or by email, is filed as a PDF in a Box folder per pen pal, inside one folder called "Letterborn" that we use if it is there and make if not. We never read or change anything outside it. The folder is private; the owner may share it. Nothing is read back from the archive.
 
 Box is also how photos of handwritten letters come in (decision 46), because the AgentMail connector refuses attachment downloads (checked 24 Nov). Each pen pal has a folder "To <name>", made by us. The owner puts photos or a PDF in it, with Box's phone app for example. The daily run reads what is there as one letter, pages in upload order, and transcribes it like a scan; it waits a day if the newest file is under 30 minutes old. Each file is read once. The folder says who it is for, and only people the owner lets into it can write to that pen pal.
 
@@ -244,6 +244,8 @@ Germany
 - Incoming mail goes to the pen pal whose email thread it answers. Anything else is sorted by Jev, the same way as paper.
 - They answer only mail from the owner's confirmed address that also passed the sender checks (SPF, DKIM, DMARC), since a `From` line alone can be forged. Everything else is left unread.
 - Typed emails are saved as they are. A mail with an attached photo stays unread, and the panel says to put the photo in Box.
+- Replies wait until the owner's address is confirmed, so a mistyped new address never gets one. The code can be sent again by itself.
+- Mail that says it was sent by a machine (an out-of-office note) is not answered.
 - Replies: each page inline as an image, the whole letter attached as a PDF, and a plain-text part with the same words for screen readers. A request may carry at most 6 MB of inline content, so page images are compressed to fit and a full 3-page letter is part of the tests.
 
 ### Out on paper: Pingen
@@ -306,7 +308,13 @@ Each of these changes the build if it fails.
 2. The ping Machine receives the app's secrets, runs daily from its first start, and is updated by the installer's update step (`fly deploy` leaves it alone).
 3. Claude Code (signed in on the console) and Codex (device code) run headless on the Sprite and read page images.
 4. OpenRouter can generate a portrait (Codex can, headless, checked 23 Nov on a desktop machine; not yet on a Sprite).
-5. The AgentMail connector, limited to the one inbox, can handle attachments both ways, report sender checks on incoming mail, and take a 3-page letter under 6 MB.
+5. The AgentMail connector, limited to the one inbox, can handle attachments both ways, report sender checks on incoming mail, and take a 3-page letter under 6 MB. **Checked live from the dev Sprite, 24 Nov:**
+   - Forwarded, all under `/v0`: `auth/me` (names the inbox, so the wizard reads it from the key), and listing, reading, sending, replying, searching and labelling messages. Refused with 403: attachment downloads, raw messages, `messages/batch-get`, domains, API keys, webhooks.
+   - **Attachments go out but cannot come in.** So photos come through Box (decision 46).
+   - A 3-page letter with its PDF is a 2.7 MB request; the limit is 6 MB.
+   - `Idempotency-Key` works for 24 hours; a label with the same key finds a send for good. The reply endpoint takes a subject of our own and stays in the thread.
+   - Sender checks come as `authentication_results`. We ask for a DMARC pass for the owner's own domain. The inbox's mail to itself carries none, so this is proven only by the owner's first real email.
+   - The free plan adds "Sent via AgentMail" under every email.
 6. Exa's connector is available to the org ("availability varies during rollout"). Fallback: another search connector.
 7. Dropscan's API works as a Custom API connector (checked from a Sprite on 23 Nov, except a real PDF download). Only if that fails: Dropscan's own Box integration, which uploads every scan to Box (Turner). Whether a `c/o` line is delivered.
 8. Pingen's staging accepts our PDF, laid out from the official template.
