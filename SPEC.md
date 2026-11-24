@@ -247,7 +247,7 @@ Germany
 
 - Fetch a token per run, upload the PDF, create the letter with the address on the left, auto-send, black and white, standard post.
 - The letter goes to the owner's stored postal address. The return address is the Dropscan block.
-- Every paper reply has a standard cover sheet, laid out from Pingen's official layout guide, not from numbers copied here: the owner's address typed where the envelope's window shows it, and nothing else. Its back is left blank, so the letter is a sheet of its own. So the PDF is the cover, a blank page, then the letter. The cover is never shown on a public page.
+- Every paper reply has a standard cover sheet, laid out from Pingen's official layout guide, not from numbers copied here: the owner's address typed where the envelope's window shows it and, below the window area, the pen pal's signed portrait (if there is one) with the town and country they write from. Its back is left blank, so the letter is a sheet of its own. So the PDF is the cover, a blank page, then the letter. The cover is never shown on a public page.
 - The print cutoff and the delivery time depend on the destination country: the wizard links to Pingen's table. No weekend printing.
 - Pingen never learns that a letter arrived. Its last state means the postal company has it, so the panel says "handed to the post".
 - Pingen is prepaid. With no credit a letter waits, and the panel says so. A new account's first letter can also be held for checks.
@@ -381,5 +381,5 @@ All decided by Turner on 23 Nov 2026 unless marked.
 | 36 | Loading lines: 5 to 10 fixed, the rest about the person being made. Portraits can be switched off for speed. The control app's baseline is shadcn/ui with our own styling, plus our own components where we want them (Turner) |
 | 37 | Every finished letter passes an automatic layout check and a model's look at the rendered pages before it is sent (Turner) |
 | 38 | Sent letters are filed in Box, so the shoebox is must-ship (Turner) |
-| 39 | The most pages per reply is set in the control panel, default two; paper is double-sided. Every paper letter has a standard cover sheet with only the address, its back blank, that does not count as a page; the letter itself is clear of it and leaves no large areas blank (Turner) |
+| 39 | The most pages per reply is set in the control panel, default two; paper is double-sided. Every paper letter has a standard cover sheet with the address, portrait and town, its back blank, that does not count as a page; the letter itself is clear of it and leaves no large areas blank (Turner) |
 | 40 | Letters carry no handwritten date (Turner) |
