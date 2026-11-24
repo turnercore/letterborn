@@ -107,7 +107,7 @@ Control panel, after setup:
 
 Born at creation:
 
-- `SOUL.md` from the place, its real character and the seeds. Never shown to anyone.
+- `SOUL.md` from the place, its real character and the seeds. Hidden by default; can be viewed or edited in the authenticated control panel behind two warning confirmations (decision 47).
 - A hand: one of 13 styles, and neatness from temperament.
 - A first diary entry using tonight's real weather, and a first gossip list.
 - A portrait, if the chosen provider can make images, painted from everything setup knows (name, age, work, town, soul), with their signature in the bottom corner. On the diary page the signature runs off the picture onto the page. Without a portrait, the signature is the avatar.
@@ -115,7 +115,7 @@ Born at creation:
 
 They write in plain English whatever their town, because the handwriting model has no accents and no capital Q, X or Z. Names are generated to fit.
 
-Pen pals never write unprompted, apart from the intro letter. Proactive letters are a hosted-version teaser.
+Pen pals can optionally write unprompted when something genuinely notable happens in their day or town, gated by Jev and a jittery cooldown (decision 55; email by default, paper opt-in with go-ahead gate). Up to three pen pals on one Sprite can also optionally exchange handwritten notes with each other (decision 51).
 
 ### Files
 
@@ -153,7 +153,7 @@ Then, for each pen pal that isn't paused:
 4. **Remember.** Load `SOUL.md`, the last 7 diary entries plus the summary, `notes.md`, `correspondent.md`, `gossip.md` and today's account.
 5. **Read the letters.** Scans and photos are transcribed exactly: spelling and line breaks kept, unreadable words marked `[?]`, nothing summarised or answered.
 6. **Answer each letter.** The two oldest unanswered letters on disk, oldest first. Before writing they may look things up (Exa), search their memory and reread their own files. The reply is a letter: greeting, body, sign-off. It carries no handwritten date: paper arrives days later, and the handwriting model draws numbers badly. The date stays in the ledger, the email's plain text and the panel. It answers what was asked, tells one small thing from their own week and one real thing from town, and asks one question. A check then looks for claims about the real world that have no source and claims about the owner that aren't in the owner's letters; if it finds any, the letter is rewritten once without them.
-7. **Write it by hand** (see "Handwriting"), then check the finished letter before anything is sent, by email or paper. An automatic layout check measures the blank space (top, bottom, between paragraphs), margins, reserved zones, overflow and page count. Then a model looks at the rendered pages: do the words, names and spacing read right? A failing letter is redrawn a few times with a new seed and, if still failing, held for the owner, who sees the reason and the page.
+7. **Write it by hand** (see "Handwriting"), then check the finished letter before anything is sent, by email or paper. An automatic layout check measures the blank space (top, bottom, between paragraphs), margins, reserved zones, overflow and page count (decision 59: no model vision readback; a few quirky handwritten letters are part of the charm and the plain text is always kept). A failing layout is held for the owner, who sees the reason and the page.
 8. **Send it in kind.** A paper letter gets a paper reply if paper post is set up; otherwise, and for email, the reply goes by email. The exact payload and an idempotency key are saved before sending, and the provider's id after. A letter is marked sent only once the provider confirms it. If the result is unknown, the next run asks the provider what happened instead of sending again. A paper reply that fails stays queued for paper and shows in the panel; it does not fall back to email.
 9. **Diary and notes.** After all letters, they write a diary entry of about 200 words: their day, one real thing from town, and anything they read or wrote that struck them. **Feelings and facts**: the entry may quote the owner's letter and repeat what they said, the way a real diary would. The one limit is nothing sensitive: no secrets, passwords, account numbers, addresses or phone numbers. Jev checks the entry for those; a failing entry is rewritten once, and if it still fails, or the check cannot run, it is saved but not published. A second run on the same local date adds to that day's entry. `notes.md` and `correspondent.md` are updated with promises, questions, open threads and facts the owner stated. Never a guess.
 10. **Wrap up.** Store the day's letters, diary entry and gossip in memory, file scans and reply PDFs in the shoebox, rebuild the public pages, write the log, and check the delivery status of earlier paper replies.
@@ -175,7 +175,7 @@ Without the Jev connector, or when Jev is unsure, the main model is asked the sa
 
 ### Memory
 
-With the Pinecone connector, every letter both ways, every diary entry and every gossip item is stored, per pen pal. Before replying, a pen pal searches it for what the owner said before, so they can bring up something from weeks ago. Without Pinecone, they rely on `notes.md`, `correspondent.md`, the diary summary and rereading their files.
+With the Pinecone connector, every letter both ways, every diary entry and every gossip item is stored, per pen pal. Before replying, a pen pal searches it for what the owner said before, so they can bring up something from weeks ago. Without Pinecone (or when Pinecone is unreachable), they use a built-in SQLite FTS5 database (`/data/memory.db`) alongside `notes.md`, `correspondent.md`, and the diary summary (decision 58).
 
 ### The shoebox
 

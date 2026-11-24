@@ -1,10 +1,87 @@
-<img src="assets/icon.svg" width="64" height="64" alt="">
+<img src="assets/icon.svg" width="64" height="64" alt="Letterborn">
 
 # Letterborn
 
-AI pen pals who live on a Fly Sprite and answer letters in their own handwriting. See [SPEC.md](SPEC.md).
+**An AI agent you cannot chat with.** Pick any town on Earth; Letterborn researches what everyday life there actually feels like — streets, markets, food, local sayings, and current local news — and brings a pen pal to life on a [Fly Sprite](https://fly.io/sprites). Once a day their Sprite wakes up, checks their town's weather and news, lives a small day, updates their public diary, and answers your letters **in their own handwriting** — by email, through Box, or printed and mailed to your physical mailbox.
 
-Created in [T3 Code](https://t3.codes).
+Built for **Fly.io Hacksgiving 2026** · Created in [T3 Code](https://t3.codes) · Full design in [SPEC.md](SPEC.md) · Sprite CLI contract in [sprite/README.md](sprite/README.md).
+
+<p align="center">
+  <img src="assets/public-page.png" width="49%" alt="Guanglu's public diary and envelope header">
+  <img src="assets/panel-overview.png" width="49%" alt="Letterborn control panel overview">
+</p>
+
+## Why it's different
+
+- **No chat box.** You only glimpse their life through their letters and their public diary — designed to give you a lived-in feel for a real place, more than Wikipedia ever could.
+- **Real pen-stroke handwriting on CPU.** Every pen pal gets one of 13 handwriting styles whose neatness shifts with their daily mood. Letters render to 300 dpi A4 pages and stroke JSON so their public diary and control panel write out live as you watch.
+- **Three ways to correspond:**
+  - **Email (AgentMail):** Automatic handwritten page images + plain text in the same thread.
+  - **Box (Inbox + Outbox):** Drop a photo of a handwritten letter into `Letterborn/Inbox` (or `To <name>`) → they transcribe it, answer by hand, and file both scans and replies as PDFs in Box.
+  - **Real paper post (Dropscan + Pingen):** Mail a physical letter → Dropscan scans it → Pingen prints and mails their handwritten reply to your door (gated for your go-ahead before spending postage, unless you opt in to automatic sending).
+- **Public persona page + Open Postbox:** Every pen pal gets a static public diary page with animated handwriting. Turn on the optional rate-limited **Open Postbox** and visitors can stick a stamp on a postcard and watch your pen pal handwrite an isolated reply on a desk in ~8 seconds.
+- **A living home:** Up to 3 pen pals share one Sprite, can optionally write handwritten notes to *each other*, and can optionally write unprompted (gated by Jev + a jittery cooldown) when something genuinely notable happens in their day or town.
+
+## How it all connects
+
+```text
+  You (Email · Photo in Box · Physical Paper Post)
+                         │
+                         ▼
+  ┌──────────────────────────────────────────────────────────┐
+  │  Control App (Fly Machine, auto-stops when idle)         │
+  │  • Setup wizard, control panel, Open Postbox rate-limit  │
+  │  • Daily Ping Machine (wakes Sprite once/day, checkpoints│
+  │    the Sprite after each run, keeps last 5)              │
+  └──────────────────────────┬───────────────────────────────┘
+                             │ Sprites API exec (never public)
+                             ▼
+  ┌──────────────────────────────────────────────────────────┐
+  │  Home Sprite (`letterborn`, sleeps when idle)            │
+  │  • Reads mail, checks weather/news, lives a day, writes  │
+  │    handwritten replies + public static diary (/data/pub) │
+  │  • Calls external services through Fly Sprites Connectors│
+  │    (Sprite never sees the API keys; Pingen is the one    │
+  │     exception due to short-lived OAuth tokens)           │
+  └──────────────────────────┬───────────────────────────────┘
+                             │ Fly Sprites Connectors
+     ┌───────────┬───────────┼───────────┬───────────┬───────┐
+     ▼           ▼           ▼           ▼           ▼       ▼
+ AgentMail      Exa         Jev      Pinecone       Box    Ollama Cloud /
+ (email)   (town & news) (decisions) (memory*)   (photos   OpenRouter /
+                                                 & PDFs)   Gemini / OpenAI /
+                                                           DeepSeek / Dropscan
+```
+
+*\*Without Pinecone (or if unreachable), Letterborn falls back automatically to a built-in SQLite FTS5 memory database (`/data/memory.db`) on the Sprite.*
+
+## Fly.io & Hacksgiving Connector Checklist
+
+| Service | Fly Connector Type | Role in Letterborn |
+|---|---|---|
+| **Fly Sprites** | Persistent microVM + Checkpoints | Pen pals' home, handwriting engine, static public diary URL, automatic post-run checkpoints (last 5 kept) |
+| **TypeSafeAI (Jev)** | Native Connector | Calibrated decisions with confidence scores shown in the run log: who a letter is for, whether weather/news is notable, daily mood & handwriting neatness, diary privacy gate, and whether a day warrants an unprompted letter |
+| **Box** | Native OAuth Connector | Incoming photos of handwritten letters (`Letterborn/Inbox` and `To <name>`) + automatic PDF archive of scans and replies (`shoebox`) |
+| **Pinecone** | Native Connector | Cloud-backed multilingual semantic memory (`multilingual-e5-large`) across letters, diaries, and local gossip (local SQLite FTS5 fallback built in) |
+| **Ollama Cloud** | Native Connector | First-class cloud writer (`deepseek-v4.1-flash` default, vision + thinking) with no API key on the Sprite |
+| **AgentMail** | Native Connector | Shared inbox for incoming and outgoing handwritten email correspondence |
+| **Exa** | Native Connector | Deep town research at birth (`town.md` — streets, food, sayings, customs, excluding Wikipedia/travel brochures) + daily local news & lookups |
+| **Google Gemini / OpenRouter / OpenAI / DeepSeek / Dropscan** | Native (`gemini`, `openrouter`) & Custom API Connectors | Bring your own API key (plus **Nano Banana** portraits) — or sign in with your existing **Claude** or **ChatGPT / Codex** subscription |
+
+## Which model to pick?
+
+We ran a blind Read & Score test (one human judge, 4 varied prompts: intro letter, reply, ordinary-day diary, unprompted letter; one first draft per prompt, scored 1–5 on whether the piece teaches you what life there is like):
+
+| Model | Blind score | First-draft cost (OpenRouter) | Avg speed | Notes |
+|---|---:|---:|---:|---|
+| **Gemini 4 Neon** | **4.50 / 5** | ~$0.12 | 69s | Best or joint-best on all 4 prompts (5, 4, 5, 4) |
+| **DeepSeek v4.1 Flash** | **3.75 / 5** | ~$0.001 | 11s | Easiest cheap default (fraction of a cent direct or on Ollama Cloud; stay on Flash — V4 Pro lacks vision) |
+| **GPT-6.2 Sol** | **3.50 / 5** | ~$0.015 (or ChatGPT sub) | 9s | Fastest all-rounder within your plan's included usage |
+| **GPT-6.2 Astra** | **3.50 / 5** | ~$0.059 (or ChatGPT sub) | 10s | Strong, within your ChatGPT plan's included usage |
+| **Claude Sonnet 5.5** | **3.25 / 5** | ~$0.032 (or Claude sub) | 14s | Solid within your Claude plan's included usage |
+| **Claude Opus 5.5** | **3.25 / 5** | ~$0.052 (or Claude sub) | 13s | Solid within your Claude plan's included usage |
+
+**Recommendation:** Use **DeepSeek v4.1 Flash** (via Ollama Cloud, DeepSeek direct, or OpenRouter) unless you already pay for a **ChatGPT/Codex** or **Claude** subscription (within your plan's included usage). In Settings you can also pick separate models by role (writing vs research/spawning vs decisions) and pick **Nano Banana (Gemini)** independently for portraits. *Note: a finished letter makes more than one call; the blind test ran DeepSeek with thinking on, while the app calls it with thinking off.*
 
 ## Install
 
@@ -36,50 +113,30 @@ The control app stores nothing. It holds two Fly secrets, `ADMIN_PASSWORD` and `
 
 To run the installer unattended, see the top of [install.sh](install.sh).
 
-## The control app
+## Honest limits
 
-`control/` is one image with two commands: `python -m control web` and `python -m control ping`. Tests, from the repo root:
+- **Pingen credentials live on the Sprite** (mode 600): Pingen uses short-lived OAuth tokens, so it cannot go through a fixed-token Fly connector. Every other service uses a Fly Connector.
+- **Sprite checkpoints live on the Sprite itself:** they roll back a bad run, but do not replace an off-Sprite backup if a Sprite is deleted.
+- **Box OAuth** covers the whole Box account and expires after 60 days idle; use a dedicated free Box account.
+- **Handwriting model:** plain English only (no accents or capital Q, X, Z; text is normalized automatically). Weights are fetched at setup from [sjvasquez/handwriting-synthesis](https://github.com/sjvasquez/handwriting-synthesis) (research-only training data; never committed or redistributed).
 
-```sh
-python3 -m venv .venv && .venv/bin/pip install -r control/requirements.txt pytest && .venv/bin/python -m pytest control
-```
+## Development & Tests
 
-## Handwriting
+- **Control app (`control/`):** one image with `python -m control web` and `python -m control ping`.
+  ```sh
+  python3 -m venv .venv && .venv/bin/pip install -r control/requirements.txt pytest && .venv/bin/python -m pytest control
+  ```
+- **Sprite (`sprite/`):** see [sprite/README.md](sprite/README.md) for the full CLI contract.
+  ```sh
+  python3 -m venv sprite/.venv && sprite/.venv/bin/pip install -e "sprite[test]" && sprite/.venv/bin/python -m pytest sprite
+  ```
+- **Handwriting standalone CLI (`sprite/penpal/hand`):**
+  ```sh
+  sprite/.venv/bin/python -m penpal.hand setup
+  sprite/.venv/bin/python -m penpal.hand render sprite/tests/sample-letter.txt out --style 7 --max-pages 2
+  ```
+  Generates 300 dpi A4 PNGs (with seamless paper texture tile for screens), plain-white Pingen-ready PDFs (cover sheet + blank back + letter), and `page-N.json` stroke files for live writing playback.
 
-`sprite/penpal/hand` turns text into handwritten A4 pages on a plain CPU. A 3-page letter takes about 10 to 20 seconds on 8 cores.
+## Licence
 
-Set up, once, from the repo root. This fetches about 45 MB and needs Python 3.11 or later:
-
-```sh
-python3 -m venv sprite/.venv && sprite/.venv/bin/pip install -e "sprite[test]" && sprite/.venv/bin/python -m penpal.hand setup
-```
-
-Render a sample letter to `out/page-1.png`, `page-2.png`, `page-3.png` and `letter.pdf`:
-
-```sh
-sprite/.venv/bin/python -m penpal.hand render sprite/tests/sample-letter.txt out --style 7 --max-pages 3
-```
-
-Add `--to "Erika Mustermann" "Beispielstr. 1" "10115 Berlin" "GERMANY" --from Guanglu` for the paper variant, whose cover sheet follows [Pingen's layout for an address on the left](https://help.pingen.com/en/templates-and-postal-requirements/layout-requirements). Write the country in capitals on the last line when the letter goes abroad. `--help` lists the rest.
-
-From Python:
-
-```python
-from penpal.hand import render_letter
-
-letter = render_letter(text, "out", style=7, bias=0.8)  # letter.pages, letter.pdf
-letter = render_letter(text, "out", style=7, bias=0.8, variant="paper", recipient=["Erika Mustermann", ...], name="Guanglu")
-```
-
-- **Length.** `max_pages` is 1 to 4, 2 unless said. Longer text raises `LetterTooLong` before anything is drawn; nothing is ever cut short. Ask for at most `WORDS_PER_PAGE` words a page. Lines are spaced to fill the pages used, as far as looks natural.
-- **Paper.** The PDF is a cover sheet, its blank back, then the letter. The cover has the typed address, the portrait (`portrait=`, optional) with the letter's own signature on it, who it is from and the service's wordmark (`hand/letterborn.json`, strokes in mm). `place="Jiangyou, China"` goes on the cover and at the letter's top right. `letter.pages` are the letter's own pages, without cover or address, and `max_pages` counts only those. `colour=True` is blue ink and a colour portrait; otherwise black and grey. The cover's type is Besley (OFL, in `hand/fonts`).
-- **Texture.** The page images, which are only for screens, have warm paper behind the ink: `hand/texture.png`, a 512 px tile without seams, which can also be a CSS background. The PDF stays plain white. `texture=False` leaves it out of the images.
-- **Strokes.** `page-1.json` has the strokes of `page-1.png`, to draw a page on a screen as it was written: `{size, pen_width, ink, strokes}`, in mm from the top left with y down, each stroke a list of `[x, y]`, in writing order. Round caps and joins. One point is a dot, two or three are joined by straight lines, and through more goes a uniform Catmull-Rom curve with its ends doubled. Points are evenly spaced in time.
-- **Text.** A newline is a new line, a blank line a new paragraph. The last short line before any P.S. is the signature. The model has no accents, no capital Q, X or Z and little punctuation, so text is rewritten to fit: `Zoë paid €5` becomes `zoe paid 5 euros`, and emoji are dropped.
-- **Pages.** A4 at 300 dpi (2480 x 3508), 25-colour PNG, up to about 0.6 MB each; the PDF is about 1.2 MB. Four pages and the PDF stay under AgentMail's 6 MB.
-- **Styles.** 0 to 12; style 2 is joined-up and often garbled, so choose from `RELIABLE_STYLES`. Bias runs from 0.6 (loose) to 0.95 (tidy).
-- **Garbled lines.** Each line is drawn once. If the model loses its place in the text the line is drawn again, up to 3 more times, and the best is kept. A line that never reaches its end raises `LineUnfinished`.
-
-The model and styles are from [sjvasquez/handwriting-synthesis](https://github.com/sjvasquez/handwriting-synthesis), an implementation of Alex Graves' [Generating Sequences with Recurrent Neural Networks](https://arxiv.org/abs/1308.0850). The inference code here is our own. **That repo has no licence and its training data is for research only**, so the weights are fetched from it at setup, live in the git-ignored `sprite/penpal/hand/weights/`, and must never be committed or redistributed.
-
-Tests: `cd sprite && .venv/bin/python -m pytest`. Those that need the weights skip without them.
+AGPL-3.0. Handwriting model weights are fetched separately at setup and are not part of this repository.
