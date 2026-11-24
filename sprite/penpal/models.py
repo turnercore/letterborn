@@ -25,12 +25,12 @@ class ModelError(Exception):
     pass
 
 
-def jpeg(image):
+def jpeg(image, quality=85):
     """A page image small enough for every provider and still legible."""
     image = ImageOps.exif_transpose(image).convert("RGB")
     image.thumbnail((1568, 2000))
     out = io.BytesIO()
-    image.save(out, "JPEG", quality=85)
+    image.save(out, "JPEG", quality=quality)
     return out.getvalue()
 
 

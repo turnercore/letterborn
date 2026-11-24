@@ -28,6 +28,8 @@ Everything the control app does goes through `python -m penpal <command>`. Each 
 | `post seen SOURCE` | `{"seen": source}`. That item (its id in `post.fetch`) is never fetched: for a letter already answered. Do it before a run sees the item |
 | `settings get` | All settings, `pingen.client_secret` masked as `********` |
 | `settings set` | Reads `{"section": {"key": value}}` on standard input and merges it. `null` removes a key; the mask leaves a secret alone. One bad value and nothing is changed |
+| `owner confirm CODE` | `{"confirmed": address}`. The code is in the first email; a new address needs a new one. Replies wait, as `failed`, until the address is confirmed |
+| `owner code` | `{"sent": address}`. Sends the code by itself, for an address that changed |
 | `provider test` | `{"ok": true, "provider": name}` after a real call that reads a picture |
 
 Write to the panel what `error` and `reason` say: they are plain English.
@@ -45,6 +47,7 @@ births      the last 10: {birth, started, finished, place, country, step, name, 
 held_paper  [{pal, letter, channel, status, reason, pages}]; pages are the paths of its page images. status is held, release or
             redraw (what the next run will do), failed, ready or sending (result not known yet)
 unsent_email  the same for email
+owner       {email_confirmed}; mail from them is let in once it is true
 unsorted    [{id, received, state, text, files}]; state is received (to be routed by the next run) or unsorted; text is null if it could not be read
 ```
 
@@ -58,7 +61,8 @@ Settings (all optional):
 
 | Key | |
 |---|---|
-| `owner.name`, `owner.email` | The email is the only address a pen pal writes to or answers |
+| `owner.name`, `owner.email` | The email is the only address a pen pal writes to, and once confirmed the only one they answer |
+| `agentmail.connector`, `agentmail.inbox` | The connector's gateway address, and the inbox the pen pals share. Both, or email stays in files |
 | `owner.postal_address` | A list of 2 to 6 lines, for paper replies |
 | `provider.name` | `claude` (default), `codex`, `openrouter`, or `fake` (canned answers, for development) |
 | `provider.model` | Left out, the provider's own default |
@@ -75,7 +79,7 @@ Each outside service goes behind one small module. The fallback is what is there
 
 | Module | Functions | Fallback |
 |---|---|---|
-| `post.py` | `fetch`, `send`, `find`, `delivery` | `/data/inbox` and `/data/outbox` |
+| `post.py` | `fetch`, `send`, `find`, `delivery`; email through `agentmail.py` | `/data/inbox` and `/data/outbox` |
 | `search.py` | `news`, `lookup` | No search |
 | `judge.py` | `decide` | The main model |
 | `memory.py` | `search`, `store` | Their own files |
