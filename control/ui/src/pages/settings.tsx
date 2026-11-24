@@ -128,7 +128,7 @@ function Form({ settings, saved }: { settings: Settings; saved: (now: Settings) 
           {roles && (
             <More name="Advanced: different models by role" open={!!(settings.provider.research_model || settings.provider.decision_model)}>
               <FieldGroup className="mt-3">
-                <p className="text-muted-foreground">One model for everything is the usual choice. Each of these must be one the writer chosen above offers.</p>
+                <p className="text-muted-foreground">One model for everything is the usual choice. Each must be a model of the writer chosen above, by the name its provider gives it.</p>
                 <div>
                   <p className="font-semibold">Writing</p>
                   <p className="text-muted-foreground">
@@ -139,7 +139,7 @@ function Form({ settings, saved }: { settings: Settings; saved: (now: Settings) 
                 <Field>
                   <FieldLabel htmlFor="research">Research &amp; spawning</FieldLabel>
                   <Input id="research" value={research} maxLength={500} autoComplete="off" spellCheck={false} onChange={(event) => setResearch(event.target.value)} aria-describedby="research-help" />
-                  <FieldDescription id="research-help">Reads the news where they live, and brings new pen pals to life. Leave it empty to use the writing model.</FieldDescription>
+                  <FieldDescription id="research-help">Looks things up, and brings new pen pals to life. Leave it empty to use the writing model.</FieldDescription>
                 </Field>
                 <Field>
                   <FieldLabel htmlFor="decision">Decisions</FieldLabel>
