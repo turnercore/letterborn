@@ -163,8 +163,8 @@ function Form({ settings, saved }: { settings: Settings; saved: (now: Settings) 
               <FieldContent>
                 <FieldLabel htmlFor="open">Accept open letters (public postbox)</FieldLabel>
                 <FieldDescription id="open-help">
-                  Anyone who reads a public diary can write a pen pal a few lines there, and gets a postcard by hand back at once. Each one is thought and
-                  written with your subscription or key. They see nothing of your letters and remember nothing of theirs.
+                  Anyone who reads a public diary can write a pen pal a few lines there, and gets a postcard by hand back at once. Each postcard uses your
+                  subscription or key. Your letters play no part in it, and your pen pals do not remember it.
                 </FieldDescription>
               </FieldContent>
               <Switch id="open" checked={open} onCheckedChange={(on) => { setOpen(on); setDone(false) }} aria-describedby="open-help" />
