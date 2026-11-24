@@ -110,6 +110,7 @@ export type Settings = {
   exa?: { connector?: string }
   typesafe?: { connector?: string }
   pinecone?: { connector?: string }
+  box?: { connector?: string }
   dropscan?: { connector?: string; scanbox?: string }
   provider: { name: string; model?: string; base_url?: string; image_model?: string }
   letters: { max_pages: number }

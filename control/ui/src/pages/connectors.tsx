@@ -58,7 +58,7 @@ export function ConnectorsPage() {
         return (
           <div className="flex max-w-2xl flex-col gap-10">
             <p>
-              Each key is kept in a connector in your Fly account and lent to their home, which can use it and never sees it. It is tried the moment you give it.
+              Each key or sign-in is kept in a connector in your Fly account and lent to their home, which can use it and never sees it. It is tried the moment you give it.
             </p>
             <Group title="What they need">
               {SERVICES.filter((service) => service.needed).map((service) => (
@@ -69,6 +69,7 @@ export function ConnectorsPage() {
               {SERVICES.filter((service) => !service.needed).map((service) => (
                 <Connect key={service.id} service={service} settings={settings} saved={saved} />
               ))}
+              <Box connected={!!settings.box?.connector} saved={saved} />
             </Group>
             <div className="flex flex-col items-start gap-2">
               <Button disabled={!ready && !living} onClick={() => go(living ? "/settings" : "/address")} aria-describedby="missing">
@@ -113,22 +114,23 @@ function Connect({ service, settings, saved }: { service: Service; settings: Set
     })
   }
   return (
-    <article className="flex flex-col gap-4 bg-card p-5 shadow-[0_1px_0_var(--border),3px_4px_0_#d5e0f0] sm:p-6">
-      <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
-        <div className="min-w-0 flex-1 basis-72">
-          <h3 className="flex flex-wrap items-center gap-3 text-lg font-semibold">
-            {service.name}
-            {connected && <Badge variant="secondary">Connected</Badge>}
-          </h3>
+    <Card
+      name={service.name}
+      connected={connected}
+      text={
+        <>
           <p>{service.text}</p>
           {service.id === "agentmail" && settings.agentmail?.inbox && <Done>{settings.agentmail.inbox}</Done>}
-        </div>
-        {!open && (
+        </>
+      }
+      button={
+        !open && (
           <Button variant="outline" onClick={() => setOpen(true)} aria-label={`${connected ? "Change" : "Add"} the ${service.name} key`}>
             {connected ? "Change" : "Add"}
           </Button>
-        )}
-      </div>
+        )
+      }
+    >
       {open && (
         <form className="flex flex-col items-start gap-4" onSubmit={submit}>
           {error && <Problem title="It was not connected">{error}</Problem>}
@@ -156,6 +158,87 @@ function Connect({ service, settings, saved }: { service: Service; settings: Set
           </div>
         </form>
       )}
+    </Card>
+  )
+}
+
+function Box({ connected, saved }: { connected: boolean; saved: (now: Settings) => void }) {
+  const [link, setLink] = useState<string | null>(null)
+  const { busy, error, act } = useAction()
+  const start = () => act(async () => setLink((await api<{ link: string }>("box/start", {})).link))
+  const finish = () =>
+    act(async () => {
+      saved(await api<Settings>("box", {}))
+      setLink(null)
+    })
+  return (
+    <Card
+      name="Box"
+      connected={connected}
+      text={
+        <>
+          <p>Photos of letters written by hand come in here, and a copy of each letter is filed, in a folder per pen pal.</p>
+          <p className="mt-2">
+            Use a Box account kept only for this. The connection can open the whole account, though only its folder “Letterborn” is used. Letters on paper carry your address, so keep that folder private.
+          </p>
+          {connected && (
+            <details className="mt-2">
+              <summary className="cursor-pointer underline">How to send a letter by photo</summary>
+              <p className="mt-2">
+                Put it in Letterborn/Inbox as JPEG, PNG or PDF: up to 20 pages and 50 MB. Loose pictures together are one letter, so is a PDF, and so is a folder. It is taken by the first daily run half an hour or more later. On an iPhone, set the camera to “Most Compatible”, or it makes HEIC, which cannot be read.
+              </p>
+              <p className="mt-2">Nothing is ever deleted from Box: that is yours to do. Box ends the connection when it is unused for 60 days. Sign in again then.</p>
+            </details>
+          )}
+        </>
+      }
+      button={
+        !link && (
+          <Button variant="outline" disabled={busy} onClick={start} aria-label={connected ? "Sign in to Box again" : "Add Box"}>
+            {busy && <Spinner data-icon="inline-start" aria-hidden="true" />}
+            {connected ? "Sign in again" : "Add"}
+          </Button>
+        )
+      }
+    >
+      {error && <Problem title="It was not connected">{error}</Problem>}
+      {link && (
+        <div className="flex flex-col items-start gap-4">
+          <p>Signing in opens a new tab, which ends at Sprites. Then come back here.</p>
+          <div className="flex flex-wrap gap-3">
+            <Button asChild>
+              <a href={link} target="_blank" rel="noreferrer">
+                Sign in at Box
+              </a>
+            </Button>
+            <Button variant="outline" disabled={busy} onClick={finish}>
+              {busy && <Spinner data-icon="inline-start" aria-hidden="true" />}
+              {busy ? "Connecting" : "I have signed in"}
+            </Button>
+            <Button variant="ghost" disabled={busy} onClick={() => setLink(null)}>
+              Cancel
+            </Button>
+          </div>
+        </div>
+      )}
+    </Card>
+  )
+}
+
+function Card({ name, connected, text, button, children }: { name: string; connected: boolean; text: ReactNode; button: ReactNode; children: ReactNode }) {
+  return (
+    <article className="flex flex-col gap-4 bg-card p-5 shadow-[0_1px_0_var(--border),3px_4px_0_#d5e0f0] sm:p-6">
+      <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
+        <div className="min-w-0 flex-1 basis-72">
+          <h3 className="flex flex-wrap items-center gap-3 text-lg font-semibold">
+            {name}
+            {connected && <Badge variant="secondary">Connected</Badge>}
+          </h3>
+          {text}
+        </div>
+        {button}
+      </div>
+      {children}
     </article>
   )
 }

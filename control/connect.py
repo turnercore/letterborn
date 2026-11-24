@@ -3,6 +3,7 @@
 https://docs.fly.io/sprites/concepts/connectors. The gateway matches allowed endpoints against the decoded path.
 """
 
+import contextlib
 import json
 import re
 import threading
@@ -60,15 +61,27 @@ SERVICES = {
     "dropscan": Service("Dropscan", "dropscan.connector", ("/mailings", "/mailings/*"), "/mailings"),
 }
 
+# Signed in to instead of given a key. Nothing in Box is ever removed or changed, and these are all the paths in use.
+BOX = Service(
+    "Box", "box.connector", ("/2.0/folders", "/2.0/folders/*", "/2.0/files/*", "/upload/files/content"),
+    "/2.0/folders/0/items?limit=1",
+)
 
-def connect(home, service, key, scanbox=None):
-    """Keep the key in a connector only this home may use, try it from the home, and save its address there."""
+
+@contextlib.contextmanager
+def alone():
     if not CHANGING.acquire(blocking=False):
         raise Refused("Something else is being connected. Try again in a moment.")
     try:
-        return replace(home, service, key, scanbox)
+        yield
     finally:
         CHANGING.release()
+
+
+def connect(home, service, key, scanbox=None):
+    """Keep the key in a connector only this home may use, try it from the home, and save its address there."""
+    with alone():
+        return replace(home, service, key, scanbox)
 
 
 def replace(home, service, key, scanbox):
@@ -166,7 +179,7 @@ def try_out(home, chosen, url):
     body, _, status = output.rpartition("\n")
     if status != "200":
         # Not its own words, which may repeat the key.
-        raise Refused(f"{chosen.name} answered with error {status} when it was tried. Check the key, and that its account is in order.")
+        raise Refused(f"{chosen.name} answered with error {status} when it was tried. Check its account, and the key if you gave one.")
     return body
 
 
@@ -209,6 +222,45 @@ def forget(home, settings, chosen, kept):
         ours = (known.get("access_policy") or {}).get("name_prefix") == home.name
         if known["id"] != kept and ours and f"/{known['id']}/" in f"{old}/":
             home.sprites.disconnect(known["id"])
+
+
+def boxes(home):
+    """{id: when it last changed} of the Box connections there are."""
+    return {known["id"]: known["updated_at"] for known in home.sprites.connections() if known["provider"] == "box"}
+
+
+def take_box(home, before):
+    """Take the Box connection made by signing in since `before`, limit it to this home, try it and save its address.
+
+    Signing in happens at Sprites and leaves a connection nobody may use. Others' connections are never touched.
+    """
+    with alone():
+        settings = home.penpal("settings", "get")
+        made = [
+            known for known in home.sprites.connections()
+            if known["provider"] == "box" and before.get(known["id"]) != known["updated_at"]
+            and only_for(known.get("access_policy") or {}, home.name)
+        ]
+        if not made:
+            raise Refused("There is no new Box connection yet. Finish signing in first. If you have, another app in this"
+                          " Fly organisation uses that Box account: sign in with one kept for this app.")
+        connection = max(made, key=lambda known: known["updated_at"])
+        address = f"{GATEWAY}/box/{connection['id']}"
+        try:
+            home.sprites.set_policy(connection["id"], {"name_prefix": home.name, "allowed_endpoints": list(BOX.endpoints)})
+            try_out(home, BOX, address + BOX.test)
+        except Exception:
+            if connection["id"] not in before:
+                home.sprites.disconnect(connection["id"])
+            raise
+        saved = home.penpal("settings", "set", stdin=json.dumps(change(BOX.setting, address)).encode())
+        forget(home, settings, BOX, connection["id"])
+        return saved
+
+
+def only_for(policy, name):
+    """Nobody may use it yet, or only this home may."""
+    return not any(policy.get(way) for way in ("name_prefix", "sprite_labels", "allow_all")) or policy.get("name_prefix") == name
 
 
 def check_pingen(client_id, client_secret):

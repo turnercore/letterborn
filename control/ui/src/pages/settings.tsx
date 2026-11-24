@@ -136,7 +136,7 @@ function Form({ settings, saved }: { settings: Settings; saved: (now: Settings) 
             <Link href="/connectors" className="underline">
               Their connections
             </Link>
-            : the inbox, the news, judging and memory
+            : the inbox, the news, judging, memory and Box
           </li>
           <li>
             <Link href="/address" className="underline">
