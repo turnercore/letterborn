@@ -34,15 +34,13 @@ def search(pal, query, limit=4):
 
 
 def _written(pal):
-    """Letters and diary entries: {name: text}. Not the owner's attachments, nor a reply they may yet stop."""
+    """Letters and diary entries: {name: text}. Not the owner's attachments, nor a reply that is not sent: they may yet stop it."""
     ledger = pal.ledger()["letters"]
     letters = {}
     for path in pal.dir.glob("letters/*.md"):
         found = re.fullmatch(r"(\d+)-(in|out)", path.stem)
         entry = ledger.get(found[1], {}) if found else {}
-        unfit = entry.get("state") != "sent" and entry.get("reply", {}).get("unfit")
-        stopped = found and found[2] == "out" and (unfit or entry.get("state") == "discarded")
-        if found and not stopped:
+        if found and (found[2] == "in" or entry.get("state", "sent") == "sent"):
             letters[path.stem] = path.read_text("utf-8")
     return letters | {path.stem: path.read_text("utf-8") for path in pal.dir.glob("diary/????-??-??.md")}
 
