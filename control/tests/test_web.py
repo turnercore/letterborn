@@ -218,9 +218,12 @@ def test_only_letters_are_shown(client, home, path):
 def test_a_page_is_shown(client, home, path, kind):
     sign_in(client)
     asked = []
-    home.file = lambda path: asked.append(path) or b"page"
+    home.file = lambda path: asked.append(path) or (4, iter([b"pa", b"ge"]))
     reply = client.get(f"/api/{path}", **HTTPS)
-    assert reply.data == b"page" and reply.mimetype == kind and reply.headers["Cache-Control"].startswith("private")
+    assert reply.data == b"page" and reply.mimetype == kind and reply.headers["Content-Length"] == "4"
+    ours = path.endswith("-out/page-1.png")  # and may be kept a while; what came in may not
+    assert reply.headers["Cache-Control"] == ("private, max-age=600" if ours else "no-store")
+    assert reply.headers.get("Content-Disposition") == ("attachment" if kind.endswith("pdf") else None)
     assert asked == [f"/data/{path}"]
 
 

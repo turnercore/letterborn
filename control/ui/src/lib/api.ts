@@ -47,6 +47,7 @@ export type Letter = {
     delivery: string | null
     text: string | null
     pages: string[]
+    choices?: string[]
   } | null
 }
 export type Penpal = {

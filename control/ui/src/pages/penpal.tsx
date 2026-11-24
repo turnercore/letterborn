@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useRef, useState } from "react"
 
 import { Confirm } from "@/components/confirm"
 import { Happened, More } from "@/components/happened"
@@ -20,10 +20,11 @@ import { count, plainDate, when } from "@/lib/words"
 
 export function PenpalPage() {
   const slug = usePath().split("/")[2]
-  const { data: pal, error, load } = useLoad<Penpal>(`penpals/${slug}`)
+  const { data: pal, error, load, setData } = useLoad<Penpal>(`penpals/${slug}`)
   const { data: at } = useLoad<HomeReply>("home")
   const url = at?.home?.url
-  if (!pal || !url)
+  const change = (how: (now: Penpal) => Partial<Penpal>) => setData((now) => now && { ...now, ...how(now) })
+  if (!pal)
     return (
       <Page title={error ? "They could not be reached" : "One moment"}>
         {error ? (
@@ -51,13 +52,13 @@ export function PenpalPage() {
               {count(pal.totals.replied, "reply", "replies")}.
             </p>
             <Pulse pal={pal} />
-            <Care pal={pal} url={url} load={load} />
+            <Care pal={pal} url={url} change={change} />
           </div>
           <div className="self-center pl-14 sm:self-start">
             <Stamp
               large
-              picture={pal.avatar ? new URL(pal.avatar, url).href : null}
-              signed={pal.avatar?.includes("portrait") ? new URL(`/${pal.pal}/signature.webp`, url).href : undefined}
+              picture={pal.avatar && url ? new URL(pal.avatar, url).href : null}
+              signed={url && pal.avatar?.includes("portrait") ? new URL(`/${pal.pal}/signature.webp`, url).href : undefined}
               name={pal.name} place={pal.place.name} mark={[pal.days_lived, pal.days_lived === 1 ? "day" : "days"]} />
           </div>
         </div>
@@ -68,7 +69,7 @@ export function PenpalPage() {
         </h2>
         <ol className="flex flex-col gap-12">
           {pal.letters.toReversed().map((one) => (
-            <Exchange key={one.letter} pal={pal} one={one} load={load} />
+            <Exchange key={one.letter} pal={pal} one={one} change={change} />
           ))}
         </ol>
       </section>
@@ -105,7 +106,9 @@ export function PenpalPage() {
   )
 }
 
-function Care({ pal, url, load }: { pal: Penpal; url: string; load: () => Promise<void> }) {
+type Change = (how: (now: Penpal) => Partial<Penpal>) => void
+
+function Care({ pal, url, change }: { pal: Penpal; url?: string; change: Change }) {
   const pause = useAction()
   const archive = useAction()
   const [asking, setAsking] = useState(false)
@@ -118,16 +121,18 @@ function Care({ pal, url, load }: { pal: Penpal; url: string; load: () => Promis
       )}
       {pause.error && <Problem>{pause.error}</Problem>}
       <div className="flex flex-wrap gap-3">
-        <Button asChild>
-          <a href={new URL(pal.page, url).href}>Public diary</a>
-        </Button>
+        {url && (
+          <Button asChild>
+            <a href={new URL(pal.page, url).href}>Public diary</a>
+          </Button>
+        )}
         <Button
           variant="outline"
           disabled={pause.busy}
           onClick={() =>
             pause.act(async () => {
-              await api(`penpals/${pal.pal}/pause`, { paused: !pal.paused })
-              await load()
+              const { paused } = await api<{ paused: boolean }>(`penpals/${pal.pal}/pause`, { paused: !pal.paused })
+              change(() => ({ paused }))
             })
           }
         >
@@ -162,16 +167,25 @@ function Care({ pal, url, load }: { pal: Penpal; url: string; load: () => Promis
 const STATES: Record<string, string> = { ready: "Waiting to go out", sending: "Being sent", release: "Goes out with the next run", redraw: "Is drawn again with the next run", held: "Held for you", failed: "Could not be sent" }
 const CHANNELS: Record<string, string> = { email: "Email", paper: "Paper", box: "Photo" }
 
-function Exchange({ pal, one, load }: { pal: Penpal; one: Letter; load: () => Promise<void> }) {
+/** Where their letter is. */
+function state({ status, handed, sent, delivery }: NonNullable<Letter["out"]>) {
+  if (STATES[status]) return STATES[status]
+  if (handed) return `Handed to the post ${when(handed)}`
+  return sent ? `Went out ${when(sent)}${delivery ? `, ${delivery}` : ""}` : status
+}
+
+function Exchange({ pal, one, change }: { pal: Penpal; one: Letter; change: Change }) {
   const { busy, error, act } = useAction()
   const choose = (choice: string) =>
     act(async () => {
-      await api(`penpals/${pal.pal}/letters/${one.letter}/${choice}`, {})
-      await load()
+      const { status } = await api<{ status: string }>(`penpals/${pal.pal}/letters/${one.letter}/${choice}`, {})
+      change((now) => ({ letters: now.letters.map((each) => (each.letter === one.letter && each.out ? { ...each, out: { ...each.out, status } } : each)) }))
     })
   const scans = one.in?.files.filter((file) => /\.(png|jpe?g|webp)$/.test(file)) ?? []
   const papers = one.in?.files.filter((file) => file.endsWith(".pdf")) ?? []
   const out = one.out
+  // A home from before it named them takes both for most held letters.
+  const choices = out ? (out.choices ?? (["held", "release", "redraw"].includes(out.status) ? ["release", "redraw"] : [])) : []
   return (
     <li className="grid items-start gap-x-12 gap-y-8 border-t border-input pt-6 md:grid-cols-2">
       {one.in ? (
@@ -181,8 +195,8 @@ function Exchange({ pal, one, load }: { pal: Penpal; one: Letter; load: () => Pr
           {scans.length > 0 && <Sheets pages={scans.map((file) => picture(pal.pal, file))} of={`your letter to ${pal.name}`} />}
           {papers.map((file) => (
             <p key={file}>
-              <a className="underline" href={picture(pal.pal, file)} target="_blank" rel="noreferrer">
-                The scan of it
+              <a className="underline" href={picture(pal.pal, file)} download>
+                Download the scan
               </a>
             </p>
           ))}
@@ -200,22 +214,24 @@ function Exchange({ pal, one, load }: { pal: Penpal; one: Letter; load: () => Pr
             <Head
               title={pal.name}
               channel={out.channel}
-              text={STATES[out.status] ?? `Went out ${when((out.handed ?? out.sent)!)}${out.handed ? ", handed to the post" : out.delivery ? `, ${out.delivery}` : ""}`}
+              text={state(out)}
             />
             {out.pages.length > 0 && <Sheets pages={out.pages.map((page) => picture(pal.pal, page, out))} of={`${pal.name}’s letter`} />}
             {out.reason && out.status !== "sent" && <p className="text-destructive first-letter:uppercase">{out.reason}</p>}
-            {["held", "release", "redraw"].includes(out.status) && (
+            {choices.length > 0 && (
               <div className="flex flex-col items-start gap-3">
                 {error && <Problem>{error}</Problem>}
                 <div className="flex flex-wrap gap-3">
-                  {out.pages.length > 0 && (
+                  {choices.includes("release") && out.pages.length > 0 && (
                     <Button disabled={busy || out.status === "release"} onClick={() => choose("release")}>
                       Send it as it is
                     </Button>
                   )}
-                  <Button variant="outline" disabled={busy || out.status === "redraw"} onClick={() => choose("redraw")}>
-                    Draw it again
-                  </Button>
+                  {choices.includes("redraw") && (
+                    <Button variant="outline" disabled={busy || out.status === "redraw"} onClick={() => choose("redraw")}>
+                      Draw it again
+                    </Button>
+                  )}
                 </div>
               </div>
             )}
@@ -266,9 +282,12 @@ function Soul({ pal }: { pal: Penpal }) {
   const [text, setText] = useState("")
   const [done, setDone] = useState(false)
   const { busy, error, act } = useAction()
+  const asked = useRef(0)
   const look = () =>
     act(async () => {
+      const mine = ++asked.current
       const { soul } = await api<{ soul: string }>(`penpals/${pal.pal}/soul`, {})
+      if (mine !== asked.current) return // they thought better of it
       setWas(soul)
       setText(soul)
       setAsking("")
@@ -312,7 +331,7 @@ function Soul({ pal }: { pal: Penpal }) {
           </div>
         </form>
       )}
-      <Confirm open={asking === "look"} title={`Look into ${pal.name}’s soul?`} yes="Look anyway" no="Leave it be" busy={busy} onYes={look} onNo={() => setAsking("")}>
+      <Confirm open={asking === "look"} title={`Look into ${pal.name}’s soul?`} yes="Look anyway" no="Leave it be" busy={busy} harmless onYes={look} onNo={() => { asked.current++; setAsking("") }}>
         <p>This is the private page that {pal.name} is made from: what they hide, what they want, where they are going. You are meant to find it out slowly, by writing. Reading it breaks the spell, and you cannot unread it.</p>
         {error && <Problem>{error}</Problem>}
       </Confirm>

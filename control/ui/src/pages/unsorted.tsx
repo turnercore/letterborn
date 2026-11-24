@@ -11,7 +11,7 @@ import { when } from "@/lib/words"
 
 /** Post that names nobody who lives here. */
 export function UnsortedPage() {
-  const { data, error, load } = useLoad<Overview>("overview")
+  const { data, error, load, setData } = useLoad<Overview>("overview")
   const status = data?.status
   return (
     <Page title="Who are these for?">
@@ -28,10 +28,11 @@ export function UnsortedPage() {
         <p>Every letter has found its reader.</p>
       ) : (
         <>
+          {error && <Problem title="This page could not be brought up to date">{error.message}</Problem>}
           <p className="max-w-prose">These letters name nobody who lives here. Say who each is for, and they read it on the next run.</p>
           <ul className="flex flex-col gap-10">
             {status.unsorted.map((item) => (
-              <Item key={item.id} item={item} pals={status.pals} load={load} />
+              <Item key={item.id} item={item} pals={status.pals} gone={() => setData((now) => now && { ...now, status: now.status && { ...now.status, unsorted: now.status.unsorted.filter((one) => one.id !== item.id) } })} />
             ))}
           </ul>
         </>
@@ -40,7 +41,7 @@ export function UnsortedPage() {
   )
 }
 
-function Item({ item, pals, load }: { item: Unsorted; pals: Status["pals"]; load: () => Promise<void> }) {
+function Item({ item, pals, gone }: { item: Unsorted; pals: Status["pals"]; gone: () => void }) {
   const { busy, error, act } = useAction()
   const [to, setTo] = useState("")
   const files = item.files.map((path) => `/api/unsorted/${item.id}/${path.split("/").at(-1)}`)
@@ -52,8 +53,8 @@ function Item({ item, pals, load }: { item: Unsorted; pals: Status["pals"]; load
       {files
         .filter((file) => file.endsWith(".pdf"))
         .map((file) => (
-          <a key={file} className="underline" href={file} target="_blank" rel="noreferrer">
-            The scan of it
+          <a key={file} className="underline" href={file} download>
+            Download the scan
           </a>
         ))}
       {item.text ? (
@@ -72,7 +73,7 @@ function Item({ item, pals, load }: { item: Unsorted; pals: Status["pals"]; load
               setTo(pal.name)
               act(async () => {
                 await api(`unsorted/${item.id}/assign`, { pal: pal.pal })
-                await load()
+                gone()
               })
             }}
           >

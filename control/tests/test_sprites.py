@@ -6,6 +6,7 @@ import time
 import pytest
 
 from control import __main__ as cli
+from control import home as module
 from control.home import BASE, OURS, VERSION, CommandFailed, Home, NotInstalled, from_environment
 from control.sprites import SpriteDown, Sprites, SpritesError, parse_exec
 
@@ -223,7 +224,23 @@ def test_only_the_daily_ping_is_marked(fake, home):
     assert by_hand[-2:] == ["run", "--force"] and ping[-1] == "run"
 
 
-def test_a_file_comes_as_text(fake, home):
+def test_a_file_comes_as_text_in_pieces(fake, home, monkeypatch, tmp_path):
     home.build()
-    fake.reply = says("iVBORw0=")
-    assert home.file("/data/penpals/x/letters/0000-out/page-1.png") == b"\x89PNG\r"
+    kept = tmp_path / "scan.pdf"
+    kept.write_bytes(bytes(range(256)) * 10)
+    monkeypatch.setattr(module, "PIECE", 1000)
+
+    def run(argv):  # all but the check of whose Sprite it is, which comes first
+        done = subprocess.run(["bash", "-c", argv[2].removeprefix(OURS), *argv[3:]], capture_output=True)
+        return b"\x01" + done.stdout + b"\x02" + done.stderr + bytes([3, done.returncode])
+
+    fake.reply = run
+    size, pieces = home.file(str(kept))
+    pieces = list(pieces)
+    assert size == 2560 and [len(piece) for piece in pieces] == [1000, 1000, 560] and b"".join(pieces) == kept.read_bytes()
+    with pytest.raises(CommandFailed):
+        home.file(str(tmp_path / "nothing"))
+    _, pieces = home.file(str(kept))
+    kept.write_bytes(b"another")
+    with pytest.raises(CommandFailed):
+        list(pieces)

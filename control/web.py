@@ -65,7 +65,7 @@ def create_app(home=None):
         )
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["Referrer-Policy"] = "same-origin"
-        if request.endpoint in ("penpal_file", "unsorted_file") and response.status_code == 200:
+        if request.endpoint == "penpal_file" and "-out/" in request.path and response.status_code == 200:
             response.headers["Cache-Control"] = "private, max-age=600"
         elif request.endpoint != "static":
             response.headers["Cache-Control"] = "no-store"
@@ -305,7 +305,11 @@ def create_app(home=None):
     def file(path, ending):
         if ending not in FILES:
             abort(404)
-        return Response(home.file(f"/data/{path}"), mimetype=FILES[ending])
+        size, pieces = home.file(f"/data/{path}")
+        headers = {"Content-Length": size}
+        if ending == "pdf":  # what came in is not ours, and a PDF in a browser is a program of its own
+            headers["Content-Disposition"] = "attachment"
+        return Response(pieces, mimetype=FILES[ending], headers=headers)
 
     @app.post("/api/penpals/<pal>/pause")
     @private

@@ -33,7 +33,10 @@ export function snippet(text: string) {
   return start.length < 190 ? start : `${start.slice(0, start.lastIndexOf(" ", 185))}…`
 }
 
-/** A pen pal, as the envelope of the last letter they wrote, with the letter coming out of it. */
+/**
+ * A pen pal, as the envelope of the last letter they wrote, with the letter coming out of it.
+ * shortcut: each card reads all of their letters, worth a short form of `pal show` once there are hundreds.
+ */
 export function Envelope({ pal, url }: { pal: Pal; url: string }) {
   const { data, error } = useLoad<Penpal>(`penpals/${pal.pal}`)
   const [open, setOpen] = useState(false)

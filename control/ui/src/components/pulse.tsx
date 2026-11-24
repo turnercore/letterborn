@@ -1,7 +1,6 @@
 import type { Penpal } from "@/lib/api"
 import { count } from "@/lib/words"
 
-const DAY = 24 * 60 * 60 * 1000
 const date = (at: string | number) => {
   const local = new Date(at)
   return `${local.getFullYear()}-${String(local.getMonth() + 1).padStart(2, "0")}-${String(local.getDate()).padStart(2, "0")}`
@@ -10,7 +9,8 @@ const date = (at: string | number) => {
 /** The letters of the last weeks: yours as red stripes above the line, theirs as blue ones below, and a dot for each diary day. */
 export function Pulse({ pal }: { pal: Penpal }) {
   const days = Math.min(30, Math.max(14, pal.days_lived))
-  const dates = [...Array(days)].map((_, i) => date(Date.now() - (days - 1 - i) * DAY))
+  const today = new Date()
+  const dates = [...Array(days)].map((_, i) => date(new Date(today.getFullYear(), today.getMonth(), today.getDate() - (days - 1 - i)).getTime()))
   const tally = (moments: (string | null | undefined)[]) => {
     const found = new Map<string, number>()
     for (const at of moments) if (at) found.set(date(at), (found.get(date(at)) ?? 0) + 1)
