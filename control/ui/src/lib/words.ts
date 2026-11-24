@@ -1,4 +1,4 @@
-import type { Activity, Overview } from "@/lib/api"
+import type { Activity, Overview, Settings } from "@/lib/api"
 
 const DAY = 24 * 60 * 60 * 1000
 
@@ -18,11 +18,36 @@ export function day(at: string | number, now = Date.now()) {
 }
 
 export const when = (at: string) => `${day(at).replace("Today", "today").replace("Yesterday", "yesterday")} at ${time(at)}`
-export const PROVIDERS = [
+export const SUBSCRIPTIONS = [
   ["claude", "Claude", "Your Claude subscription"],
   ["codex", "ChatGPT", "Your ChatGPT subscription, through Codex"],
-  ["openrouter", "OpenRouter", "An OpenRouter key; you pay for what they think and write"],
 ]
+export const KEYS = [
+  ["openrouter", "OpenRouter", "One key for the models of many makers", "openrouter.ai/settings/keys"],
+  ["openai", "OpenAI", "A key from OpenAI, apart from a ChatGPT subscription", "platform.openai.com/api-keys"],
+  ["gemini", "Gemini", "A key from Google AI Studio", "aistudio.google.com/apikey"],
+  ["deepseek", "DeepSeek", "A key from DeepSeek, which writes but does not paint", "platform.deepseek.com/api_keys"],
+]
+export const PROVIDERS = [...SUBSCRIPTIONS, ...KEYS]
+export const PAINTERS = [
+  ["gemini", "Nano Banana", "Google’s painter, with a Gemini key"],
+  ["openrouter", "Nano Banana, through OpenRouter", "The same painter, with an OpenRouter key"],
+  ["openai", "OpenAI", "With an OpenAI key"],
+  ["codex", "ChatGPT", "With your ChatGPT subscription, through Codex"],
+]
+/** Who has to be told not to paint. */
+export const SIGNATURE = "none"
+export const paints = (name: string) => PAINTERS.some(([painter]) => painter === name)
+
+/** Whether it has the key it needs, if it needs one. */
+export const hasKey = (settings: Settings, name: string) =>
+  name === "openrouter" ? !!settings.provider.base_url : !KEYS.some(([key]) => key === name) || !!settings[name as "openai" | "gemini" | "deepseek"]?.connector
+
+/** Who paints until somebody is chosen: "" is the writer, or else the only one whose key is there. */
+export function painter(settings: Settings, writer: string) {
+  const found = KEYS.map(([name]) => name).filter((name) => paints(name) && hasKey(settings, name))
+  return settings.portrait?.provider || (!paints(writer) && found.length === 1 ? found[0] : "")
+}
 
 export const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 /** "letter 3"; number 0000 is the pen pal's own first letter. */
@@ -37,7 +62,7 @@ export function nextRun(lastPing: string, now = Date.now()) {
   return last + Math.max(1, Math.ceil((now - last) / DAY)) * DAY
 }
 
-export function say({ kind, name, letter: number, channel, date }: Activity) {
+export function say({ kind, name, letter: number, channel, date, to_name }: Activity) {
   const who = name ?? "A pen pal"
   const which = number ? letter(number) : "a letter"
   const reply = mail(who, number ?? "0")
@@ -54,6 +79,8 @@ export function say({ kind, name, letter: number, channel, date }: Activity) {
       return `${reply} was handed to the post`
     case "diary":
       return `${who} wrote the diary${date ? ` for ${plainDate(date)}` : ""}`
+    case "note":
+      return `${who} wrote ${to_name ?? "another pen pal"} a note`
     case "born":
       return `${who} came to life`
     default:

@@ -193,7 +193,7 @@ def letter_choose(args):
     except store.Locked:
         raise ValueError(f"{args.slug} is in the middle of a run; try again when it is done") from None
     status = entry["reply"]["status"]
-    if status == "release" and not entry["reply"]["unfit"] and not pals.named(args.slug).setup["paused"]:
+    if status == "release" and not entry["reply"].get("unfit") and not pals.named(args.slug).setup["paused"]:
         try:
             lock = store.lock(run.lock_path())  # no run looks at what is left of the month's letters meanwhile
         except store.Locked:

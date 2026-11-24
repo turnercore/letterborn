@@ -495,16 +495,18 @@ def perhaps_write(pal, log, context, date_words, sources, feeling, bias):
     entries = pal.ledger()["letters"]
     if not store.setting("proactive.enabled") or not owner.confirmed() or not _quiet(pal, entries):
         return
+    moved = False  # and so it stays if nobody could be asked
     with log.step("whether to write"):
         today = "\n\n".join(pal.diary(pal.date))
-        if judge.decide(
+        moved = judge.decide(
             "Did something genuinely unusual, significant, or personally resonant happen to this PERSON today (such as a notable "
             "local event like an earthquake, a meaningful personal/life event like a friend passing, or something directly tied "
             "to their pen pal) that would make them sit down and write an unprompted letter right now — or is it an ordinary day?"
             " Yes if it did, no if it is an ordinary day.",
             f"PERSON:\n{pal.read('SOUL.md')}\n\nTHEIR PEN PAL:\n{pal.read('correspondent.md') or 'nothing known yet'}\n\nTODAY:\n{today}",
-        ) != "yes":
-            return
+        ) == "yes"
+    if not moved:
+        return
     with log.step("letter of their own accord"):
         number = pal.next_number()
         paper = store.setting("proactive.allow_paper") and paper_this_month() < store.setting("paper.monthly_cap")
@@ -557,11 +559,11 @@ def paper_this_month():
 
 
 def choices(entry):
-    """What the owner may choose now for a letter held for its looks, or on paper and waiting for their go-ahead. Drawing it
+    """What the owner may choose now for a letter held for its looks, or on paper and not sent for another reason. Drawing it
     again does not put a claim right."""
     reply = entry.get("reply", {})
-    if reply.get("status") in ("waiting", "release") and not reply.get("unfit"):
-        return ["release", "discard"]
+    if reply.get("status") in ("waiting", "release", "failed", "held") and not reply.get("unfit"):
+        return ["release", "discard"] if reply["payload"]["channel"] == "paper" else []
     if reply.get("status") not in ("held", "release", "redraw") or not reply.get("unfit"):
         return []
     return ["release"] * bool(reply["payload"]["pages"]) + ["redraw"] * (not reply.get("unsourced"))
@@ -578,12 +580,15 @@ def choose(slug, number, choice):
             if not allowed:
                 raise ValueError("that letter is not waiting for you")
             if choice not in allowed:
-                raise ValueError("that letter is being drawn again" if choice == "release" else "drawing it again would not help")
+                raise ValueError({
+                    "release": "that letter is being drawn again", "redraw": "drawing it again would not help",
+                    "discard": "only a letter on paper whose words are in order can be discarded",
+                }[choice])
             reply = entry["reply"]
-            if reply["status"] == "waiting" and choice == "release" and (problem := _no_paper(store.setting("owner.postal_address"))):
+            if not reply.get("unfit") and choice == "release" and (problem := _no_paper(store.setting("owner.postal_address"))):
                 raise ValueError(problem)
             reply["status"] = "discarded" if choice == "discard" else choice
-            reply["reason"] = None if not reply["unfit"] else reply["reason"]
+            reply["reason"] = reply["reason"] if reply.get("unfit") else None
             reply["asked"] = True
             reply["go"] = choice == "release"  # to what paper costs, too
             if choice == "discard":

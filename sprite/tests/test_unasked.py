@@ -74,6 +74,12 @@ def test_a_day_that_calls_for_it_makes_them_write(moved, margriet, answers, data
     assert len(written(margriet)) == 2
 
 
+def test_no_answer_makes_no_letter(moved, margriet, answers):
+    answers["judge"] = lambda prompt: "??" if "an ordinary day?" in prompt else None
+    assert run.run(store.new_id())["pals"] == {"margriet": "1 errors"}
+    assert written(margriet) == []
+
+
 def test_an_ordinary_day_makes_no_letter(moved, margriet, answers):
     answers["judge"] = None
     live()
@@ -146,6 +152,13 @@ def reply(pal):
     return pal.ledger()["letters"]["0001"]["reply"]
 
 
+def test_what_is_not_posted_is_not_remembered(waiting, margriet):
+    assert "0001-in" in memory._written(margriet) and "0001-out" not in memory._written(margriet)
+    choose("release")
+    live()
+    assert "0001-out" in memory._written(margriet)
+
+
 def test_paper_waits_and_is_in_no_other_list(waiting, margriet):
     live()
     assert reply(margriet)["status"] == "waiting" and reply(margriet)["reason"] == letters.WAITING and waiting == ([], [])
@@ -156,6 +169,19 @@ def test_paper_waits_and_is_in_no_other_list(waiting, margriet):
     assert overview.show(margriet)["letters"][1]["out"]["choices"] == ["release", "discard"]
     assert letters.paper_this_month() == 0
     assert ("0001-out", reply(margriet)["payload"]["pdf"]) in shoebox._papers(margriet)
+
+
+@pytest.mark.parametrize("status", ["failed", "held"])
+def test_paper_that_could_not_be_posted_can_be_stopped(waiting, margriet, status):
+    sent, _ = waiting
+    entry = margriet.ledger()["letters"]["0001"]
+    entry["reply"] |= {"status": status, "go": True, "reason": "x"}
+    entry["reply"].pop("unfit", None)  # from before there was one
+    margriet.save_letter("0001", entry)
+    assert letters.choices({"reply": entry["reply"] | {"payload": {"channel": "email"}}}) == []
+    assert choose("discard") == "discarded"
+    live()
+    assert sent == []
 
 
 def test_released_paper_goes_at_once(waiting, margriet):

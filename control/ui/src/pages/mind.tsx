@@ -1,17 +1,17 @@
 import { CheckIcon } from "lucide-react"
-import { useState, type FormEvent, type ReactNode } from "react"
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react"
 
+import { Minds, Painters } from "@/components/minds"
 import { Problem } from "@/components/notice"
 import { SetupPage } from "@/components/setup-page"
 import { Button } from "@/components/ui/button"
-import { Field, FieldContent, FieldDescription, FieldLabel } from "@/components/ui/field"
+import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import { Spinner } from "@/components/ui/spinner"
 import { api, type Codex, type Settings, type Setup } from "@/lib/api"
 import { go } from "@/lib/router"
 import { useAction, useLoad, useRepeat } from "@/lib/use-load"
-import { PROVIDERS } from "@/lib/words"
+import { hasKey, KEYS, painter as usual, paints, SIGNATURE } from "@/lib/words"
 
 export function MindPage() {
   return (
@@ -40,22 +40,13 @@ function Mind({ setup, saved }: { setup: Setup; saved: (now: Settings) => void }
     })
   return (
     <div className="flex max-w-2xl flex-col gap-8">
-      <p>Who thinks and writes for your pen pals? They use your own subscription or key, from their own home.</p>
-      <RadioGroup value={provider} onValueChange={choose} disabled={test.busy} aria-label="Provider">
-        {PROVIDERS.map(([name, title, text]) => (
-          <Field key={name} orientation="horizontal">
-            <RadioGroupItem value={name} id={name} />
-            <FieldContent>
-              <FieldLabel htmlFor={name}>{title}</FieldLabel>
-              <FieldDescription>{text}</FieldDescription>
-            </FieldContent>
-          </Field>
-        ))}
-      </RadioGroup>
+      <p>Who thinks and writes for your pen pals? They think in their own home, with your subscription or your key.</p>
+      <h2 className="text-xl font-semibold">Writer</h2>
+      <Minds settings={settings} value={provider} onChange={choose} disabled={test.busy} />
 
       {provider === "claude" && <Claude sprite={sprite} />}
       {provider === "codex" && <ChatGpt />}
-      {provider === "openrouter" && <OpenRouter connected={!!settings.provider.base_url} saved={saved} changed={() => setWorks(null)} />}
+      <Key key={provider} settings={settings} name={provider} saved={saved} changed={() => setWorks(null)} />
 
       <div className="flex flex-col items-start gap-4">
         {test.error && <Problem title="It did not answer">{test.error}</Problem>}
@@ -70,12 +61,90 @@ function Mind({ setup, saved }: { setup: Setup; saved: (now: Settings) => void }
           ) : null}
         </p>
         <div className="flex flex-wrap gap-3">
-          {works && <Button onClick={() => go(status.pals.length ? "/settings" : "/connectors")}>{status.pals.length ? "Back to settings" : "Continue"}</Button>}
-          <Button variant={works ? "outline" : "default"} disabled={test.busy || (provider === "openrouter" && !settings.provider.base_url)} onClick={ask}>
+          <Button variant={works ? "outline" : "default"} disabled={test.busy || !hasKey(settings, provider)} onClick={ask}>
             {works ? "Test again" : "Test it"}
           </Button>
         </div>
       </div>
+
+      {settings.portrait && <Portraits settings={settings} mind={provider} saved={saved} />}
+
+      {works && (
+        <Button className="self-start" onClick={() => go(status.pals.length ? "/settings" : "/connectors")}>
+          {status.pals.length ? "Back to settings" : "Continue"}
+        </Button>
+      )}
+    </div>
+  )
+}
+
+/** Saved the moment it is chosen, or the moment it has its key. */
+function Portraits({ settings, mind, saved }: { settings: Settings; mind: string; saved: (now: Settings) => void }) {
+  const [chosen, setPainter] = useState<string | null>(null)
+  const painter = chosen ?? usual(settings, mind)
+  const { busy, error, act } = useAction()
+  const [done, setDone] = useState(false)
+  const tried = useRef<string | null>(null)
+  const ready = hasKey(settings, painter)
+  const kept = painter === (settings.portrait?.provider ?? "")
+  // What nobody chose follows the writer, and not one that is only being looked at.
+  const meant = chosen !== null || mind === settings.provider.name
+  useEffect(() => {
+    if (kept) tried.current = null
+    if (busy || kept || !ready || !meant || tried.current === painter) return
+    tried.current = painter // not again if it is refused
+    setDone(false)
+    act(async () => {
+      saved(await api<Settings>("settings", { portrait: { provider: painter || null, model: null } }))
+      setDone(true)
+    })
+  }, [painter, ready, kept, meant, busy])
+  return (
+    <section aria-labelledby="portraits" className="flex flex-col gap-5">
+      <div>
+        <h2 id="portraits" className="text-xl font-semibold">
+          Portrait maker
+        </h2>
+        <p className="text-muted-foreground">Who paints their portraits? It need not be who writes.</p>
+      </div>
+      <Painters settings={settings} mind={mind} value={painter} onChange={setPainter} />
+      <p role="status" className="empty:hidden">
+        {kept && done ? <Done>Saved.</Done> : !ready && chosen !== null ? "It is saved once its key is connected." : null}
+      </p>
+      {error && <Problem title="This was not saved">{error}</Problem>}
+      {painter !== mind && painter === "codex" && <ChatGpt />}
+      {painter !== mind && <Key key={painter} settings={settings} name={painter} saved={saved} />}
+      {/* Their home paints with what is saved. */}
+      {ready && !busy && kept && painter !== SIGNATURE && (painter || (paints(mind) && mind === settings.provider.name)) && <PaintTest key={painter || mind} />}
+    </section>
+  )
+}
+
+function PaintTest() {
+  const [works, setWorks] = useState(false)
+  const { busy, error, act } = useAction()
+  const paint = () =>
+    act(async () => {
+      setWorks(false)
+      await api("portrait/test", {})
+      setWorks(true)
+    })
+  return (
+    <div className="flex flex-col items-start gap-4">
+      {error && <Problem title="It did not paint">{error}</Problem>}
+      <p role="status" className="empty:hidden">
+        {busy ? (
+          <span className="flex items-center gap-3">
+            <Spinner aria-hidden="true" />
+            Painting a small picture. This can take most of a minute.
+          </span>
+        ) : works ? (
+          <Done>It painted.</Done>
+        ) : null}
+      </p>
+      <Button variant="outline" disabled={busy} onClick={paint}>
+        {works ? "Paint another test picture" : "Paint a test picture"}
+      </Button>
     </div>
   )
 }
@@ -160,27 +229,31 @@ function ChatGpt() {
   )
 }
 
-function OpenRouter({ connected, saved, changed }: { connected: boolean; saved: (now: Settings) => void; changed: () => void }) {
+function Key({ settings, name, saved, changed }: { settings: Settings; name: string; saved: (now: Settings) => void; changed?: () => void }) {
   const [key, setKey] = useState("")
   const { busy, error, act } = useAction()
+  const found = KEYS.find(([one]) => one === name)
+  if (!found) return null
+  const [, title, , page] = found
+  const connected = hasKey(settings, name)
   const submit = (event: FormEvent) => {
     event.preventDefault()
     act(async () => {
-      saved(await api<Settings>("connect/openrouter", { key }))
+      saved(await api<Settings>(`connect/${name}`, { key }))
       setKey("")
-      changed()
+      changed?.()
     })
   }
   return (
     <form className="flex flex-col items-start gap-4" onSubmit={submit}>
       {error && <Problem title="The key was not kept">{error}</Problem>}
       <Field>
-        <FieldLabel htmlFor="key">{connected ? "Another OpenRouter key" : "OpenRouter key"}</FieldLabel>
-        <Input id="key" type="password" autoComplete="off" required value={key} onChange={(event) => setKey(event.target.value)} aria-describedby="key-help" />
-        <FieldDescription id="key-help">
+        <FieldLabel htmlFor={`key-${name}`}>{connected ? `Another ${title} key` : `${title} key`}</FieldLabel>
+        <Input id={`key-${name}`} type="password" autoComplete="off" required value={key} onChange={(event) => setKey(event.target.value)} aria-describedby={`key-${name}-help`} />
+        <FieldDescription id={`key-${name}-help`}>
           Make one at{" "}
-          <a href="https://openrouter.ai/settings/keys" target="_blank" rel="noreferrer">
-            openrouter.ai
+          <a href={`https://${page}`} target="_blank" rel="noreferrer">
+            {page.split("/")[0]}
           </a>
           . It is kept in a connector in your Fly account; their home can use it and never sees it.
         </FieldDescription>

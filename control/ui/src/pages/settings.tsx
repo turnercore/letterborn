@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react"
 
 import { Link } from "@/components/link"
+import { Minds, Painters } from "@/components/minds"
 import { Problem } from "@/components/notice"
 import { Page } from "@/components/page"
 import { Waking } from "@/components/waking"
@@ -11,7 +12,7 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import { Switch } from "@/components/ui/switch"
 import { api, type PaperTest, type Settings } from "@/lib/api"
 import { useAction, useLoad } from "@/lib/use-load"
-import { PROVIDERS } from "@/lib/words"
+import { painter as usual, paints, SIGNATURE } from "@/lib/words"
 
 const PAGES = ["1", "2", "3", "4"]
 
@@ -33,13 +34,16 @@ export function SettingsPage() {
   )
 }
 
+/** What is empty is also sent as null. */
+const was = (value: unknown) => (value === "" ? null : value)
+
 /** Only what was changed, so that a page left open does not undo what was set since. */
 function changed(before: Settings, after: Record<string, Record<string, unknown>>) {
   const old = before as unknown as Record<string, Record<string, unknown> | undefined>
   return Object.fromEntries(
     Object.entries(after).map(([section, values]) => [
       section,
-      Object.fromEntries(Object.entries(values).filter(([key, value]) => value !== (old[section]?.[key] ?? (key === "colour" ? false : null)))),
+      Object.fromEntries(Object.entries(values).filter(([key, value]) => value !== (was(old[section]?.[key]) ?? (key === "colour" ? false : null)))),
     ]),
   )
 }
@@ -49,14 +53,15 @@ function Form({ settings, saved }: { settings: Settings; saved: (now: Settings) 
   const [done, setDone] = useState(false)
   const [provider, setProvider] = useState(settings.provider.name)
   const [model, setModel] = useState(settings.provider.model ?? "")
-  const [image, setImage] = useState(settings.provider.image_model ?? "")
+  const [image, setImage] = useState(settings.portrait?.model ?? "")
+  const [chosen, setPainter] = useState<string | null>(null)
+  const painter = chosen ?? usual(settings, provider)
   const [pages, setPages] = useState(String(settings.letters.max_pages))
   const [paper, setPaper] = useState(settings.paper.enabled)
   const [cap, setCap] = useState(String(settings.paper.monthly_cap))
   const [colour, setColour] = useState(!!settings.paper.colour)
   const [each, setEach] = useState(!!settings.house?.penpals_write_each_other)
   const ready = !!settings.pingen?.client_id && !!settings.owner?.postal_address
-  const choices = PROVIDERS.some(([name]) => name === provider) ? PROVIDERS : [...PROVIDERS, [provider, provider, "Set from outside the panel"]]
 
   // A model belongs to its provider.
   const choose = (name: string) => {
@@ -74,7 +79,8 @@ function Form({ settings, saved }: { settings: Settings; saved: (now: Settings) 
         if (!dropscan.begun) throw new Error("Paper post is not set up to the end. Save the paper part of Your address again.")
       }
       const now = await api<Settings>("settings", changed(settings, {
-        provider: { name: provider, model: model.trim() || null, image_model: image.trim() || null },
+        provider: { name: provider, model: model.trim() || null },
+        ...(settings.portrait && { portrait: { provider: painter || null, model: image.trim() || null } }),
         letters: { max_pages: Number(pages) },
         paper: { enabled: paper, monthly_cap: Number(cap), colour },
         ...(settings.house && { house: { penpals_write_each_other: each } }),
@@ -86,36 +92,34 @@ function Form({ settings, saved }: { settings: Settings; saved: (now: Settings) 
   return (
     <form className="flex max-w-2xl flex-col gap-12" onSubmit={save} onChange={() => setDone(false)}>
       <FieldSet>
-        <FieldLegend>Their mind</FieldLegend>
+        <FieldLegend>Writer</FieldLegend>
         <FieldDescription>
           Who thinks and writes for them. Choosing here does not sign you in to it; <Link href="/mind" className="underline">their mind</Link> does.
         </FieldDescription>
-        <RadioGroup value={provider} onValueChange={choose} aria-label="Provider">
-          {choices.map(([name, title, text]) => (
-            <Field key={name} orientation="horizontal">
-              <RadioGroupItem value={name} id={`provider-${name}`} />
-              <FieldContent>
-                <FieldLabel htmlFor={`provider-${name}`}>{title}</FieldLabel>
-                <FieldDescription>{text}</FieldDescription>
-              </FieldContent>
-            </Field>
-          ))}
-        </RadioGroup>
+        <Minds settings={settings} value={provider} onChange={choose} keysOnly />
         <FieldGroup className="mt-3">
           <Field>
             <FieldLabel htmlFor="model">Model</FieldLabel>
             <Input id="model" value={model} maxLength={500} autoComplete="off" spellCheck={false} onChange={(event) => setModel(event.target.value)} aria-describedby="model-help" />
-            <FieldDescription id="model-help">Leave it empty for the provider’s own default.</FieldDescription>
+            <FieldDescription id="model-help">Leave it empty for the provider’s own default.{provider === "deepseek" && " Your letters come as pictures, which only deepseek-flash can read."}</FieldDescription>
           </Field>
-          {provider === "openrouter" && (
-            <Field>
+        </FieldGroup>
+      </FieldSet>
+
+      {settings.portrait && (
+        <FieldSet>
+          <FieldLegend>Portrait maker</FieldLegend>
+          <FieldDescription>Who paints those born from now on. It need not be who writes.</FieldDescription>
+          <Painters settings={settings} mind={provider} value={painter} onChange={(name) => { setPainter(name); setImage(name === settings.portrait?.provider ? (settings.portrait.model ?? "") : ""); setDone(false) }} keysOnly />
+          {painter !== SIGNATURE && (painter || paints(provider)) && (
+            <Field className="mt-3">
               <FieldLabel htmlFor="image">Model for portraits</FieldLabel>
               <Input id="image" value={image} maxLength={500} autoComplete="off" spellCheck={false} onChange={(event) => setImage(event.target.value)} aria-describedby="image-help" />
               <FieldDescription id="image-help">Leave it empty for the usual one.</FieldDescription>
             </Field>
           )}
-        </FieldGroup>
-      </FieldSet>
+        </FieldSet>
+      )}
 
       <FieldSet>
         <FieldLegend>Their letters</FieldLegend>
@@ -149,7 +153,7 @@ function Form({ settings, saved }: { settings: Settings; saved: (now: Settings) 
             <Link href="/connectors" className="underline">
               Their connections
             </Link>
-            : the inbox, the news, judging, memory and Box
+            : the inbox, the news, judging, and where their memory and files are kept
           </li>
           <li>
             <Link href="/address" className="underline">

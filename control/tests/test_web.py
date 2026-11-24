@@ -199,6 +199,13 @@ def test_a_provider_that_does_not_answer_is_not_kept(client, home, monkeypatch, 
     assert changes == [{"name": "codex", "model": None}, *back]
 
 
+def test_a_painter_may_be_slow(client, home, monkeypatch):
+    sign_in(client)
+    monkeypatch.setattr(home, "penpal", lambda *args, timeout: home.calls.append((args, timeout)) or {"ok": True})
+    assert client.post("/api/portrait/test", **HTTPS).json == {"ok": True}
+    assert home.calls == [(("provider", "test", "--portrait"), 50)]
+
+
 def test_a_spot_on_the_map_becomes_its_town(client, home, monkeypatch):
     sign_in(client)
     monkeypatch.setattr(home, "penpal", lambda *args, **more: home.calls.append(args) or {"id": 7})
