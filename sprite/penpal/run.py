@@ -2,7 +2,7 @@
 
 from datetime import datetime, timedelta
 
-from . import day, letters, memory, pages, pal as pals, shoebox, store, world
+from . import day, letters, memory, pages, pal as pals, shoebox, store, town, world
 from .log import Log
 
 REST = timedelta(hours=12)
@@ -77,29 +77,35 @@ def _day(pal, run_id, log):
         with log.step(f"send {number}"):
             letters.send(pal, number, entry)
 
-    weather = store.read_json(pal.dir / "weather.json")
+    if not pal.read("town.md"):
+        with log.step("town"):
+            town.keep(pal)
+    weather = None  # yesterday's is not today's
     with log.step("weather"):
-        weather = world.weather(pal.place)
+        last, weather = store.read_json(pal.dir / "weather.json"), world.weather(pal.place)
+        with log.step("how unusual the weather is"):
+            weather["notable"] = day.notable(pal, weather, last)
         store.write_json(pal.dir / "weather.json", weather)
     new_gossip = day.hear(pal, log) or []
+    sources = day.sources(pal, weather, day.worth_telling(pal, log))
     feeling, bias = "calm", pal.setup["hand"]["bias"]
     with log.step("mood"):
         feeling, bias = day.mood(pal, weather)
     with log.timed("their day"):
-        account = day.live(pal, day.remember(pal, weather), feeling)
+        account = day.live(pal, day.remember(pal, sources), feeling)
 
     for number, entry in sorted(pal.ledger()["letters"].items()):
         if entry["state"] == "received":
             with log.step(f"read {number}"):
                 _tried(pal, number, entry, lambda: letters.transcribe(pal, number, entry))
 
-    context = f"{day.remember(pal, weather)}\n\n## what happened today\n{account}\n\nYou feel {feeling}."
+    context = f"{day.remember(pal, sources)}\n\n## what happened today\n{account}\n\nYou feel {feeling}."
     date = world.date_words(world.local_now(pal.place))
     for number in letters.to_answer(pal):
         entry = pal.ledger()["letters"][number]
         with log.step(f"answer {number}"):
             _tried(pal, number, entry, lambda: letters.answer(
-                pal, number, entry, context, date, day.sources(pal, weather), feeling, bias
+                pal, number, entry, context, date, sources, feeling, bias
             ))
         if entry["state"] == "answered":
             with log.step(f"send {number}"):

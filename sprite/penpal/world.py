@@ -139,6 +139,20 @@ def weather_words(found):
     )
 
 
+def weather_feel(found):
+    """An ordinary day's weather as a person would notice it. There is no figure in it to recite."""
+    if not found:
+        return "unknown today"
+
+    def warmth(degrees):
+        bands = ((-10, "bitterly cold"), (0, "freezing"), (7, "cold"), (14, "cool"), (20, "mild"), (26, "warm"), (32, "hot"))
+        return next((word for most, word in bands if degrees <= most), "very hot")
+
+    low, high, wind = warmth(found["low"]), warmth(found["high"]), found["wind_kmh"]
+    air = "hardly any wind" if wind < 12 else "a breeze" if wind < 30 else "windy" if wind < 50 else "a gale"
+    return f"{found['day']}, {low if low == high else f'{low} early and late, {high} by day'}, {air}; just now {found['now']}"
+
+
 def local_now(place):
     return store.now().astimezone(ZoneInfo(place["timezone"]))
 

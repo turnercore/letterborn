@@ -28,12 +28,12 @@ def news(place):
     return _search(f"local news from {place['name']}, {place['country']}", 10, category="news", startPublishedDate=since)
 
 
-def lookup(query):
+def lookup(query, **more):
     """Pages about something: [{"title", "url", "text"}]. None when the search is down: the letter is answered all the same.
     Nor for a question that would take an address or a number out of a letter."""
     if privacy.plainly_sensitive(query):
         return []
     try:
-        return _search(query, 3)
+        return _search(query, 3, **more)
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         return []

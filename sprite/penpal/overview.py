@@ -7,7 +7,8 @@ RECENT = 30
 FAILED = "This did not work."  # what went wrong can quote a model's answer, so the panel is not told
 STEPS = {
     "lost post": "Checked for replies that did not finish sending", "fetch post": "Looked for new post", "route post": "Worked out who a letter is for",
-    "public pages": "Updated the public pages", "weather": "Looked at the weather", "news": "Read the news",
+    "public pages": "Updated the public pages", "town": "Got to know the town", "weather": "Looked at the weather",
+    "how unusual the weather is": "Wondered at the weather", "what to pass on": "Chose what to pass on", "news": "Read the news",
     "mood": "Settled on a mood", "their day": "Lived their day", "read": "Read letter", "answer": "Answered letter",
     "send": "Tried to send the reply to letter", "diary": "Wrote their diary",
     "privacy check": "Checked the diary for anything private", "notes": "Kept notes",

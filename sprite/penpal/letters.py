@@ -14,7 +14,7 @@ from pathlib import Path
 import pypdfium2
 from PIL import Image
 
-from . import hand, judge, look, memory, models, pal as pals, post, search, store
+from . import day, hand, judge, look, memory, models, pal as pals, post, search, store
 from .hand.text import normalise, split
 
 MAX_PAGES_IN = 20
@@ -379,7 +379,7 @@ def write(pal, number, entry, task, prompt, *, date, sources, owner_words, feeli
     most_pages = store.setting("letters.max_pages")
     most = most_pages * hand.WORDS_PER_PAGE["paper" if paper else "plain"]
     fills = f"Between {most - 40} and {most} words."  # fewer would leave the last page mostly blank
-    style = LETTER.format(length=fills)
+    style = f"{LETTER.format(length=fills)}\n\n{day.CRAFT}"
     system = pal.system()
     clean = text = models.think(task, f"{prompt}\n\n{style}", system=system)
     wrong = _claims(text, sources, owner_words)
@@ -407,7 +407,7 @@ def write(pal, number, entry, task, prompt, *, date, sources, owner_words, feeli
             problem, length = "It is too long for the paper.", f"At most {most * 3 // 4} words."
         text = models.think(
             f"{task}-length", f"{prompt}\n\nYour letter:\n{text}\n\n{problem} Write it again, keeping what matters.\n\n"
-            f"{LETTER.format(length=length)}", system=system,
+            f"{LETTER.format(length=length)}\n\n{day.CRAFT}", system=system,
         )
     wrong = _claims(text, sources, owner_words) if text != clean else []
     unsourced = f"it makes {' and '.join(wrong)}" if wrong else None
@@ -470,8 +470,8 @@ def answer(pal, number, entry, context, date, sources, feeling, bias):
         f"<pages>\n{models.fence(lookups) or 'nothing'}\n</pages>\n\n"
         f"What you remember (your own diary and the letters so far):\n{models.fence(remembered) or 'nothing in particular'}"
         f"\n\nYou are answering this letter from your pen pal:\n{fenced}\n\n"
-        "Answer what it asks. Tell one small thing from your own week and one real thing from town (from your sources "
-        "or the weather), and ask one question. Greet them by the name they sign with, or \"Dear friend\" if they give none."
+        "Answer what it asks. Tell one small thing from your own week, as it happened, and what you heard in town if it is "
+        "worth passing on, and ask one question. Greet them by the name they sign with, or \"Dear friend\" if they give none."
     )
     return write(
         pal, number, entry, "reply", prompt, date=date, sources=sources, owner_words=owner_words(pal), feeling=feeling,
