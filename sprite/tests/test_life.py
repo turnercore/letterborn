@@ -192,7 +192,7 @@ def test_paper_is_routed_held_at_the_cap_and_assigned_by_hand(data, margriet, an
     assert "Markt 1" in words and street not in words, "the address it was held with"
     assert drawn == again == letter(margriet, "0002")["reply"]["drawn"]
     kept = pals.archive("margriet")
-    assert letters._paper_this_month() == 2 and (kept / "ledger.json").exists(), "archiving gives back no paper"
+    assert letters.paper_this_month() == 2 and (kept / "ledger.json").exists(), "archiving gives back no paper"
     for path in data.rglob("*"):
         if path.is_file() and path.suffix != ".pdf" and "config" not in path.parts:
             assert street.encode() not in path.read_bytes(), path
@@ -246,7 +246,7 @@ def test_paper_nobody_took_is_not_sent_past_the_cap(data, margriet, answers, mon
     store.change_settings({"paper": {"enabled": False}})
     live()
     assert letter(margriet)["reply"]["status"] == "held" and len(outbox(data)) == 1
-    assert letters._paper_this_month() == 0
+    assert letters.paper_this_month() == 0
 
 
 @pytest.mark.parametrize("changed", ["after a failed try", "while it is drawn"])

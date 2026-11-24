@@ -1,0 +1,134 @@
+"""What has happened, for the control panel. Only numbers, times and names: no soul, no letter text, no address."""
+
+from . import letters, store
+from .pal import BLOCK
+
+RECENT = 30
+FAILED = "This did not work."  # what went wrong can quote a model's answer, so the panel is not told
+STEPS = {
+    "fetch post": "Looked for new post", "route post": "Worked out who a letter is for",
+    "public pages": "Updated the public pages", "weather": "Looked at the weather", "news": "Read the news",
+    "mood": "Settled on a mood", "their day": "Lived their day", "read": "Read letter", "answer": "Answered letter",
+    "send": "Tried to send the reply to letter", "diary": "Wrote their diary",
+    "privacy check": "Checked the diary for anything private", "notes": "Kept notes",
+    "diary summary": "Summed up the diary", "memory": "Put things in memory", "shoebox": "Filed letters in the shoebox",
+    "deliveries": "Asked what became of posted letters", "day": "Lived the day through",
+}
+
+
+def totals(pal, entries):
+    real = {number: entry for number, entry in entries.items() if entry["kind"] != "intro"}
+    sent = [entry["reply"] for entry in real.values() if entry["state"] == "sent"]
+    channels = [reply["payload"]["channel"] for reply in sent]
+    return {
+        "received": len(real), "replied": len(sent), "waiting": len(real) - len(sent),
+        "by_email": channels.count("email"), "by_paper": channels.count("paper"),
+        "diary_entries": len(pal.diary_dates()),
+        "last_in": max((entry["received"] for entry in real.values()), default=None),
+        "last_out": max((reply["sent_at"] for reply in sent), default=None),
+    }
+
+
+def avatar(slug):
+    names = (f"{slug}/{name}.webp" for name in ("portrait", "signature"))
+    return next((f"/{name}" for name in names if (store.data() / "public" / name).exists()), None)
+
+
+def paper():
+    try:
+        sent = letters.paper_this_month()
+    except Exception:  # a ledger that cannot be read
+        sent = None
+    return {"enabled": store.setting("paper.enabled"), "sent_this_month": sent, "cap": store.setting("paper.monthly_cap")}
+
+
+def _record(path):
+    try:
+        return store.read_json(path) or {}
+    except ValueError:  # the panel can do without it
+        return {}
+
+
+def last_ping():
+    return _record(_ping_path()) or None
+
+
+def pinged():
+    store.write_json(_ping_path(), store.stamp())
+
+
+def _ping_path():
+    return store.data() / "last_ping.json"
+
+
+def activity(living):
+    """What happened, newest first. Things from before their time was kept are left out."""
+    found = []
+    births = [_record(path) for path in (store.data() / "births").glob("*.json")]
+    for pal in living:
+        def add(at, kind, letter=None, channel=None, **more):
+            if at:
+                found.append({
+                    "at": at, "kind": kind, "pal": pal.slug, "name": pal.setup["name"], "letter": letter, "channel": channel,
+                } | more)
+
+        for born in births:
+            if born.get("pal") == pal.slug:
+                add(born["finished"] or born["started"], "born")
+        try:
+            entries = pal.ledger()["letters"]
+        except ValueError:
+            continue
+        for number, entry in entries.items():
+            reply = entry.get("reply", {})
+            channel = reply.get("payload", {}).get("channel")
+            if entry["kind"] != "intro":
+                add(entry["received"], "arrived", number, entry["kind"])
+                add(entry.get("read_at"), "read", number)
+                add(reply.get("written_at"), "answered", number, channel)
+            if entry["state"] == "sent":
+                add(reply["sent_at"], "sent", number, channel)
+                add(reply.get("handed_at"), "handed", number, channel)
+        for date in pal.diary_dates()[-RECENT:]:
+            for _, run_id, _ in BLOCK.findall(pal.read(f"diary/{date}.md")):
+                add(_ended(pal, run_id), "diary", date=date)
+    return sorted(found, key=lambda one: one["at"])[::-1][:RECENT]  # in one second, what came last is first
+
+
+def _ended(pal, run_id):
+    record = _record(pal.dir / "log" / f"{run_id}.json") or _record(store.data() / "births" / f"{run_id}.json")
+    return record and (record["finished"] or record["started"])
+
+
+def lines(record, living):
+    """What a run did, in order, in plain English."""
+    done = []
+    for name, error in _steps(record):
+        if not name.startswith("pen pal "):
+            done.append({"pal": None, "text": _words(name), "error": error})
+            continue
+        slug = name.removeprefix("pen pal ")
+        if error:
+            done.append({"pal": slug, "text": STEPS["day"], "error": FAILED})
+        log = next((_record(p.dir / "log" / f"{record['run']}.json") for p in living if p.slug == slug), {})
+        for name, error in _steps(log):
+            done.append({"pal": slug, "text": _words(name), "error": error and FAILED})
+    return done
+
+
+def _steps(record):
+    """(step, its error or None). A step that failed has its error noted right before its time."""
+    failed = None
+    for step in record.get("steps", ()):
+        if step["step"] != failed or "error" in step:
+            yield step["step"], step.get("error")
+        failed = step["step"] if "error" in step else None
+
+
+def _words(step):
+    if step.startswith("send 0000"):
+        return "Tried to send their first letter"
+    if step in STEPS:
+        return STEPS[step]
+    verb, _, number = step.partition(" ")
+    return f"{STEPS[verb]} {number}" if verb in STEPS and number.isdigit() else step.capitalize()

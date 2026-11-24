@@ -78,7 +78,7 @@ def receive(pal, source, kind, files, text=None):
         store.write(pal.dir / "letters" / f"{number}-in.md", text + "\n")
     pal.save_letter(number, {
         "source": source, "kind": kind, "files": kept, "received": store.stamp(),
-        "state": "received" if text is None else "transcribed",
+        "state": "received" if text is None else "transcribed", "read_at": None if text is None else store.stamp(),
     })
 
 
@@ -240,6 +240,7 @@ def transcribe(pal, number, entry):
         raise LetterError("the letter is empty")
     store.write(pal.dir / "letters" / f"{number}-in.md", text + "\n")
     entry["state"] = "transcribed"
+    entry["read_at"] = store.stamp()
     entry.pop("error", None)
     pal.save_letter(number, entry)
 
@@ -394,7 +395,7 @@ def write(pal, number, entry, task, prompt, *, date, sources, owner_words, feeli
         "status": status, "reason": reason and store.scrub(reason)[:300],
         "unfit": status != "ready",  # until it is released, or redrawn and fit
         "unsourced": unsourced,  # drawing it again does not put this right
-        "date": date,
+        "date": date, "written_at": store.stamp(),
         "drawn": how | seeds | {"feeling": feeling},  # the same again gives the same pages
         "payload": {
             "key": f"{pal.slug}-{number}-{pal.setup['id'][:8]}", "channel": "paper" if paper else "email",
@@ -451,7 +452,7 @@ def answer(pal, number, entry, context, date, sources, feeling, bias):
 # Sending
 
 
-def _paper_this_month():
+def paper_this_month():
     month = f"{store.now():%Y-%m}"
     return sum(
         entry["reply"]["payload"]["channel"] == "paper" and entry["reply"]["tried_at"].startswith(month)
@@ -507,7 +508,7 @@ def send(pal, number, entry):
         cover = _cover(pal)
         if not store.setting("paper.enabled") or not cover["recipient"]:
             return save(hold, "paper post is switched off")
-        if _paper_this_month() >= store.setting("paper.monthly_cap"):
+        if paper_this_month() >= store.setting("paper.monthly_cap"):
             return save(hold, "this month's paper replies are used up")
         payload["colour"] = cover["colour"]
     drawn = reply["drawn"]
@@ -559,6 +560,8 @@ def check_deliveries(pal):
             status = post.delivery("paper", reply["provider_id"])
             if status and status != reply.get("delivery"):
                 reply["delivery"] = status
+                if status == "delivered":
+                    reply["handed_at"] = store.stamp()
                 pal.save_letter(number, entry)
 
 

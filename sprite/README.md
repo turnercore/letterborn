@@ -37,10 +37,18 @@ Write to the panel what `error` and `reason` say: they are plain English.
 `status`:
 
 ```
-pals        [{pal, name, place, paused, born, days_lived, page, letters: {received, transcribed, answered, sent},
-              problems: [{letter, error}]}]
+pals        [{pal, name, place, paused, born, days_lived, page, avatar, letters: {received, transcribed, answered, sent},
+              totals: {received, replied, waiting, by_email, by_paper, diary_entries, last_in, last_out},
+              problems: [{letter, error}]}]. avatar is a path on the public site or null. The intro letter is in no total.
+              received = replied (sent for certain) + waiting; diary_entries are days; last_in and last_out are times or null
 running     true while a run is going
-last_run    {run, started, finished (null if going or killed), errors, steps, pals: {slug: "ok" or "2 errors"}} or null
+last_run    {run, started, finished (null if going or killed), errors, steps, pals: {slug: "ok" or "2 errors"},
+             lines: [{pal (or null), text, error (or null)}]} or null. lines say what it did, in order, for a person
+last_ping   when a ping last called `run` (with PENPAL_PING=1 in its environment), whether or not one started, or null
+paper       {enabled, sent_this_month, cap}, as the cap counts. sent_this_month is null if a ledger cannot be read
+activity    the latest 30, newest first: {at, kind, pal, name, letter, channel}. kind is arrived, read, answered, sent (the
+            provider took it), handed (paper, with the post), diary (with the pen pal's own date) or born. letter and channel are
+            null where they do not apply. Never a letter's text
 births      the last 10: {birth, started, finished, place, country, step, name, pal, error}.
             step is soul, weather, gossip, map, avatar, first day, intro letter, first diary entry, send, public pages, done.
             Born once finished is set and error is null; pal is then the slug. Absent for a moment after pal create.

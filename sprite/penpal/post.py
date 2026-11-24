@@ -90,5 +90,5 @@ def find(payload):
 
 
 def delivery(channel, provider_id):
-    """What the provider says became of something sent, or None."""
+    """What the provider says became of something sent ("delivered": it is with the post), or None."""
     return None
