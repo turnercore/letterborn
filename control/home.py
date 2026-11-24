@@ -18,7 +18,7 @@ NOT_OURS = 76
 # Every app's home has the same name, so it says whose it is. $0 is this app.
 OURS = f"""
 app=$(cat {BASE}/app 2>/dev/null)
-[ -z "$app" ] || [ "$app" = "$0" ] || {{ printf %s "$app"; exit {NOT_OURS}; }}
+[ "$app" = "$0" ] || {{ printf %s "$app"; exit {NOT_OURS}; }}
 """
 
 # The real path, so that a run keeps its own version when an update switches `current`.
@@ -33,8 +33,6 @@ cat {BASE}/result 2>/dev/null || echo
 tail -n 15 {BASE}/install.log 2>/dev/null
 """
 
-ANOTHER_NAME = "To give this app a Sprite of its own, run: fly secrets set SPRITE_NAME=letterborn-2 -a {}"
-
 
 class NotInstalled(Exception):
     """There is no Sprite yet, or no code on it."""
@@ -48,7 +46,6 @@ class Home:
     def __init__(self, app, sprites, name=None):
         self.app = app
         self.name = name or "letterborn"
-        self.chosen = bool(name)
         self.sprites = sprites
 
     def state(self):
@@ -72,9 +69,10 @@ class Home:
     def build(self):
         """Create, repair or update the home. Returns while the code is still being installed."""
         run = self.sprites
-        if not run.create(self.name):
-            self.refuse_others()
-        run.write(self.name, f"{BASE}/app", self.app.encode())
+        if run.create(self.name):
+            run.write(self.name, f"{BASE}/app", self.app.encode())
+        else:
+            self.exec(OURS)
         run.write(self.name, f"{BASE}/upload.tar.gz", tarball())
         run.write(self.name, f"{BASE}/install.sh", (ROOT / "control/install-home.sh").read_bytes())
         self.check(
@@ -90,21 +88,19 @@ class Home:
         )
         run.make_public(self.name)
 
-    def refuse_others(self):
-        """Someone's own Sprite, or another app's home, must not be changed, let alone made public."""
-        found = self.exec(f"{OURS} [ -d {BASE} ] && echo \"${{app:-unmarked}}\"").stdout.strip()
-        if found != self.app and not (found == "unmarked" and self.chosen):
-            raise CommandFailed(
-                f"There is already a Sprite called {self.name}, and this app did not make it."
-                f" If you are sure nothing on it is needed, delete it on sprites.dev and try again. {ANOTHER_NAME.format(self.app)}"
-            )
-
     def exec(self, script, *args):
+        """Run a script on the Sprite, if this app made it. Another must not be read, changed or made public."""
         result = self.sprites.exec(self.name, "bash", "-c", script, self.app, *args)
         if result.code == NOT_OURS:
+            whose = (
+                f"It is the home of another Letterborn app, {result.stdout}."
+                if result.stdout
+                else "If you are sure nothing on it is needed, delete it on sprites.dev and try again."
+            )
             raise CommandFailed(
-                f"The Sprite {self.name} is the home of another Letterborn app, {result.stdout}."
-                f" {ANOTHER_NAME.format(self.app)}"
+                f"There is already a Sprite called {self.name}, and this app did not make it. {whose}"
+                " To give this app a Sprite of its own, run the next line with a name you do not use yet:"
+                f" fly secrets set SPRITE_NAME=... -a {self.app}"
             )
         return result
 
