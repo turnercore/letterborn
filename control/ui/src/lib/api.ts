@@ -92,6 +92,8 @@ export type Birth = {
   pal?: string | null
   error?: string | null
 }
+/** What Jev was asked in a step. When it was not sure enough, the writer decided: `then`, unless that failed. */
+export type Judged = { answer: string; confidence: number; sure: boolean; then?: string }
 /** What the providers themselves reported, and never an estimate. */
 export type Usage = Record<"input" | "output" | "cache_read" | "reasoning" | "images" | "calls", number | null | undefined>
 export type Status = {
@@ -102,7 +104,7 @@ export type Status = {
     finished: string | null
     errors: number
     only?: "post" | "diary" | null
-    lines?: { pal: string | null; text: string; error: string | null }[]
+    lines?: { pal: string | null; text: string; error: string | null; judged?: Judged[] }[]
   } | null
   births: Birth[]
   waiting?: Waiting[]
@@ -129,6 +131,7 @@ export type Settings = {
   openai?: { connector?: string }
   gemini?: { connector?: string }
   deepseek?: { connector?: string }
+  ollama?: { connector?: string }
   portrait?: { provider?: string; model?: string }
   letters: { max_pages: number }
   paper: { enabled: boolean; monthly_cap: number; colour?: boolean; auto_send?: boolean }

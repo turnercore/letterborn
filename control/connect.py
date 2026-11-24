@@ -17,6 +17,7 @@ from .sprites import SpritesError
 GATEWAY = "https://api.sprites.dev/v1/gateway"
 PINECONE = "https://api.pinecone.io"
 OPENROUTER = "https://openrouter.ai/api/v1/key"
+OLLAMA = "https://ollama.com/v1/chat/completions"
 PINGEN = "https://identity.pingen.com/auth/access-tokens"
 
 # One call through the gateway, which answers only to the Sprite. Prints the status, then the reply.
@@ -57,6 +58,10 @@ SERVICES = {
     "gemini": Service("Gemini", "gemini.connector", ("/v1beta/models", "/v1beta/models/*"), "/v1beta/models", tail="/v1beta"),
     "deepseek": Service(
         "DeepSeek", "deepseek.connector", ("/chat/completions",), "/models", base="https://api.deepseek.com/v1", costs=True,
+    ),
+    # Its list of models is open to anyone, so the key itself is tried before.
+    "ollama": Service(
+        "Ollama", "ollama.connector", ("/v1/chat/completions", "/v1/models"), "/v1/models", tail="/v1",
     ),
     "agentmail": Service("AgentMail", "agentmail.connector", ("/v0/auth/me",), "/v0/auth/me"),
     "exa": Service("Exa", "exa.connector", ("/search", "/contents"), "/search", {"query": "town news", "numResults": 1}),
@@ -102,7 +107,9 @@ def replace(home, service, key, scanbox):
     if service == "pinecone":
         make_index(key)
     elif service == "openrouter":
-        check_openrouter(key)
+        check_key("OpenRouter", OPENROUTER, key)
+    elif service == "ollama":
+        check_key("Ollama", OLLAMA, key, b"{}")
     connection = make(home, service, chosen, key, scanbox)
     try:
         address = f"{GATEWAY}/{connection['provider']}/{connection['id']}"
@@ -199,16 +206,18 @@ def try_out(home, chosen, url):
     return body
 
 
-def check_openrouter(key):
-    request = urllib.request.Request(OPENROUTER, headers={"Authorization": f"Bearer {key}"})
+def check_key(name, url, key, body=None):
+    """Try the pasted key itself. A body that asks for nothing is refused, but only after the key."""
+    request = urllib.request.Request(url, body, {"Authorization": f"Bearer {key}", "Content-Type": "application/json"})
     try:
         urllib.request.urlopen(request, timeout=15).close()
     except urllib.error.HTTPError as error:
         if error.code in (401, 403):
-            raise Refused("OpenRouter did not accept that key.") from None
-        raise Refused(f"OpenRouter answered with error {error.code}. Try again.") from None
+            raise Refused(f"{name} did not accept that key.") from None
+        if not body or error.code not in (400, 404, 422):
+            raise Refused(f"{name} answered with error {error.code}. Try again.") from None
     except (OSError, ValueError):
-        raise Refused("OpenRouter could not be reached. Try again.") from None
+        raise Refused(f"{name} could not be reached. Try again.") from None
 
 
 def make_index(key):

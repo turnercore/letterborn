@@ -31,7 +31,7 @@ Repos live on GitHub (`turnercore`), mirrored to Forgejo, and go public under **
 | Pen pals | One Sprite, a folder per pen pal | The daily run, generation, handwriting, all mail and model calls |
 | Diary pages | The Sprite's public URL, `/<pen-pal>` | Read-only public page per pen pal |
 | Control panel and wizard | Control app, web Machine, `<app>.fly.dev`, stopped when idle | Setup, settings, add or archive pen pals, status. Fly's proxy starts it on a visit |
-| Daily ping | Control app, second Machine, same image, `--schedule daily` | Once a day starts the run on the Sprite through the Sprites API, then exits |
+| Daily ping | Control app, second Machine, same image, `--schedule daily` | Once a day starts the run on the Sprite through the Sprites API, waits for it, makes a checkpoint and exits |
 | Public site | superzima, behind Caddy | Install instructions and the waitlist |
 
 **The control app is stateless.** It has no volume. Every setting lives on the Sprite, which is the persistent disk. The app holds two Fly secrets, `ADMIN_PASSWORD` and `SPRITES_TOKEN`, and uses the Sprites API (`https://api.sprites.dev`, bearer token) to create and manage the Sprite and its connectors. Because nothing depends on a volume, the ping Machine reaches the Sprite itself and never needs to wake the web Machine. The Sprite is always named `letterborn`, so both Machines find it with no stored state. The wizard never takes over a Sprite of that name that this app did not make. Before setup, a ping that finds no Sprite does nothing.
@@ -298,7 +298,7 @@ A static site on superzima behind Caddy, in its own repo.
 - Open inbox: a per-pen-pal switch that lets anyone email them by name. Email replies only, at most 5 a run, and strangers' letters never touch the diary or notes.
 - Best-of-3 handwriting: draw each line 3 times and keep the one a model reads back most accurately.
 - Install from the Fly dashboard.
-- A Sprite checkpoint after each run.
+- A Sprite checkpoint after each run. (Done, for the daily ping.)
 
 ## 16. To verify first
 

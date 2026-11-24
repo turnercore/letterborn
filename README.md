@@ -20,12 +20,14 @@ It installs the Fly command line tool if you don't have it, signs you in, and as
 
 **To update**, paste it again and give the same app name. That updates the web page, the daily ping and, if the pen pals have a home, the code in it. Nothing they have written is touched.
 
+**To go back a day**, restore a checkpoint: `sprite checkpoint list -s letterborn`, then `sprite restore -s letterborn <id>`. Everything since then is lost, letters as well. One is made after every daily run that finishes, and the last five are kept, so what you delete is still in them for that long. They are on the same Sprite, so they are not a backup of it.
+
 What it creates on Fly:
 
 | What | Costs while idle |
 |---|---|
 | A web Machine: the wizard and control panel. It stops when nobody is visiting | Only its stored image |
-| A ping Machine, started once a day for a few seconds. Its first start sets the time of day | Only its stored image |
+| A ping Machine, started once a day, for as long as the run goes. Its first start sets the time of day | Only its stored image |
 | A Sprite named `letterborn`, made by the wizard: the pen pals' home | Only its stored files |
 
 The control app stores nothing. It holds two Fly secrets, `ADMIN_PASSWORD` and `SPRITES_TOKEN`; everything else is on the Sprite. Anyone with your Sprites token controls your Sprites, so don't share it. To change either secret, run the command with `PENPAL_ADMIN_PASSWORD` or `PENPAL_SPRITES_TOKEN` set.

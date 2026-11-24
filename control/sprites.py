@@ -129,6 +129,20 @@ class Sprites:
         if json.loads(self.request("GET", path))["state"]["status"] != "running":
             self.request("POST", f"{path}/start", {"duration": "1s"})
 
+    def checkpoint(self, name, comment):
+        """Keep the disk as it is now. The reply is a line of JSON for each step, and the last one says whether it worked."""
+        lines = self.request("POST", f"/v1/sprites/{name}/checkpoint", body={"comment": comment}, timeout=300).splitlines()
+        last = json.loads(lines[-1]) if lines else {}
+        if last.get("type") != "complete":
+            raise SpritesError(0, f"The checkpoint did not finish: {last.get('error') or last.get('data')}")
+        return last["data"]
+
+    def checkpoints(self, name):
+        return json.loads(self.request("GET", f"/v1/sprites/{name}/checkpoints"))
+
+    def drop_checkpoint(self, name, checkpoint):
+        self.request("DELETE", f"/v1/sprites/{name}/checkpoints/{checkpoint}")
+
     def exec(self, name, *argv, stdin=b"", timeout=60):
         """Run a command and wait for it. It must be short: detach anything long."""
         query = [("cmd", arg) for arg in argv] + [("stdin", "true")] * bool(stdin)

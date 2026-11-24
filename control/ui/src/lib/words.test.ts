@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { test } from "node:test"
 
 import type { Overview, Settings, Status } from "./api.ts"
-import { needs, nextRun, painter, say, sealed } from "./words.ts"
+import { judged, needs, nextRun, painter, say, sealed } from "./words.ts"
 
 const NOW = Date.parse("2026-11-24T12:00:00Z")
 const quiet: Status = {
@@ -99,6 +99,12 @@ test("activity is said in plain words", () => {
   assert.equal(said({ kind: "arrived", pal: null, name: null, letter: null }), "A letter came that names nobody here")
   assert.equal(said({ kind: "diary", date: "2026-11-23", letter: null, channel: null }), "Guanglu wrote the diary for 23 November")
   assert.equal(said({ kind: "note", to_name: "Hildegard", letter: null, channel: null }), "Guanglu wrote Hildegard a note")
+})
+
+test("what Jev said is shown with how sure it was", () => {
+  assert.equal(judged({ answer: "no", confidence: 0.894, sure: true }), "Jev: no, 89% sure")
+  assert.equal(judged({ answer: "yes", confidence: 0.62, sure: false, then: "no" }), "Jev: yes, 62% sure, not enough; the writer decided no")
+  assert.equal(judged({ answer: "yes", confidence: 0.62, sure: false }), "Jev: yes, 62% sure, not enough")
 })
 
 test("the only painter there is, is chosen", () => {

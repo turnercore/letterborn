@@ -163,7 +163,7 @@ def test_dropscan_and_openrouter(home):
     assert home.settings["provider"]["base_url"] == f"{GATEWAY}/openrouter/id1/v1"
 
 
-@pytest.mark.parametrize("service, key", [("dropscan", "bad"), ("openrouter", "k"), ("deepseek", "bad")])
+@pytest.mark.parametrize("service, key", [("dropscan", "bad"), ("openrouter", "k"), ("ollama", "k"), ("deepseek", "bad")])
 def test_a_bad_key_is_found_before_the_old_one_goes(home, monkeypatch, service, key):
     def answer(request, *args, **kwargs):
         raise urllib.error.HTTPError(request.full_url, 401, "", {}, io.BytesIO())
@@ -178,6 +178,23 @@ def test_gemini_is_tried_by_the_sprite(home):
     connect(home, "gemini", "key")
     assert home.tried == [(f"{GATEWAY}/gemini/id0/v1beta/models",)]
     assert home.settings["gemini"] == {"connector": f"{GATEWAY}/gemini/id0/v1beta"}
+
+
+@pytest.mark.parametrize("code, refused", [(400, None), (500, "error 500")])
+def test_ollama_is_tried_with_the_key_and_by_the_sprite(home, monkeypatch, code, refused):
+    def answer(request, *args, **kwargs):
+        assert request.get_method() == "POST" and request.get_header("Authorization") == "Bearer k"
+        raise urllib.error.HTTPError(request.full_url, code, "", {}, io.BytesIO())
+
+    monkeypatch.setattr(module.urllib.request, "urlopen", answer)
+    if refused:
+        with pytest.raises(Refused, match=refused):
+            connect(home, "ollama", "k")
+        assert not home.sprites.known
+        return
+    connect(home, "ollama", "k")
+    assert home.tried == [(f"{GATEWAY}/ollama/id0/v1/models",)]
+    assert home.settings["ollama"] == {"connector": f"{GATEWAY}/ollama/id0/v1"}
 
 
 @pytest.mark.parametrize("service, paths", [("openai", ["/chat/completions", "/images/generations"]), ("deepseek", ["/chat/completions"])])

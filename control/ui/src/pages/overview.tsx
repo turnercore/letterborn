@@ -16,7 +16,7 @@ import { Spinner } from "@/components/ui/spinner"
 import { api, type Activity, type Overview, type Status, type Usage } from "@/lib/api"
 import { go } from "@/lib/router"
 import { useAction, useLoad, useRepeat } from "@/lib/use-load"
-import { count, mail, needs, nextRun, say, when, type Need } from "@/lib/words"
+import { count, judged, mail, needs, nextRun, say, when, type Need } from "@/lib/words"
 
 export function OverviewPage() {
   const { data, error, load } = useLoad<Overview>("overview")
@@ -202,6 +202,9 @@ function LastRun({ status, children }: { status: Status; children: ReactNode }) 
                 <li key={i} className="break-words">
                   {name(line.pal) && <span className="font-semibold">{name(line.pal)}: </span>}
                   {line.text}
+                  {line.judged?.map((one, i) => (
+                    <span key={i} className="block text-sm text-muted-foreground">{judged(one)}</span>
+                  ))}
                   {line.error && <span className="block text-destructive">{line.error}</span>}
                 </li>
               ))}
@@ -278,7 +281,7 @@ function Tokens({ usage }: { usage: NonNullable<Status["usage"]> }) {
   const last = usage.last_run
   return (
     <Slip title="Token usage" id="tokens" className="md:col-span-3">
-      <p>{last?.output != null ? `The last run wrote ${number(last.output)} tokens.` : "The last run has not been counted."}</p>
+      <p>{!last ? "There has been no run to count yet." : last.output || last.calls === 0 ? `The last run wrote ${number(last.output)} tokens.` : "The providers did not count the last run."}</p>
       {(last || usage.month || usage.total) && (
         <More name="By kind">
           <div className="overflow-x-auto">
@@ -312,7 +315,7 @@ function Tokens({ usage }: { usage: NonNullable<Status["usage"]> }) {
               </tbody>
             </table>
           </div>
-          <p className="mt-3 max-w-prose text-muted-foreground">As the providers counted them. Cached read is input they still had from before. Portraits are pictures, and calls are questions asked; the rest are tokens.</p>
+          <p className="mt-3 max-w-prose text-muted-foreground">As the providers counted them. Cached read is input they still had from before. Portraits are pictures, and calls are questions asked; the rest are tokens. A 0 can also mean that the provider does not say.</p>
         </More>
       )}
     </Slip>
