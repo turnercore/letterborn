@@ -14,8 +14,9 @@ export function Welcome() {
           <h2 className="mt-4 text-xl font-semibold">What you need</h2>
           <ul className="flex list-disc flex-col gap-1 pl-5">
             <li>This Fly account, with a card on it.</li>
-            <li>A mind for them: your Claude or ChatGPT subscription, or an API key from OpenRouter, OpenAI, Gemini or DeepSeek.</li>
+            <li>A mind for them: your Claude or ChatGPT subscription, or an API key from OpenRouter, OpenAI, Gemini, DeepSeek or Ollama Cloud.</li>
             <li>Free accounts at AgentMail (their inbox) and Exa (their local news).</li>
+            <li>If you like, later too: Pinecone (their memory in the cloud), Box (letters sent by photo) and Jev (quick decisions).</li>
             <li>Only for letters on paper: an account that scans your post and one that prints it.</li>
           </ul>
           <h2 className="mt-4 text-xl font-semibold">What it costs</h2>

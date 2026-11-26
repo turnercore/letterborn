@@ -247,6 +247,7 @@ function Key({ settings, name, saved, changed }: { settings: Settings; name: str
   return (
     <form className="flex flex-col items-start gap-4" onSubmit={submit}>
       {error && <Problem title="The key was not kept">{error}</Problem>}
+      {connected && <Done>A key is connected.</Done>}
       <Field>
         <FieldLabel htmlFor={`key-${name}`}>{connected ? `Another ${title} key` : `${title} key`}</FieldLabel>
         <Input id={`key-${name}`} type="password" autoComplete="off" required value={key} onChange={(event) => setKey(event.target.value)} aria-describedby={`key-${name}-help`} />
@@ -258,7 +259,6 @@ function Key({ settings, name, saved, changed }: { settings: Settings; name: str
           . It is kept in a connector in your Fly account; their home can use it and never sees it.
         </FieldDescription>
       </Field>
-      {connected && <Done>A key is connected.</Done>}
       <Button type="submit" variant="outline" disabled={busy}>
         {busy ? "Connecting" : "Connect"}
       </Button>
