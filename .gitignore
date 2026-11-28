@@ -8,3 +8,4 @@ node_modules/
 /control/static/
 # Handwriting weights come from an unlicensed upstream and must never be committed.
 sprite/penpal/hand/weights/
+.t3-setup.log
