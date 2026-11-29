@@ -1,0 +1,13 @@
+*
+!control
+!sprite
+**/tests
+**/__pycache__
+**/.venv
+**/*.egg-info
+**/build
+**/node_modules
+**/.env*
+**/.npmrc
+control/static
+sprite/penpal/hand/weights

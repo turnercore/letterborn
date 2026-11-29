@@ -1,0 +1,209 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "@fontsource-variable/besley";
+@import "@fontsource-variable/atkinson-hyperlegible-next";
+
+/* From shadcn/tailwind.css, which is the only thing that package would be installed for. */
+@custom-variant data-open {
+  &:where([data-state="open"]),
+  &:where([data-open]:not([data-open="false"])) {
+    @slot;
+  }
+}
+
+@custom-variant data-closed {
+  &:where([data-state="closed"]),
+  &:where([data-closed]:not([data-closed="false"])) {
+    @slot;
+  }
+}
+
+@custom-variant data-checked {
+  &:where([data-state="checked"]),
+  &:where([data-checked]:not([data-checked="false"])) {
+    @slot;
+  }
+}
+
+@custom-variant data-unchecked {
+  &:where([data-state="unchecked"]),
+  &:where([data-unchecked]:not([data-unchecked="false"])) {
+    @slot;
+  }
+}
+
+@custom-variant data-selected {
+  &:where([data-selected="true"]) {
+    @slot;
+  }
+}
+
+@custom-variant data-disabled {
+  &:where([data-disabled="true"]),
+  &:where([data-disabled]:not([data-disabled="false"])) {
+    @slot;
+  }
+}
+
+@custom-variant data-active {
+  &:where([data-state="active"]),
+  &:where([data-active]:not([data-active="false"])) {
+    @slot;
+  }
+}
+
+@custom-variant data-horizontal {
+  &:where([data-orientation="horizontal"]) {
+    @slot;
+  }
+}
+
+@custom-variant data-vertical {
+  &:where([data-orientation="vertical"]) {
+    @slot;
+  }
+}
+
+@theme inline {
+  --font-heading: "Besley Variable", Charter, serif;
+  --font-sans: "Atkinson Hyperlegible Next Variable", system-ui, sans-serif;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --radius-sm: 2px;
+  --radius-md: 3px;
+  --radius-lg: 4px;
+  --radius-xl: 4px;
+}
+
+/* The airmail blue, the sheet and the ink of the public diary pages. */
+:root {
+  --background: #eaf0f8;
+  --foreground: #18225c;
+  --card: #fbfdff;
+  --card-foreground: #18225c;
+  --primary: #18225c;
+  --primary-foreground: #fbfdff;
+  --secondary: #dbe5f3;
+  --secondary-foreground: #18225c;
+  --muted: #dbe5f3;
+  --muted-foreground: #4f5a86;
+  --accent: #dbe5f3;
+  --accent-foreground: #18225c;
+  --destructive: #a81f3a;
+  --border: #cbd8ec;
+  --input: #7f8db5;
+  --ring: #3f55c4;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background font-sans text-foreground;
+    font-size: 1.0625rem;
+    line-height: 1.55;
+  }
+  h1,
+  h2,
+  h3 {
+    @apply font-heading text-balance;
+  }
+  a:not([data-slot]) {
+    text-underline-offset: 0.2em;
+  }
+  a:focus-visible,
+  h1:focus-visible {
+    outline: 3px solid var(--ring);
+    outline-offset: 3px;
+  }
+  h1:focus {
+    outline: none;
+  }
+}
+
+@layer components {
+  /* A stamp: a solid middle, and a 14px grid of holes whose centres lie on the edge. Sides are multiples of 14px. */
+  .stamp {
+    padding: 11px;
+    background: white;
+    mask:
+      linear-gradient(#000 0 0) center / calc(100% - 12px) calc(100% - 12px) no-repeat,
+      radial-gradient(circle, transparent 4px, #000 4.5px) -7px -7px / 14px 14px;
+  }
+
+  /* For a letter's words, where there is no picture of the letter: those have the paper in them. */
+  .paper {
+    background: url("./paper.png") #fbf6ea;
+  }
+
+  /* The same paper at the size it has in the page images. */
+  .sheet {
+    background: white url("./paper.png") 0 0 / 20.65%;
+  }
+
+  /* A sheet with the red and blue edge of an airmail envelope. */
+  .airmail {
+    border: 9px solid transparent;
+    background:
+      linear-gradient(var(--card) 0 0) padding-box,
+      repeating-linear-gradient(-45deg, #b8425a 0 14px, var(--card) 14px 24px, #5068b4 24px 38px, var(--card) 38px 48px) border-box;
+  }
+
+  .writing path[pathLength] {
+    stroke-dasharray: 1 1;
+    animation: write 9s linear infinite;
+  }
+  .writing path[pathLength]:nth-last-of-type(2) {
+    animation-name: write-second;
+  }
+  .writing path[pathLength]:last-of-type {
+    animation-name: write-third;
+  }
+}
+
+/* One line after the other, then a moment to read before the sheet is fresh again. */
+@keyframes write {
+  0% { stroke-dashoffset: 1; opacity: 1; }
+  16%, 88% { stroke-dashoffset: 0; opacity: 1; }
+  96%, 100% { stroke-dashoffset: 0; opacity: 0; }
+}
+@keyframes write-second {
+  0%, 18% { stroke-dashoffset: 1; opacity: 0; }
+  18.1% { opacity: 1; }
+  50%, 88% { stroke-dashoffset: 0; opacity: 1; }
+  96%, 100% { stroke-dashoffset: 0; opacity: 0; }
+}
+@keyframes write-third {
+  0%, 52% { stroke-dashoffset: 1; opacity: 0; }
+  52.1% { opacity: 1; }
+  80%, 88% { stroke-dashoffset: 0; opacity: 1; }
+  96%, 100% { stroke-dashoffset: 0; opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+  .writing path[pathLength] {
+    animation: none;
+  }
+}
