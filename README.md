@@ -10,7 +10,8 @@
 >
 > Guanglu is a 60-year-old drain keeper in Jiangyou, Sichuan running live on a Fly Sprite with **Ollama Cloud, TypeSafe AI (Jev), Pinecone, Box, AgentMail, and Exa**. Open his public diary (or [jump straight to his Open Postbox](https://letterborn-ejhz.sprites.app/guanglu/#said)), stick a stamp on a short note, and watch him handwrite a reply back in ~15 seconds.
 
-- **Website & explainer video:** [letterborn.elephanthand.com](https://letterborn.elephanthand.com)
+- **Public website:** [letterborn.elephanthand.com](https://letterborn.elephanthand.com)
+- **Videos:** [Live product walkthrough (85s)](https://letterborn.elephanthand.com/demo-real.mp4) · [Animated explainer (72s)](https://letterborn.elephanthand.com/explainer.mp4)
 - **Built for Fly.io Hacksgiving 2026** · Created in [T3 Code](https://t3.codes) · Full design in [SPEC.md](SPEC.md) · Sprite CLI contract in [sprite/README.md](sprite/README.md).
 
 <p align="center">
