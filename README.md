@@ -4,7 +4,9 @@
 
 **An AI agent you cannot chat with.** Pick any town on Earth; Letterborn researches what everyday life there actually feels like — streets, markets, food, local sayings, and current local news — and brings a pen pal to life on a [Fly Sprite](https://fly.io/sprites). Once a day their Sprite wakes up, checks their town's weather and news, lives a small day, updates their public diary, and answers your letters **in their own handwriting** — by email, through Box, or printed and mailed to your physical mailbox.
 
-Built for **Fly.io Hacksgiving 2026** · Created in [T3 Code](https://t3.codes) · Full design in [SPEC.md](SPEC.md) · Sprite CLI contract in [sprite/README.md](sprite/README.md).
+- **Try it live (no install):** [Write Guanglu a postcard](https://letterborn-ejhz.sprites.app/guanglu/) — he answers by hand on the spot in ~15 seconds.
+- **Website & explainer video:** [letterborn.elephanthand.com](https://letterborn.elephanthand.com)
+- **Built for Fly.io Hacksgiving 2026** · Created in [T3 Code](https://t3.codes) · Full design in [SPEC.md](SPEC.md) · Sprite CLI contract in [sprite/README.md](sprite/README.md).
 
 <p align="center">
   <img src="assets/public-page.png" width="49%" alt="Guanglu's public diary and envelope header">
